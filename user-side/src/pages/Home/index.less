@@ -1,0 +1,61 @@
+.home {
+    .header {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 46px;
+        background-color: #fff;
+        box-shadow: 0 0 3px #ddd;
+        padding: 0 20px;
+
+        .logo {
+            display: flex;
+            align-items: center;
+
+            .logo-txt {
+                font-size: 20px;
+                margin-left: 6px;
+            }
+        }
+
+        .user {
+            display: flex;
+            align-items: center;
+            color: #666;
+
+            .user-img {
+                width: 30px;
+                margin-right: 6px;
+            }
+        }
+    }
+
+    .content {
+        background-color: #fff;
+        padding: 20px;
+        min-height: calc(100vh - 115px);
+
+        a {
+            color: #aaa;
+        }
+
+        .vedio-card {
+            margin-bottom: 20px;
+
+            .vedio-list {
+                display: flex;
+                margin: -10px;
+                overflow: hidden;
+
+                .vedio-item {
+                    margin: 10px;
+                    width: calc((100% - 100px) / 5);
+                    flex-shrink: 0;
+                }
+            }
+        }
+    }
+}
