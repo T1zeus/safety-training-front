@@ -4,15 +4,16 @@ import { Routes, Route } from 'react-router-dom'
 import './App.css'
 import Login from './pages/Login'
 import Home from './pages/Home'
+import VideoPlayer from './pages/VideoPlayer'
 
 function App() {
-  const [count, setCount] = useState(0)
 
   return (
     <div className='App'>
       <Routes>
-        <Route path='/' element={<Home />} />
+        <Route path='/player' element={<VideoPlayer />} />
         <Route path='/login' element={<Login />} />
+        <Route path='/' element={<Home />} />
       </Routes>
     </div>
   )
