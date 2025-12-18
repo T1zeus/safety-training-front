@@ -1,4 +1,4 @@
-import { Layout, Menu, Card } from 'antd';
+import { Layout, Card } from 'antd';
 import { Link } from 'react-router-dom';
 
 import './index.less';
@@ -7,11 +7,6 @@ import AvatarImg from '/avatar.png';
 
 const { Content, Footer } = Layout;
 const { Meta } = Card;
-
-const items = Array.from({ length: 3 }).map((_, index) => ({
-  key: String(index + 1),
-  label: `nav ${index + 1}`,
-}));
 
 function Home() {
   return (
