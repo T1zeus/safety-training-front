@@ -1,59 +1,52 @@
 .home {
-    .header {
-        position: sticky;
-        top: 0;
-        z-index: 1;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        height: 46px;
-        background-color: #fff;
-        box-shadow: 0 0 3px #ddd;
-        padding: 0 20px;
+    .view-all-link {
+        color: #aaa;
+        cursor: pointer;
+        transition: color 0.3s ease;
 
-        .logo {
-            display: flex;
-            align-items: center;
-
-            .logo-txt {
-                font-size: 20px;
-                margin-left: 6px;
-            }
-        }
-
-        .user {
-            display: flex;
-            align-items: center;
-            color: #666;
-
-            .user-img {
-                width: 30px;
-                margin-right: 6px;
-            }
+        &:hover {
+            color: #1d39c4;
         }
     }
 
-    .content {
-        background-color: #fff;
-        padding: 20px;
-        min-height: calc(100vh - 115px);
+    .vedio-card {
+        margin-bottom: 24px;
 
-        a {
-            color: #aaa;
-        }
+        .vedio-list {
+            display: flex;
+            margin: -10px;
+            overflow-x: auto;
+            overflow-y: hidden;
 
-        .vedio-card {
-            margin-bottom: 20px;
+            &::-webkit-scrollbar {
+                height: 6px;
+            }
 
-            .vedio-list {
-                display: flex;
-                margin: -10px;
-                overflow: hidden;
+            &::-webkit-scrollbar-track {
+                background: #f0f0f0;
+                border-radius: 3px;
+            }
 
-                .vedio-item {
-                    margin: 10px;
-                    width: calc((100% - 100px) / 5);
-                    flex-shrink: 0;
+            &::-webkit-scrollbar-thumb {
+                background: #d9d9d9;
+                border-radius: 3px;
+
+                &:hover {
+                    background: #bfbfbf;
+                }
+            }
+
+            .vedio-item {
+                margin: 10px;
+                width: calc((100% - 100px) / 5);
+                min-width: 200px;
+                flex-shrink: 0;
+                cursor: pointer;
+                transition: all 0.3s ease;
+
+                &:hover {
+                    transform: translateY(-4px);
+                    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
                 }
             }
         }

@@ -1,16 +1,48 @@
-# React + Vite
+# 安全培训系统前端
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+基于 React + Vite + Ant Design 构建的安全培训系统前端应用。
 
-Currently, two official plugins are available:
+## 功能特性
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **用户认证**：登录页面，支持模拟登录和用户信息管理
+- **首页展示**：视频分类展示，支持视频卡片浏览和进度显示
+- **课程学习**：课程学习页面，包含课件、考试、学习记录三个模块
+  - **课件模块**：视频播放器集成（Aliplayer），支持断点续看、进度跟踪、禁用进度条拖拽
+  - **考试模块**：考试信息展示，包含考试详情、截止时间、成绩公布时间等
+  - **学习记录**：学习进度统计（待开发）
+- **考试系统**：独立考试答题页面
+  - 支持单选题、多选题、判断题三种题型
+  - 题目和选项随机排序
+  - 倒计时功能，时间到自动提交
+  - 切屏检测，超过5次自动结束考试
+  - 考试结果展示和历史最高分记录
 
-## React Compiler
+## 技术栈
 
-The React Compiler is currently not compatible with SWC. See [this issue](https://github.com/vitejs/vite-plugin-react/issues/428) for tracking the progress.
+- React 19.2.0
+- Vite 7.2.4
+- Ant Design 6.1.1
+- React Router DOM 7.10.1
+- Less 4.5.1
+- Day.js 1.11.19
 
-## Expanding the ESLint configuration
+## 开发规范
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- 页面组件放在 `pages` 目录下，文件夹首字母大写，文件命名为 `index.jsx` 和 `index.less`
+- 导入顺序：第三方库 → 空行 → 本地文件（相对路径）
+- 删除所有未使用的导入和变量
+- 变量和 state 放在组件顶部
+- API 服务按功能分类放在 `services` 目录下
+
+## 启动项目
+
+```bash
+npm install
+npm run dev
+```
+
+## 构建项目
+
+```bash
+npm run build
+```
