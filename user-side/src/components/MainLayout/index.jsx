@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   HomeOutlined,
@@ -8,8 +8,9 @@ import {
   KeyOutlined,
   LogoutOutlined,
   DownOutlined,
+  MenuOutlined,
 } from '@ant-design/icons';
-import { Layout, Menu, Dropdown, Modal, Form, Input, message } from 'antd';
+import { Layout, Menu, Dropdown, Modal, Form, Input, message, Drawer, Button } from 'antd';
 
 import './index.less';
 import LogoImg from '/vite.svg';
@@ -29,6 +30,8 @@ function getItem(label, key, icon, children) {
 
 function MainLayout({ children }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileMenuVisible, setMobileMenuVisible] = useState(false);
+  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [changePasswordVisible, setChangePasswordVisible] = useState(false);
   const [passwordForm] = Form.useForm();
   const navigate = useNavigate();
@@ -49,8 +52,25 @@ function MainLayout({ children }) {
     ? [...baseItems, getItem('用户管理', '/user-management', <UserOutlined />)]
     : baseItems;
 
+  // 监听窗口大小变化
+  useEffect(() => {
+    const handleResize = () => {
+      const mobile = window.innerWidth < 768;
+      setIsMobile(mobile);
+      if (!mobile) {
+        setMobileMenuVisible(false);
+      }
+    };
+    
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
   const handleMenuClick = ({ key }) => {
     navigate(key);
+    if (isMobile) {
+      setMobileMenuVisible(false);
+    }
   };
 
   // 用户下拉菜单
@@ -107,43 +127,67 @@ function MainLayout({ children }) {
     });
   };
 
+  // 移动端菜单
+  const mobileMenu = (
+    <Menu
+      theme="dark"
+      selectedKeys={[location.pathname]}
+      mode="inline"
+      items={items}
+      onClick={handleMenuClick}
+      className="main-menu"
+    />
+  );
+
   return (
-    <Layout className={`main-layout ${collapsed ? 'ant-layout-sider-collapsed' : ''}`}>
-      <Sider 
-        collapsible 
-        collapsed={collapsed} 
-        onCollapse={(value) => setCollapsed(value)}
-        width={240}
-        className="main-sider"
-        trigger={null}
-      >
-        <div className="sider-logo">
-          <img src={LogoImg} alt="logo" className="logo-img" />
-          {!collapsed && (
-            <span className="logo-text">
-              安全培训平台
-            </span>
-          )}
-        </div>
-        <Menu
-          theme="dark"
-          selectedKeys={[location.pathname]}
-          mode="inline"
-          items={items}
-          onClick={handleMenuClick}
-          className="main-menu"
-        />
-        <div 
-          className="sider-trigger"
-          onClick={() => setCollapsed(!collapsed)}
+    <Layout className={`main-layout ${collapsed ? 'ant-layout-sider-collapsed' : ''} ${isMobile ? 'mobile-layout' : ''}`}>
+      {/* 桌面端侧边栏 */}
+      {!isMobile && (
+        <Sider 
+          collapsible 
+          collapsed={collapsed} 
+          onCollapse={(value) => setCollapsed(value)}
+          width={240}
+          className="main-sider"
+          trigger={null}
         >
-          {collapsed ? '→' : '←'}
-        </div>
-      </Sider>
-      <Layout className="main-content-layout">
-        <Header className="main-header">
-          <div className="header-title">
-            安全培训系统
+          <div className="sider-logo">
+            <img src={LogoImg} alt="logo" className="logo-img" />
+            {!collapsed && (
+              <span className="logo-text">
+                安全培训平台
+              </span>
+            )}
+          </div>
+          <Menu
+            theme="dark"
+            selectedKeys={[location.pathname]}
+            mode="inline"
+            items={items}
+            onClick={handleMenuClick}
+            className="main-menu"
+          />
+          <div 
+            className="sider-trigger"
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            {collapsed ? '→' : '←'}
+          </div>
+        </Sider>
+      )}
+
+      {/* 移动端顶部栏 */}
+      {isMobile && (
+        <div className="mobile-header">
+          <Button
+            type="text"
+            icon={<MenuOutlined />}
+            onClick={() => setMobileMenuVisible(true)}
+            className="mobile-menu-trigger"
+          />
+          <div className="mobile-logo">
+            <img src={LogoImg} alt="logo" className="logo-img" />
+            <span className="logo-text">安全培训平台</span>
           </div>
           <Dropdown
             menu={{
@@ -158,11 +202,51 @@ function MainLayout({ children }) {
                 alt="avatar" 
                 className="user-avatar"
               />
-              <span className="user-name">{userInfo.name || '用户'}</span>
-              <DownOutlined className="user-dropdown-icon" />
             </div>
           </Dropdown>
-        </Header>
+        </div>
+      )}
+
+      {/* 移动端抽屉菜单 */}
+      {isMobile && (
+        <Drawer
+          title="菜单"
+          placement="left"
+          onClose={() => setMobileMenuVisible(false)}
+          open={mobileMenuVisible}
+          bodyStyle={{ padding: 0 }}
+          width={240}
+        >
+          {mobileMenu}
+        </Drawer>
+      )}
+
+      <Layout className="main-content-layout">
+        {/* 桌面端 Header */}
+        {!isMobile && (
+          <Header className="main-header">
+            <div className="header-title">
+              安全培训系统
+            </div>
+            <Dropdown
+              menu={{
+                items: userMenuItems,
+                onClick: handleUserMenuClick,
+              }}
+              placement="bottomRight"
+            >
+              <div className="header-user">
+                <img 
+                  src={AvatarImg} 
+                  alt="avatar" 
+                  className="user-avatar"
+                />
+                <span className="user-name">{userInfo.name || '用户'}</span>
+                <DownOutlined className="user-dropdown-icon" />
+              </div>
+            </Dropdown>
+          </Header>
+        )}
         <Content className="main-content">
           <div className="content-wrapper">
             {children}

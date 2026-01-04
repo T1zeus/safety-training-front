@@ -1,42 +1,59 @@
 .exam-info-page {
   max-width: 1000px;
   margin: 0 auto;
+  padding: 0 16px;
+
+  @media (max-width: 767px) {
+    padding: 0 8px;
+  }
 
   .exam-header-collapse {
     display: flex;
     align-items: center;
     gap: 12px;
+    flex-wrap: wrap;
 
     .exam-title-text {
       font-size: 18px;
       font-weight: 600;
       color: #262626;
+
+      @media (max-width: 767px) {
+        font-size: 16px;
+      }
     }
 
     .exam-total-score {
       font-size: 14px;
       color: #8c8c8c;
+
+      @media (max-width: 767px) {
+        font-size: 12px;
+      }
     }
   }
 
   .exam-details {
     padding: 16px 0;
 
+    @media (max-width: 767px) {
+      padding: 12px 0;
+    }
+
     .detail-item {
       margin-bottom: 12px;
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
 
-      .detail-label {
-        font-size: 14px;
-        color: #595959;
-        font-weight: 500;
-      }
-
+      .detail-label,
       .detail-value {
         font-size: 14px;
-        color: #262626;
+
+        @media (max-width: 767px) {
+          font-size: 13px;
+        }
       }
     }
 
@@ -44,6 +61,11 @@
       font-size: 13px;
       color: #8c8c8c;
       margin: 8px 0 16px 0;
+
+      @media (max-width: 767px) {
+        font-size: 12px;
+        margin: 6px 0 12px 0;
+      }
     }
   }
 
@@ -53,11 +75,17 @@
     background: #fafafa;
     border-radius: 8px;
 
+    @media (max-width: 767px) {
+      margin: 16px 0;
+      padding: 16px;
+    }
+
     .info-item {
       display: flex;
       align-items: center;
       gap: 12px;
       margin-bottom: 16px;
+      flex-wrap: wrap;
 
       &:last-child {
         margin-bottom: 0;
@@ -66,18 +94,31 @@
       .info-icon {
         font-size: 16px;
         color: #1d39c4;
+
+        @media (max-width: 767px) {
+          font-size: 14px;
+        }
       }
 
       .info-label {
         font-size: 14px;
         color: #595959;
         min-width: 80px;
+
+        @media (max-width: 767px) {
+          min-width: 60px;
+          font-size: 13px;
+        }
       }
 
       .info-value {
         font-size: 14px;
         color: #262626;
         font-weight: 500;
+
+        @media (max-width: 767px) {
+          font-size: 13px;
+        }
       }
     }
   }
@@ -86,11 +127,23 @@
     text-align: center;
     padding: 24px 0;
 
+    @media (max-width: 767px) {
+      padding: 16px 0;
+    }
+
     .enter-exam-button {
       min-width: 200px;
       height: 48px;
       font-size: 16px;
       font-weight: 600;
+
+      @media (max-width: 767px) {
+        min-width: 160px;
+        height: 44px;
+        font-size: 14px;
+        width: 100%;
+        max-width: 300px;
+      }
     }
   }
 }

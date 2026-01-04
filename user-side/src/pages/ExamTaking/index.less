@@ -2,6 +2,14 @@
   min-height: 100vh;
   background: #f0f2f5;
   padding: 24px;
+
+  @media (max-width: 767px) {
+    padding: 16px 8px;
+  }
+
+  @media (max-width: 480px) {
+    padding: 12px 4px;
+  }
   
   .ant-card {
     max-width: 1200px;
@@ -15,11 +23,22 @@
     margin-bottom: 16px;
     padding-bottom: 16px;
     border-bottom: 1px solid #f0f0f0;
+    flex-wrap: wrap;
+    gap: 12px;
+
+    @media (max-width: 767px) {
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+    }
 
     .exam-title {
       font-size: 20px;
       font-weight: 600;
       color: #262626;
+
+      @media (max-width: 767px) {
+        font-size: 16px;
+      }
     }
 
     .exam-timer {
@@ -27,6 +46,10 @@
       align-items: center;
       gap: 8px;
       font-size: 16px;
+
+      @media (max-width: 767px) {
+        font-size: 14px;
+      }
 
       .timer-label {
         color: #8c8c8c;
@@ -36,6 +59,10 @@
         font-size: 18px;
         font-weight: 600;
         color: #1d39c4;
+
+        @media (max-width: 767px) {
+          font-size: 16px;
+        }
 
         &.warning {
           color: #ff4d4f;
@@ -56,6 +83,12 @@
     align-items: center;
     gap: 8px;
     font-weight: 500;
+
+    @media (max-width: 767px) {
+      padding: 10px;
+      margin-bottom: 16px;
+      font-size: 13px;
+    }
   }
 
   .exam-result-summary {
@@ -65,6 +98,11 @@
     margin-bottom: 24px;
     text-align: center;
 
+    @media (max-width: 767px) {
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
     .result-score {
       margin-bottom: 12px;
 
@@ -72,11 +110,19 @@
         font-size: 16px;
         color: #595959;
         margin-right: 8px;
+
+        @media (max-width: 767px) {
+          font-size: 14px;
+        }
       }
 
       .score-value {
         font-size: 32px;
         font-weight: 700;
+
+        @media (max-width: 767px) {
+          font-size: 24px;
+        }
 
         &.pass {
           color: #52c41a;
@@ -92,6 +138,10 @@
       font-size: 18px;
       font-weight: 600;
 
+      @media (max-width: 767px) {
+        font-size: 16px;
+      }
+
       &.pass {
         color: #52c41a;
       }
@@ -105,16 +155,30 @@
       margin-top: 12px;
       color: #ff4d4f;
       font-size: 14px;
+
+      @media (max-width: 767px) {
+        font-size: 12px;
+        margin-top: 8px;
+      }
     }
   }
 
   .exam-questions {
     margin-bottom: 32px;
 
+    @media (max-width: 767px) {
+      margin-bottom: 24px;
+    }
+
     .exam-question {
       margin-bottom: 32px;
       padding-bottom: 24px;
       border-bottom: 1px solid #f0f0f0;
+
+      @media (max-width: 767px) {
+        margin-bottom: 24px;
+        padding-bottom: 16px;
+      }
 
       &:last-child {
         border-bottom: none;
@@ -126,6 +190,11 @@
         color: #262626;
         margin-bottom: 16px;
         line-height: 1.6;
+
+        @media (max-width: 767px) {
+          font-size: 15px;
+          margin-bottom: 12px;
+        }
       }
 
       .question-option {
@@ -135,6 +204,12 @@
         color: #595959;
         padding: 8px 0;
         cursor: pointer;
+
+        @media (max-width: 767px) {
+          font-size: 13px;
+          padding: 6px 0;
+          margin-bottom: 10px;
+        }
 
         &:hover {
           color: #1d39c4;
@@ -149,22 +224,41 @@
         display: flex;
         align-items: center;
         gap: 16px;
+        flex-wrap: wrap;
+
+        @media (max-width: 767px) {
+          padding: 10px;
+          gap: 12px;
+          margin-top: 10px;
+        }
 
         .correct {
           color: #52c41a;
           font-weight: 600;
           font-size: 14px;
+
+          @media (max-width: 767px) {
+            font-size: 13px;
+          }
         }
 
         .wrong {
           color: #ff4d4f;
           font-weight: 600;
           font-size: 14px;
+
+          @media (max-width: 767px) {
+            font-size: 13px;
+          }
         }
 
         .answer-info {
           color: #8c8c8c;
           font-size: 14px;
+
+          @media (max-width: 767px) {
+            font-size: 12px;
+          }
         }
       }
     }
@@ -174,12 +268,24 @@
     text-align: center;
     padding: 24px 0;
 
+    @media (max-width: 767px) {
+      padding: 16px 0;
+    }
+
     .submit-button,
     .back-button {
       min-width: 200px;
       height: 48px;
       font-size: 16px;
       font-weight: 600;
+
+      @media (max-width: 767px) {
+        min-width: 160px;
+        height: 44px;
+        font-size: 14px;
+        width: 100%;
+        max-width: 300px;
+      }
     }
   }
 }

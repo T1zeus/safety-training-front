@@ -14,4 +14,49 @@ a:hover {
 
 body {
   margin: 0;
+  overflow-x: hidden;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* 响应式工具类 */
+@media (max-width: 767px) {
+  .ant-table {
+    font-size: 12px;
+  }
+
+  .ant-form-item-label {
+    font-size: 13px;
+  }
+
+  .ant-input,
+  .ant-select-selector {
+    font-size: 14px !important;
+  }
+
+  .ant-btn {
+    font-size: 14px;
+    height: 36px;
+    padding: 0 16px;
+  }
+
+  .ant-card .ant-card-head-title {
+    font-size: 15px;
+  }
+
+  .ant-card .ant-card-body {
+    padding: 16px;
+  }
+}
+
+/* 移动端触摸优化 */
+@media (max-width: 767px) {
+  button,
+  a,
+  .ant-menu-item,
+  .ant-card {
+    -webkit-tap-highlight-color: rgba(0, 0, 0, 0.1);
+  }
 }

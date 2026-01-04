@@ -2,6 +2,15 @@
     padding: 24px;
     background: #f0f2f5;
 
+    // 移动端调整
+    @media (max-width: 767px) {
+        padding: 16px 8px;
+    }
+
+    @media (max-width: 480px) {
+        padding: 12px 4px;
+    }
+
     .view-all-link {
         color: #aaa;
         cursor: pointer;
@@ -16,11 +25,21 @@
         margin-bottom: 24px;
         background: #fff;
 
+        @media (max-width: 767px) {
+            margin-bottom: 16px;
+        }
+
         .course-list {
             display: flex;
             margin: -10px;
             overflow-x: auto;
             overflow-y: hidden;
+            -webkit-overflow-scrolling: touch; // iOS 平滑滚动
+
+            // 移动端调整
+            @media (max-width: 767px) {
+                margin: -8px;
+            }
 
             &::-webkit-scrollbar {
                 height: 6px;
@@ -49,6 +68,25 @@
                 transition: all 0.3s ease;
                 border-radius: 8px;
                 overflow: hidden;
+
+                // 平板端
+                @media (max-width: 992px) and (min-width: 768px) {
+                    width: calc((100% - 80px) / 4);
+                    min-width: 200px;
+                }
+
+                // 移动端
+                @media (max-width: 767px) {
+                    width: calc((100% - 60px) / 2);
+                    min-width: 160px;
+                    margin: 8px;
+                }
+
+                // 小屏手机
+                @media (max-width: 480px) {
+                    width: calc(100% - 32px);
+                    min-width: auto;
+                }
 
                 &:hover {
                     transform: translateY(-4px);
