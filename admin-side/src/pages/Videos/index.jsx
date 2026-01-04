@@ -32,11 +32,11 @@ import {
 } from '@ant-design/icons';
 
 import './index.less';
-import { courseService } from '../../../services/course';
-import { categoryService } from '../../../services/category';
-import { chapterService } from '../../../services/chapter';
-import { lessonService } from '../../../services/lesson';
-import { resourceService } from '../../../services/resource';
+import { courseService } from '../../services/course';
+import { categoryService } from '../../services/category';
+import { chapterService } from '../../services/chapter';
+import { lessonService } from '../../services/lesson';
+import { resourceService } from '../../services/resource';
 
 const { Option } = Select;
 const { TextArea } = Input;

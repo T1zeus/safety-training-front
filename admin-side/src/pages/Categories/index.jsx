@@ -14,7 +14,7 @@ import {
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 
 import './index.less';
-import { categoryService } from '../../../services/category';
+import { categoryService } from '../../services/category';
 
 function Categories() {
   const [categories, setCategories] = useState([]);

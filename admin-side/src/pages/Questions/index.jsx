@@ -19,7 +19,7 @@ import {
 import { PlusOutlined, EditOutlined, DeleteOutlined, EyeOutlined } from '@ant-design/icons';
 
 import './index.less';
-import { questionService } from '../../../services/question';
+import { questionService } from '../../services/question';
 
 const { Option } = Select;
 const { TextArea } = Input;

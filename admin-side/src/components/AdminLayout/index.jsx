@@ -31,12 +31,12 @@ function getItem(label, key, icon, children) {
 }
 
 const items = [
-  getItem('企业管理', '/admin/companies', <BankOutlined />),
-  getItem('分类管理', '/admin/categories', <AppstoreOutlined />),
-  getItem('课程管理', '/admin/videos', <VideoCameraOutlined />),
-  getItem('题库管理', '/admin/questions', <QuestionCircleOutlined />),
-  getItem('考试管理', '/admin/exams', <FileTextOutlined />),
-  getItem('企业设置', '/admin/settings', <SettingOutlined />),
+  getItem('企业管理', '/companies', <BankOutlined />),
+  getItem('分类管理', '/categories', <AppstoreOutlined />),
+  getItem('课程管理', '/videos', <VideoCameraOutlined />),
+  getItem('题库管理', '/questions', <QuestionCircleOutlined />),
+  getItem('考试管理', '/exams', <FileTextOutlined />),
+  getItem('企业设置', '/settings', <SettingOutlined />),
 ];
 
 function AdminLayout({ children }) {

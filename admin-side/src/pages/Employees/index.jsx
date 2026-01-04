@@ -20,8 +20,8 @@ import {
 import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 
 import './index.less';
-import { userService } from '../../../services/user.js';
-import { organizationService } from '../../../services/organization.js';
+import { userService } from '../../services/user.js';
+import { organizationService } from '../../services/organization.js';
 
 const { Option } = Select;
 const { Search } = Input;
@@ -484,7 +484,7 @@ function Employees() {
       <Card>
         <div style={{ textAlign: 'center', padding: '40px 0' }}>
           <p>请先选择组织</p>
-          <Button onClick={() => navigate('/admin/companies')}>
+          <Button onClick={() => navigate('/companies')}>
             返回企业列表
           </Button>
         </div>
@@ -497,7 +497,7 @@ function Employees() {
       <Card>
         <Breadcrumb
           items={[
-            { title: '企业管理', onClick: () => navigate('/admin/companies'), style: { cursor: 'pointer' } },
+            { title: '企业管理', onClick: () => navigate('/companies'), style: { cursor: 'pointer' } },
             { title: organization?.name || organizationName },
             { title: '员工管理' },
           ]}
@@ -509,7 +509,7 @@ function Employees() {
             <Button 
               type="text" 
               icon={<ArrowLeftOutlined />} 
-              onClick={() => navigate(`/admin/companies/${organizationName}`)}
+              onClick={() => navigate(`/companies`)}
               style={{ marginBottom: 16 }}
             >
               返回企业详情

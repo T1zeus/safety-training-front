@@ -19,7 +19,7 @@ import {
 import { PlusOutlined, EditOutlined, DeleteOutlined, EyeOutlined } from '@ant-design/icons';
 
 import './index.less';
-import { organizationService } from '../../../services/organization.js';
+import { organizationService } from '../../services/organization.js';
 
 function Companies() {
   const [companies, setCompanies] = useState([]);
@@ -442,7 +442,7 @@ function Companies() {
             key="employees" 
             onClick={() => {
               if (viewingCompany) {
-                navigate(`/admin/employees?organization=${viewingCompany.code}`);
+                navigate(`/employees?organization=${viewingCompany.code}`);
               }
             }}
           >

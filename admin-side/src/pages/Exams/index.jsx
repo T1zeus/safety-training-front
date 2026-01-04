@@ -27,12 +27,12 @@ import {
 } from '@ant-design/icons';
 
 import './index.less';
-import { examService } from '../../../services/exam';
-import { examQuestionService } from '../../../services/examQuestion';
-import { questionService } from '../../../services/question';
-import { courseService } from '../../../services/course';
-import { chapterService } from '../../../services/chapter';
-import { lessonService } from '../../../services/lesson';
+import { examService } from '../../services/exam';
+import { examQuestionService } from '../../services/examQuestion';
+import { questionService } from '../../services/question';
+import { courseService } from '../../services/course';
+import { chapterService } from '../../services/chapter';
+import { lessonService } from '../../services/lesson';
 
 const { Option } = Select;
 const { TextArea } = Input;
