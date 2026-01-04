@@ -3,16 +3,259 @@
   background: #fff;
   border-radius: 8px;
 
+  // 移动端调整
+  @media (max-width: 767px) {
+    padding: 16px;
+    border-radius: 4px;
+  }
+
+  @media (max-width: 480px) {
+    padding: 12px;
+  }
+
   .page-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
     margin-bottom: 24px;
+    flex-wrap: wrap;
+    gap: 12px;
+
+    @media (max-width: 767px) {
+      margin-bottom: 16px;
+    }
 
     h2 {
       margin: 0;
       font-size: 20px;
       font-weight: 600;
+
+      @media (max-width: 767px) {
+        font-size: 18px;
+      }
+    }
+
+    .add-user-btn {
+      @media (max-width: 767px) {
+        padding: 4px 12px;
+        height: 32px;
+        font-size: 14px;
+      }
+    }
+  }
+
+  // 移动端卡片布局
+  &.mobile-view {
+    .mobile-table-container {
+      .loading-container,
+      .empty-container {
+        text-align: center;
+        padding: 40px 20px;
+        color: #8c8c8c;
+        font-size: 14px;
+      }
+    }
+
+    .user-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+
+      .user-card {
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        transition: all 0.3s ease;
+
+        &:hover {
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+        }
+
+        :global {
+          .ant-card-body {
+            padding: 16px;
+          }
+        }
+
+        .user-card-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          margin-bottom: 12px;
+          padding-bottom: 12px;
+          border-bottom: 1px solid #f0f0f0;
+
+          .user-info {
+            flex: 1;
+            min-width: 0;
+
+            .user-name-row {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              margin-bottom: 6px;
+              flex-wrap: wrap;
+
+              .user-icon {
+                font-size: 18px;
+                color: #1890ff;
+              }
+
+              .user-name-text {
+                font-size: 16px;
+                font-weight: 600;
+                color: #262626;
+                flex: 1;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+              }
+
+              .role-tag {
+                margin: 0;
+                font-size: 12px;
+                padding: 2px 8px;
+              }
+            }
+
+            .user-username {
+              font-size: 13px;
+              color: #8c8c8c;
+              margin-left: 26px;
+            }
+          }
+
+          .status-tag {
+            margin: 0;
+            font-size: 12px;
+            padding: 2px 8px;
+            flex-shrink: 0;
+          }
+        }
+
+        .user-card-body {
+          margin-bottom: 12px;
+
+          .user-detail-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            color: #595959;
+            padding: 4px 0;
+
+            .detail-icon {
+              font-size: 14px;
+              color: #1890ff;
+            }
+
+            .detail-label {
+              color: #8c8c8c;
+              min-width: 50px;
+            }
+
+            .detail-value {
+              color: #262626;
+              flex: 1;
+              word-break: break-all;
+            }
+          }
+        }
+
+        .user-card-actions {
+          display: flex;
+          justify-content: flex-start;
+          gap: 8px;
+          padding-top: 12px;
+          border-top: 1px solid #f0f0f0;
+          flex-wrap: wrap;
+
+          .action-btn {
+            padding: 0;
+            height: auto;
+            font-size: 13px;
+            flex: 1;
+            min-width: 0;
+            text-align: center;
+
+            :global {
+              .anticon {
+                font-size: 14px;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 桌面端表格样式优化
+  :global {
+    .ant-table {
+      @media (max-width: 1200px) {
+        font-size: 13px;
+      }
+
+      .ant-table-thead > tr > th {
+        @media (max-width: 1200px) {
+          padding: 12px 8px;
+          font-size: 13px;
+        }
+      }
+
+      .ant-table-tbody > tr > td {
+        @media (max-width: 1200px) {
+          padding: 12px 8px;
+        }
+      }
+    }
+
+    .ant-table-pagination {
+      @media (max-width: 767px) {
+        margin: 16px 0 0 0;
+      }
+    }
+  }
+
+  // 弹窗响应式
+  .user-modal {
+    :global {
+      .ant-modal {
+        @media (max-width: 767px) {
+          margin: 20px auto;
+          max-width: 90%;
+        }
+      }
+
+      .ant-modal-content {
+        @media (max-width: 767px) {
+          border-radius: 8px;
+        }
+      }
+
+      .ant-modal-header {
+        @media (max-width: 767px) {
+          padding: 16px;
+        }
+      }
+
+      .ant-modal-body {
+        @media (max-width: 767px) {
+          padding: 16px;
+        }
+      }
+
+      .ant-modal-footer {
+        @media (max-width: 767px) {
+          padding: 12px 16px;
+        }
+      }
+
+      .ant-form-item-label {
+        @media (max-width: 767px) {
+          padding-bottom: 4px;
+        }
+      }
     }
   }
 }

@@ -9,9 +9,11 @@ import {
   message, 
   Space, 
   Popconfirm,
-  Tag 
+  Tag,
+  Card,
+  Descriptions
 } from 'antd';
-import { PlusOutlined, EditOutlined, DeleteOutlined, KeyOutlined } from '@ant-design/icons';
+import { PlusOutlined, EditOutlined, DeleteOutlined, KeyOutlined, UserOutlined, MailOutlined } from '@ant-design/icons';
 
 import './index.less';
 
@@ -23,11 +25,22 @@ function UserManagement() {
   const [modalVisible, setModalVisible] = useState(false);
   const [resetPasswordModalVisible, setResetPasswordModalVisible] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
+  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [form] = Form.useForm();
   const [resetPasswordForm] = Form.useForm();
 
   useEffect(() => {
     loadUsers();
+  }, []);
+
+  // 监听窗口大小变化
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
   }, []);
 
   const loadUsers = () => {
@@ -196,25 +209,100 @@ function UserManagement() {
     },
   ];
 
+  // 移动端卡片布局
+  const renderMobileView = () => {
+    return (
+      <div className="user-cards">
+        {users.map((user) => (
+          <Card key={user.id} className="user-card" hoverable>
+            <div className="user-card-header">
+              <div className="user-info">
+                <div className="user-name-row">
+                  <UserOutlined className="user-icon" />
+                  <span className="user-name-text">{user.name}</span>
+                  <Tag color={user.role === 'admin' ? 'red' : 'blue'} className="role-tag">
+                    {user.role === 'admin' ? '管理员' : '普通用户'}
+                  </Tag>
+                </div>
+                <div className="user-username">@{user.username}</div>
+              </div>
+              <Tag color={user.status === 'active' ? 'green' : 'default'} className="status-tag">
+                {user.status === 'active' ? '启用' : '禁用'}
+              </Tag>
+            </div>
+            <div className="user-card-body">
+              <div className="user-detail-item">
+                <MailOutlined className="detail-icon" />
+                <span className="detail-label">邮箱：</span>
+                <span className="detail-value">{user.email}</span>
+              </div>
+            </div>
+            <div className="user-card-actions">
+              <Button 
+                type="link" 
+                icon={<EditOutlined />} 
+                onClick={() => handleEdit(user)}
+                className="action-btn"
+              >
+                编辑
+              </Button>
+              <Button 
+                type="link" 
+                icon={<KeyOutlined />} 
+                onClick={() => handleResetPassword(user)}
+                className="action-btn"
+              >
+                重置密码
+              </Button>
+              <Popconfirm
+                title="确定要删除这个用户吗？"
+                onConfirm={() => handleDelete(user.id)}
+                okText="确定"
+                cancelText="取消"
+              >
+                <Button type="link" danger icon={<DeleteOutlined />} className="action-btn">
+                  删除
+                </Button>
+              </Popconfirm>
+            </div>
+          </Card>
+        ))}
+      </div>
+    );
+  };
+
   return (
-    <div className="user-management">
+    <div className={`user-management ${isMobile ? 'mobile-view' : ''}`}>
       <div className="page-header">
         <h2>用户管理</h2>
-        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
-          添加用户
+        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd} className="add-user-btn">
+          {isMobile ? '添加' : '添加用户'}
         </Button>
       </div>
 
-      <Table
-        columns={columns}
-        dataSource={users}
-        rowKey="id"
-        loading={loading}
-        pagination={{
-          pageSize: 10,
-          showTotal: (total) => `共 ${total} 条记录`,
-        }}
-      />
+      {isMobile ? (
+        <div className="mobile-table-container">
+          {loading ? (
+            <div className="loading-container">加载中...</div>
+          ) : users.length === 0 ? (
+            <div className="empty-container">暂无用户数据</div>
+          ) : (
+            renderMobileView()
+          )}
+        </div>
+      ) : (
+        <Table
+          columns={columns}
+          dataSource={users}
+          rowKey="id"
+          loading={loading}
+          pagination={{
+            pageSize: 10,
+            showTotal: (total) => `共 ${total} 条记录`,
+          }}
+          scroll={{ x: 'max-content' }}
+        />
+      )}
 
       {/* 添加/编辑用户弹窗 */}
       <Modal
@@ -227,7 +315,8 @@ function UserManagement() {
         onOk={() => form.submit()}
         okText="确认"
         cancelText="取消"
-        width={600}
+        width={isMobile ? '90%' : 600}
+        className="user-modal"
       >
         <Form
           form={form}
@@ -291,6 +380,8 @@ function UserManagement() {
         onOk={() => resetPasswordForm.submit()}
         okText="确认"
         cancelText="取消"
+        width={isMobile ? '90%' : 520}
+        className="user-modal"
       >
         <Form
           form={resetPasswordForm}
