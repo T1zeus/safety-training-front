@@ -1,0 +1,131 @@
+.course-detail {
+  padding: 24px;
+  background: #fff;
+  min-height: calc(100vh - 64px);
+
+  .course-detail-header {
+    margin-bottom: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #f0f0f0;
+
+    .course-detail-tabs {
+      :global {
+        .ant-tabs-nav {
+          margin-bottom: 0;
+        }
+        
+        .ant-tabs-tab {
+          font-size: 16px;
+          font-weight: 500;
+        }
+      }
+    }
+  }
+
+  .course-tab-content {
+    min-height: 400px;
+  }
+
+  .course-content {
+    .course-structure {
+      background: transparent;
+      border: none;
+
+      :global {
+        .ant-collapse-item {
+          margin-bottom: 16px;
+          border: 1px solid #f0f0f0;
+          border-radius: 4px;
+          overflow: hidden;
+
+          .ant-collapse-header {
+            padding: 16px 24px;
+            background: #fafafa;
+            font-weight: 500;
+
+            .panel-header {
+              display: flex;
+              align-items: center;
+            }
+          }
+
+          .ant-collapse-content {
+            border-top: 1px solid #f0f0f0;
+            background: #fff;
+
+            .ant-collapse-content-box {
+              padding: 16px 24px;
+            }
+          }
+        }
+      }
+
+      .lesson-item {
+        margin-bottom: 16px;
+        padding: 12px;
+        background: #fafafa;
+        border-radius: 4px;
+
+        &:last-child {
+          margin-bottom: 0;
+        }
+
+        .lesson-header {
+          display: flex;
+          align-items: center;
+          margin-bottom: 12px;
+
+          .lesson-title {
+            font-size: 14px;
+            color: #262626;
+          }
+        }
+
+        .resources-list {
+          margin-left: 32px;
+
+          .resource-item {
+            display: inline-flex;
+            align-items: center;
+            padding: 8px 12px;
+            margin-right: 12px;
+            margin-bottom: 8px;
+            background: #fff;
+            border: 1px solid #d9d9d9;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.3s;
+
+            &:hover {
+              border-color: #1890ff;
+              color: #1890ff;
+            }
+
+            &.resource-video {
+              border-color: #52c41a;
+              
+              &:hover {
+                border-color: #52c41a;
+                background: #f6ffed;
+              }
+            }
+
+            &.resource-doc {
+              border-color: #d9d9d9;
+              
+              &:hover {
+                border-color: #1890ff;
+              }
+            }
+
+            .resource-title {
+              margin-left: 8px;
+              font-size: 13px;
+            }
+          }
+        }
+      }
+    }
+  }
+}
+

@@ -1,0 +1,44 @@
+.admin-questions {
+  padding: 24px;
+  background: #fff;
+
+  .page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+
+    h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 500;
+    }
+  }
+
+  .filter-section {
+    padding: 16px;
+    background: #fafafa;
+    border-radius: 4px;
+  }
+
+  // 修复表格操作列超出边框问题
+  :global {
+    .ant-table-wrapper {
+      .ant-table {
+        .ant-table-cell {
+          .ant-space {
+            flex-wrap: wrap;
+            
+            .ant-btn-link {
+              padding: 0 4px;
+              font-size: 12px;
+              height: auto;
+              line-height: 1.5;
+            }
+          }
+        }
+      }
+    }
+  }
+}
+

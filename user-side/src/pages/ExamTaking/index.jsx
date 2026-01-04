@@ -1,14 +1,19 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Radio, Checkbox, Button, Card, message, Modal, Progress } from 'antd';
+import { Radio, Checkbox, Button, Card, message, Modal, Progress, Spin } from 'antd';
 import { ExclamationCircleOutlined } from '@ant-design/icons';
 
 import './index.less';
+import { examRecordService } from '../../services/examRecord';
+import { examQuestionService } from '../../services/examQuestion';
+import { questionService } from '../../services/question';
+import { examService } from '../../services/exam';
 
 function ExamTaking() {
-  const { courseId } = useParams();
+  const { recordId, courseId } = useParams();
   const navigate = useNavigate();
   
+  const [examRecord, setExamRecord] = useState(null);
   const [examData, setExamData] = useState(null);
   const [shuffledQuestions, setShuffledQuestions] = useState([]);
   const [answers, setAnswers] = useState({});
@@ -17,6 +22,7 @@ function ExamTaking() {
   const [remainingTime, setRemainingTime] = useState(0);
   const [tabSwitchCount, setTabSwitchCount] = useState(0);
   const [isPageVisible, setIsPageVisible] = useState(true);
+  const [loading, setLoading] = useState(false);
 
   const timerRef = useRef(null);
   const tabSwitchTimerRef = useRef(null);
@@ -27,7 +33,12 @@ function ExamTaking() {
 
   useEffect(() => {
     clearAllTabSwitchData();
-    loadExamData();
+    if (recordId) {
+      loadExamRecord();
+    } else if (courseId) {
+      // 兼容旧的路由方式
+      loadExamData();
+    }
     resetTabSwitchCount();
     
     const cleanup = () => {
@@ -40,11 +51,10 @@ function ExamTaking() {
     };
     
     return cleanup;
-  }, [courseId]);
+  }, [recordId, courseId]);
 
   useEffect(() => {
-    if (examData && examData.questions && !isSubmitted) {
-      shuffleQuestions();
+    if (examData && shuffledQuestions.length > 0 && !isSubmitted) {
       startTimer();
       setupTabSwitchDetection();
     }
@@ -52,7 +62,7 @@ function ExamTaking() {
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [examData, isSubmitted]);
+  }, [examData, shuffledQuestions, isSubmitted]);
 
   useEffect(() => {
     if (remainingTime <= 0 && !isSubmitted && examData) {
@@ -60,136 +70,275 @@ function ExamTaking() {
     }
   }, [remainingTime, isSubmitted, examData]);
 
+  // 加载考试记录（新方式）
+  const loadExamRecord = async () => {
+    setLoading(true);
+    try {
+      // 获取考试记录详情
+      const recordResponse = await examRecordService.getExamRecordDetail(recordId);
+      let recordData = recordResponse.data;
+      
+      if (!recordData) {
+        // 使用模拟数据
+        recordData = getMockExamRecord(recordId);
+      }
+      
+      setExamRecord(recordData);
+      setIsSubmitted(recordData.status === 'submitted' || recordData.status === 'completed');
+      
+      // 如果已提交，加载结果
+      if (recordData.status === 'submitted' || recordData.status === 'completed') {
+        setExamResult({
+          totalScore: recordData.score || 0,
+          questionResults: [],
+        });
+      }
+      
+      // 加载考试信息
+      let examInfoData = null;
+      if (recordData.exam_id) {
+        examInfoData = await loadExamInfo(recordData.exam_id);
+      }
+      
+      // 加载题目（需要考试信息来确定是否随机）
+      if (recordData.exam_id) {
+        await loadQuestions(recordData.exam_id, examInfoData);
+      }
+      
+      // 计算剩余时间
+      if (recordData.start_time && examInfoData) {
+        const examDuration = (examInfoData.duration_minutes || 60) * 60; // 秒
+        const startTime = new Date(recordData.start_time).getTime();
+        const now = Date.now();
+        const elapsed = Math.floor((now - startTime) / 1000);
+        const remaining = Math.max(0, examDuration - elapsed);
+        setRemainingTime(remaining);
+      }
+    } catch (error) {
+      console.error('加载考试记录失败:', error);
+      message.error('加载考试记录失败');
+      // 使用模拟数据
+      const mockRecord = getMockExamRecord(recordId);
+      setExamRecord(mockRecord);
+      await loadExamData(); // 回退到旧方式
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 加载考试信息
+  const loadExamInfo = async (examId) => {
+    try {
+      const response = await examService.getExamDetail(examId);
+      let examInfo = response.data;
+      
+      if (!examInfo) {
+        examInfo = getMockExamInfo(examId);
+      }
+      
+      const examDataObj = {
+        id: examInfo.id,
+        title: examInfo.title,
+        totalScore: examInfo.total_score || 100,
+        passScore: examInfo.pass_score || 60,
+        timeLimit: (examInfo.duration_minutes || 60) * 60,
+        isQuestionRandom: examInfo.is_question_random || false,
+        isOptionRandom: examInfo.is_option_random || false,
+      };
+      
+      setExamData(examDataObj);
+      return examInfo; // 返回原始数据用于计算剩余时间
+    } catch (error) {
+      console.error('加载考试信息失败:', error);
+      const mockInfo = getMockExamInfo(examId);
+      const examDataObj = {
+        id: mockInfo.id,
+        title: mockInfo.title,
+        totalScore: mockInfo.total_score || 100,
+        passScore: mockInfo.pass_score || 60,
+        timeLimit: (mockInfo.duration_minutes || 60) * 60,
+        isQuestionRandom: mockInfo.is_question_random || false,
+        isOptionRandom: mockInfo.is_option_random || false,
+      };
+      setExamData(examDataObj);
+      return mockInfo;
+    }
+  };
+
+  // 加载题目
+  const loadQuestions = async (examId, examInfo) => {
+    try {
+      // 获取考试题目列表
+      const examQuestionsResponse = await examQuestionService.getExamQuestionList({
+        exam_id: examId,
+        all: true,
+      });
+      
+      let examQuestions = [];
+      if (Array.isArray(examQuestionsResponse.data)) {
+        examQuestions = examQuestionsResponse.data;
+      } else if (examQuestionsResponse.data && typeof examQuestionsResponse.data === 'object') {
+        examQuestions = examQuestionsResponse.data.data || examQuestionsResponse.data.items || [];
+      }
+      
+      if (examQuestions.length === 0) {
+        // 使用模拟数据
+        const mockQuestions = getMockQuestions(examId);
+        setShuffledQuestions(mockQuestions);
+        return;
+      }
+      
+      // 获取每个题目的详情
+      const questions = [];
+      for (const eq of examQuestions) {
+        try {
+          const questionResponse = await questionService.getQuestionDetail(eq.question_id);
+          let questionData = questionResponse.data;
+          
+          if (!questionData) {
+            continue;
+          }
+          
+          // 转换题目格式
+          const question = {
+            id: questionData.id,
+            examQuestionId: eq.id,
+            type: questionData.type, // single, multiple, truefalse
+            title: questionData.title,
+            options: questionData.options || [],
+            correctAnswer: questionData.correct_answer,
+            score: eq.points || questionData.score || 0,
+            order: eq.order || 0,
+          };
+          
+          questions.push(question);
+        } catch (error) {
+          console.error(`加载题目 ${eq.question_id} 失败:`, error);
+        }
+      }
+      
+      // 按顺序排序
+      questions.sort((a, b) => (a.order || 0) - (b.order || 0));
+      
+      // 如果考试设置了随机选项顺序，先打乱每个题目的选项
+      let finalQuestions = questions;
+      if (examInfo?.is_option_random) {
+        finalQuestions = questions.map(q => {
+          if (q.options && q.options.length > 0) {
+            return {
+              ...q,
+              options: shuffleArray([...q.options]),
+            };
+          }
+          return q;
+        });
+      }
+      
+      // 如果考试设置了随机题目顺序，打乱题目
+      if (examInfo?.is_question_random) {
+        shuffleQuestions(finalQuestions);
+      } else {
+        setShuffledQuestions(finalQuestions);
+      }
+    } catch (error) {
+      console.error('加载题目失败:', error);
+      message.error('加载题目失败');
+      // 使用模拟数据
+      const mockQuestions = getMockQuestions(examId);
+      setShuffledQuestions(mockQuestions);
+    }
+  };
+
+  // 兼容旧的路由方式（使用 courseId）
   const loadExamData = () => {
+    const mockExams = getMockExamData(courseId);
+    setExamData(mockExams);
+    setRemainingTime(mockExams.timeLimit || 3600);
+    const mockQuestions = getMockQuestions(1);
+    setShuffledQuestions(mockQuestions);
+  };
+
+  // 模拟数据
+  const getMockExamRecord = (recordId) => {
+    return {
+      id: recordId,
+      exam_id: 1,
+      user_id: 1,
+      status: 'in_progress',
+      start_time: new Date().toISOString(),
+      score: null,
+    };
+  };
+
+  const getMockExamInfo = (examId) => {
+    return {
+      id: examId,
+      title: '安全意识培训考试',
+      total_score: 100,
+      pass_score: 60,
+      duration_minutes: 60,
+      is_question_random: false,
+      is_option_random: false,
+    };
+  };
+
+  const getMockExamData = (courseId) => {
     const mockExams = {
       1: {
         id: 1,
-        courseId: 1,
         title: '安全意识培训考试',
         totalScore: 100,
         timeLimit: 3600,
-        questions: [
-          {
-            id: 1,
-            type: 'single',
-            title: '个人信息保护的基本原则是什么？',
-            options: [
-              { id: 'A', text: '合法、正当、必要' },
-              { id: 'B', text: '公开、透明' },
-              { id: 'C', text: '最小化原则' },
-              { id: 'D', text: '以上都是' },
-            ],
-            correctAnswer: 'D',
-            score: 20,
-          },
-          {
-            id: 2,
-            type: 'multiple',
-            title: '以下哪些属于个人信息？',
-            options: [
-              { id: 'A', text: '姓名' },
-              { id: 'B', text: '身份证号' },
-              { id: 'C', text: '手机号' },
-              { id: 'D', text: 'IP地址' },
-            ],
-            correctAnswer: ['A', 'B', 'C', 'D'],
-            score: 20,
-          },
-          {
-            id: 3,
-            type: 'truefalse',
-            title: '个人信息可以随意泄露给第三方。',
-            correctAnswer: false,
-            score: 20,
-          },
-          {
-            id: 4,
-            type: 'single',
-            title: '处理个人信息应当遵循什么原则？',
-            options: [
-              { id: 'A', text: '合法、正当、必要和诚信原则' },
-              { id: 'B', text: '公开、透明原则' },
-              { id: 'C', text: '目的明确和最小化原则' },
-              { id: 'D', text: '以上都是' },
-            ],
-            correctAnswer: 'D',
-            score: 20,
-          },
-          {
-            id: 5,
-            type: 'multiple',
-            title: '个人信息处理者应当采取哪些措施保护个人信息安全？',
-            options: [
-              { id: 'A', text: '制定内部管理制度和操作规程' },
-              { id: 'B', text: '对个人信息实行分类管理' },
-              { id: 'C', text: '采取相应的加密、去标识化等安全技术措施' },
-              { id: 'D', text: '以上都是' },
-            ],
-            correctAnswer: ['A', 'B', 'C', 'D'],
-            score: 20,
-          },
-        ],
       },
       2: {
         id: 2,
-        courseId: 2,
         title: 'WEB知识扫盲考试',
         totalScore: 100,
         timeLimit: 1800,
-        questions: [
-          {
-            id: 1,
-            type: 'single',
-            title: '以下哪个是常见的Web安全漏洞？',
-            options: [
-              { id: 'A', text: 'SQL注入' },
-              { id: 'B', text: 'XSS跨站脚本' },
-              { id: 'C', text: 'CSRF跨站请求伪造' },
-              { id: 'D', text: '以上都是' },
-            ],
-            correctAnswer: 'D',
-            score: 25,
-          },
-          {
-            id: 2,
-            type: 'multiple',
-            title: 'Web应用安全防护措施包括哪些？',
-            options: [
-              { id: 'A', text: '输入验证和过滤' },
-              { id: 'B', text: '输出编码' },
-              { id: 'C', text: '使用HTTPS' },
-              { id: 'D', text: '定期安全审计' },
-            ],
-            correctAnswer: ['A', 'B', 'C', 'D'],
-            score: 25,
-          },
-          {
-            id: 3,
-            type: 'truefalse',
-            title: 'HTTPS可以完全防止中间人攻击。',
-            correctAnswer: false,
-            score: 25,
-          },
-          {
-            id: 4,
-            type: 'single',
-            title: '密码应该使用什么方式存储？',
-            options: [
-              { id: 'A', text: '明文存储' },
-              { id: 'B', text: 'MD5加密' },
-              { id: 'C', text: 'SHA256加密' },
-              { id: 'D', text: '使用加盐哈希算法' },
-            ],
-            correctAnswer: 'D',
-            score: 25,
-          },
-        ],
       },
     };
+    return mockExams[parseInt(courseId)] || mockExams[1];
+  };
 
-    const exam = mockExams[parseInt(courseId)] || mockExams[1];
-    setExamData(exam);
-    setRemainingTime(exam.timeLimit || 3600);
+  const getMockQuestions = (examId) => {
+    return [
+      {
+        id: 1,
+        examQuestionId: 1,
+        type: 'single',
+        title: '个人信息保护的基本原则是什么？',
+        options: [
+          { id: 'A', text: '合法、正当、必要' },
+          { id: 'B', text: '公开、透明' },
+          { id: 'C', text: '最小化原则' },
+          { id: 'D', text: '以上都是' },
+        ],
+        correctAnswer: 'D',
+        score: 20,
+      },
+      {
+        id: 2,
+        examQuestionId: 2,
+        type: 'multiple',
+        title: '以下哪些属于个人信息？',
+        options: [
+          { id: 'A', text: '姓名' },
+          { id: 'B', text: '身份证号' },
+          { id: 'C', text: '手机号' },
+          { id: 'D', text: 'IP地址' },
+        ],
+        correctAnswer: ['A', 'B', 'C', 'D'],
+        score: 20,
+      },
+      {
+        id: 3,
+        examQuestionId: 3,
+        type: 'truefalse',
+        title: '个人信息可以随意泄露给第三方。',
+        correctAnswer: false,
+        score: 20,
+      },
+    ];
   };
 
   const shuffleArray = (array) => {
@@ -201,20 +350,9 @@ function ExamTaking() {
     return newArray;
   };
 
-  const shuffleQuestions = () => {
-    if (!examData || !examData.questions) return;
-
-    const questions = examData.questions.map(question => {
-      const shuffledQuestion = { ...question };
-      
-      if (shuffledQuestion.options) {
-        shuffledQuestion.options = shuffleArray([...shuffledQuestion.options]);
-      }
-      
-      return shuffledQuestion;
-    });
-
-    setShuffledQuestions(shuffleArray(questions));
+  const shuffleQuestions = (questions) => {
+    if (!questions || questions.length === 0) return;
+    setShuffledQuestions(shuffleArray([...questions]));
   };
 
   const startTimer = () => {
@@ -227,6 +365,7 @@ function ExamTaking() {
       setRemainingTime(prev => {
         if (prev <= 1) {
           clearInterval(timerRef.current);
+          handleTimeUp();
           return 0;
         }
         return prev - 1;
@@ -350,12 +489,12 @@ function ExamTaking() {
     });
   };
 
-  const calculateScore = () => {
+  const calculateScore = (submittedAnswers, questions) => {
     let totalScore = 0;
     const questionResults = [];
 
-    shuffledQuestions.forEach(question => {
-      const userAnswer = answers[question.id];
+    questions.forEach(question => {
+      const userAnswer = submittedAnswers[question.id];
       let isCorrect = false;
       let score = 0;
 
@@ -376,6 +515,7 @@ function ExamTaking() {
 
       questionResults.push({
         questionId: question.id,
+        examQuestionId: question.examQuestionId,
         questionTitle: question.title,
         userAnswer,
         correctAnswer: question.correctAnswer,
@@ -391,54 +531,110 @@ function ExamTaking() {
     };
   };
 
-  const handleSubmit = (isAutoSubmit = false) => {
+  const handleSubmit = async (isAutoSubmit = false) => {
     if (!isAutoSubmit && !checkAllAnswered()) {
       message.warning('请回答所有题目后再提交');
       return;
     }
 
-    const result = calculateScore();
-    const finalResult = {
-      ...result,
-      answers: { ...answers },
-      submitTime: Date.now(),
-      isSubmitted: true,
-      isAutoSubmit,
-      tabSwitchCount,
-      timeUsed: examData.timeLimit - remainingTime,
-    };
+    if (!recordId) {
+      // 兼容旧方式，使用本地计算
+      const result = calculateScore(answers, shuffledQuestions);
+      const finalResult = {
+        ...result,
+        answers: { ...answers },
+        submitTime: Date.now(),
+        isSubmitted: true,
+        isAutoSubmit,
+        tabSwitchCount,
+        timeUsed: examData?.timeLimit ? examData.timeLimit - remainingTime : 0,
+      };
 
-    setExamResult(finalResult);
-    setIsSubmitted(true);
+      setExamResult(finalResult);
+      setIsSubmitted(true);
 
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-    }
-
-    const resultKey = `exam_result_${courseId}`;
-    const savedResult = localStorage.getItem(resultKey);
-    let highestScore = result.totalScore;
-    
-    if (savedResult) {
-      try {
-        const saved = JSON.parse(savedResult);
-        if (saved.highestScore && saved.highestScore > result.totalScore) {
-          highestScore = saved.highestScore;
-        }
-      } catch (error) {
-        console.error('读取历史成绩失败:', error);
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
       }
+
+      const resultKey = `exam_result_${courseId}`;
+      const savedResult = localStorage.getItem(resultKey);
+      let highestScore = result.totalScore;
+      
+      if (savedResult) {
+        try {
+          const saved = JSON.parse(savedResult);
+          if (saved.highestScore && saved.highestScore > result.totalScore) {
+            highestScore = saved.highestScore;
+          }
+        } catch (error) {
+          console.error('读取历史成绩失败:', error);
+        }
+      }
+
+      localStorage.setItem(resultKey, JSON.stringify({
+        ...finalResult,
+        highestScore,
+      }));
+
+      if (result.totalScore >= (examData?.passScore || 60)) {
+        message.success(`考试通过！得分：${result.totalScore}分`);
+      } else {
+        message.warning(`考试未通过，得分：${result.totalScore}分，请重新考试`);
+      }
+      return;
     }
 
-    localStorage.setItem(resultKey, JSON.stringify({
-      ...finalResult,
-      highestScore,
-    }));
+    // 新方式：提交到后端
+    try {
+      setLoading(true);
+      
+      // 构建答案列表
+      const answerList = shuffledQuestions.map(question => {
+        const userAnswer = answers[question.id];
+        return {
+          exam_question_id: question.examQuestionId,
+          answer: userAnswer !== undefined && userAnswer !== null ? userAnswer : '',
+        };
+      });
 
-    if (result.totalScore >= 60) {
-      message.success(`考试通过！得分：${result.totalScore}分`);
-    } else {
-      message.warning(`考试未通过，得分：${result.totalScore}分，请重新考试`);
+      // 提交考试
+      const response = await examRecordService.submitExam(recordId, {
+        answers: answerList,
+      });
+
+      const submittedRecord = response.data;
+      
+      // 计算分数（用于显示）
+      const result = calculateScore(answers, shuffledQuestions);
+      
+      setExamResult({
+        ...result,
+        answers: { ...answers },
+        submitTime: Date.now(),
+        isSubmitted: true,
+        isAutoSubmit,
+        tabSwitchCount,
+        timeUsed: examData?.timeLimit ? examData.timeLimit - remainingTime : 0,
+        recordData: submittedRecord,
+      });
+      
+      setIsSubmitted(true);
+
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+      }
+
+      if (submittedRecord.score >= (examData?.passScore || 60)) {
+        message.success(`考试通过！得分：${submittedRecord.score}分`);
+      } else {
+        message.warning(`考试未通过，得分：${submittedRecord.score}分，请重新考试`);
+      }
+    } catch (error) {
+      console.error('提交考试失败:', error);
+      message.error('提交考试失败，请重试');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -547,6 +743,16 @@ function ExamTaking() {
     return null;
   };
 
+  if (loading && !examData) {
+    return (
+      <Card>
+        <div style={{ textAlign: 'center', padding: '40px 0' }}>
+          <Spin size="large" />
+        </div>
+      </Card>
+    );
+  }
+
   if (!examData) {
     return (
       <Card>
@@ -624,7 +830,15 @@ function ExamTaking() {
             <Button
               type="primary"
               size="large"
-              onClick={() => navigate(`/player/${courseId}`)}
+              onClick={() => {
+                if (examRecord?.related_type === 'course' && examRecord?.related_id) {
+                  navigate(`/course/${examRecord.related_id}`);
+                } else if (courseId) {
+                  navigate(`/course/${courseId}`);
+                } else {
+                  navigate('/');
+                }
+              }}
               className="back-button"
             >
               返回课程

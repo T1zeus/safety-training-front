@@ -116,24 +116,51 @@ class Request {
         config: requestConfig,
       };
 
-      // 响应拦截器
+      // 检查 HTTP 状态码
+      if (!response.ok) {
+        // 构建错误对象，包含状态码和响应数据
+        const errorObj = {
+          status: response.status,
+          statusText: response.statusText,
+          data: responseData,
+          message: responseData?.message || `HTTP error! status: ${response.status}`,
+        };
+        
+        // 抛出错误，让 catch 块处理
+        throw errorObj;
+      }
+
+      // 响应拦截器（成功响应）
       const finalResponse = await this.executeInterceptors(
         this.interceptors.response,
         responseObj
       );
 
-      // 检查 HTTP 状态码
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
       return finalResponse;
 
     } catch (error) {
-      // 错误处理
+      // 错误处理 - 执行错误拦截器
+      // 错误拦截器是响应拦截器的一种，通过 _isErrorInterceptor 属性标识
+      const errorInterceptors = this.interceptors.response.filter(
+        (interceptor) => interceptor._isErrorInterceptor === true
+      );
+      
+      // 处理特殊错误类型
       if (error.name === 'AbortError') {
-        throw new Error('请求超时');
+        error = new Error('请求超时');
       }
+      
+      // 如果有错误拦截器，执行它们
+      if (errorInterceptors.length > 0) {
+        try {
+          await this.executeInterceptors(errorInterceptors, error);
+        } catch (interceptorError) {
+          // 如果错误拦截器抛出错误，使用该错误
+          throw interceptorError;
+        }
+      }
+      
+      // 抛出错误
       throw error;
     }
   }
