@@ -366,10 +366,15 @@ function Home() {
     navigate(`/course/${courseId}`);
   };
 
-  const handleViewAll = (categoryId) => {
-    // 可以跳转到分类详情页面，显示该分类下的所有课程
-    // 目前先保持在首页
-    navigate('/');
+  const handleViewAll = (categoryId, categoryName) => {
+    // 跳转到分类详情页面，显示该分类下的所有课程
+    // 使用 state 传递分类信息，或者使用 URL 参数
+    navigate(`/category/${categoryId}`, { 
+      state: { 
+        categoryName,
+        categoryId 
+      } 
+    });
   };
 
   if (loading) {
@@ -399,7 +404,7 @@ function Home() {
                 courses.length > 0 && (
                   <span
                     className="view-all-link"
-                    onClick={() => handleViewAll(category.id)}
+                    onClick={() => handleViewAll(category.id, category.name)}
                   >
                     全部 &gt;
                   </span>

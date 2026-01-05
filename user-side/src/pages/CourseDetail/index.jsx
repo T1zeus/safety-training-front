@@ -6,6 +6,8 @@ import {
   FileOutlined, 
   PlayCircleOutlined,
   FileTextOutlined,
+  BookOutlined,
+  FileSearchOutlined,
 } from '@ant-design/icons';
 
 import './index.less';
@@ -326,7 +328,12 @@ function CourseDetail() {
   const tabItems = [
     {
       key: 'courseware',
-      label: '课件',
+      label: (
+        <span className="tab-label">
+          <BookOutlined className="tab-icon" />
+          <span className="tab-text">课件</span>
+        </span>
+      ),
       children: (
         <div className="course-content">
           {chapters.length === 0 ? (
@@ -398,7 +405,12 @@ function CourseDetail() {
     },
     {
       key: 'exam',
-      label: '考试',
+      label: (
+        <span className="tab-label">
+          <FileSearchOutlined className="tab-icon" />
+          <span className="tab-text">考试</span>
+        </span>
+      ),
       children: <Exam courseId={courseId} />,
     },
   ];

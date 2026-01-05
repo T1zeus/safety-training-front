@@ -4,6 +4,7 @@ import './App.css';
 import MainLayout from './components/MainLayout';
 import Login from './pages/Login';
 import Home from './pages/Home';
+import CategoryDetail from './pages/CategoryDetail';
 import CourseDetail from './pages/CourseDetail';
 import VideoPlayer from './pages/VideoPlayer';
 import ExamTaking from './pages/ExamTaking';
@@ -22,6 +23,7 @@ function App() {
             <MainLayout>
               <Routes>
                 <Route path='/' element={<Home />} />
+                <Route path='/category/:categoryId' element={<CategoryDetail />} />
                 <Route path='/course/:courseId' element={<CourseDetail />} />
                 <Route path='/player/resource/:resourceId' element={<VideoPlayer />} />
                 <Route path='/my-learning' element={<div>我的学习页面（待开发）</div>} />

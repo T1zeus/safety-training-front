@@ -1,28 +1,295 @@
 .exam-taking-page {
   min-height: 100vh;
-  background: #f0f2f5;
-  padding: 24px;
+  background: #fff;
+  padding: 32px;
+  position: relative;
+  display: flex;
+  gap: 32px;
+  max-width: 1600px;
+  margin: 0 auto;
+
+  @media (max-width: 992px) {
+    flex-direction: column;
+    gap: 16px;
+    // 移动端为固定答题卡留出空间
+    padding-top: 100px;
+  }
 
   @media (max-width: 767px) {
-    padding: 16px 8px;
+    padding: 16px;
+    padding-top: 100px;
+    gap: 16px;
   }
 
   @media (max-width: 480px) {
-    padding: 12px 4px;
+    padding: 12px;
+    padding-top: 90px;
+    gap: 12px;
   }
   
   .ant-card {
-    max-width: 1200px;
-    margin: 0 auto;
+    flex: 1;
+    min-width: 0; // 允许 flex 子元素收缩
+    position: relative;
+    border: 1px solid #e8e8e8;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+
+    @media (max-width: 992px) {
+      flex: 1 1 100%;
+    }
+  }
+
+  // 答题情况导航组件
+  .answer-navigation {
+    position: sticky;
+    top: 32px;
+    width: 280px;
+    flex-shrink: 0;
+    background: #fff;
+    border: 1px solid #e8e8e8;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    padding: 24px;
+    max-height: calc(100vh - 64px);
+    overflow-y: auto;
+    transition: all 0.3s ease;
+    align-self: flex-start;
+
+    @media (max-width: 1400px) {
+      width: 260px;
+    }
+
+    @media (max-width: 1200px) {
+      width: 240px;
+      padding: 20px;
+    }
+
+    // 移动端样式
+    &.mobile-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      width: 100%;
+      max-width: 100%;
+      padding: 12px 16px;
+      margin: 0;
+      z-index: 1000;
+      border-radius: 0 0 8px 8px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      max-height: none;
+      overflow: visible;
+
+      &.collapsed {
+        max-height: 80px;
+        overflow: hidden;
+
+        .nav-questions {
+          display: none;
+        }
+
+        .nav-header {
+          margin-bottom: 0;
+          padding-bottom: 8px;
+        }
+      }
+
+      &:not(.collapsed) {
+        max-height: 60vh;
+        overflow-y: auto;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+      }
+    }
+
+    @media (max-width: 992px) {
+      position: relative;
+      top: 0;
+      width: 100%;
+      max-width: 100%;
+      border-radius: 8px;
+      padding: 20px;
+    }
+
+    @media (max-width: 767px) {
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .nav-header {
+      margin-bottom: 16px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #e8e8e8;
+
+      .nav-title-wrapper {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+
+        @media (max-width: 767px) {
+          margin-bottom: 8px;
+        }
+
+        .nav-title {
+          font-size: 18px;
+          font-weight: 600;
+          color: #262626;
+          flex: 1;
+
+          @media (max-width: 767px) {
+            font-size: 16px;
+          }
+        }
+
+        .nav-toggle-btn {
+          color: #1890ff;
+          padding: 4px 8px;
+          height: auto;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+
+          &:hover {
+            color: #40a9ff;
+            background: #e6f7ff;
+          }
+        }
+      }
+
+      .nav-stats {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+
+        @media (max-width: 992px) {
+          flex-direction: row;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+
+        :global {
+          .ant-tag {
+            margin: 0;
+            font-size: 13px;
+            padding: 4px 10px;
+            border-radius: 4px;
+          }
+        }
+      }
+    }
+
+    .nav-questions {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+
+      @media (max-width: 992px) {
+        grid-template-columns: repeat(10, 1fr);
+        gap: 8px;
+      }
+
+      @media (max-width: 767px) {
+        grid-template-columns: repeat(8, 1fr);
+        gap: 6px;
+      }
+
+      .nav-question-item {
+        width: 42px;
+        height: 42px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid #d9d9d9;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 15px;
+        font-weight: 500;
+        color: #595959;
+        background: #fff;
+        transition: all 0.3s ease;
+        user-select: none;
+
+        @media (max-width: 1200px) {
+          width: 38px;
+          height: 38px;
+          font-size: 14px;
+        }
+
+        @media (max-width: 767px) {
+          width: 32px;
+          height: 32px;
+          font-size: 12px;
+          border-radius: 6px;
+        }
+
+        &:hover {
+          border-color: #1890ff;
+          color: #1890ff;
+          transform: translateY(-2px);
+          box-shadow: 0 2px 8px rgba(24, 144, 255, 0.3);
+        }
+
+        &:active {
+          transform: translateY(0);
+        }
+
+        &.answered {
+          background: linear-gradient(135deg, #1890ff 0%, #40a9ff 100%);
+          border-color: #1890ff;
+          color: #fff;
+          font-weight: 600;
+          box-shadow: 0 2px 4px rgba(24, 144, 255, 0.3);
+
+          &:hover {
+            background: linear-gradient(135deg, #40a9ff 0%, #69c0ff 100%);
+            border-color: #40a9ff;
+            box-shadow: 0 4px 8px rgba(24, 144, 255, 0.4);
+            transform: translateY(-2px);
+          }
+        }
+
+        &.unanswered {
+          background: #fff;
+          border-color: #ffccc7;
+          color: #8c8c8c;
+
+          &:hover {
+            background: #fff1f0;
+            border-color: #ff7875;
+            color: #ff4d4f;
+          }
+        }
+      }
+    }
+  }
+
+  // 预览模式横幅
+  .preview-mode-banner {
+    padding: 12px 16px;
+    background: #fff7e6;
+    border: 1px solid #ffd591;
+    border-radius: 4px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: #d46b08;
+
+    @media (max-width: 767px) {
+      padding: 10px 12px;
+      font-size: 13px;
+      flex-wrap: wrap;
+    }
   }
 
   .exam-header-bar {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 16px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid #f0f0f0;
+    margin-bottom: 24px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid #e8e8e8;
     flex-wrap: wrap;
     gap: 12px;
 
@@ -172,16 +439,22 @@
 
     .exam-question {
       margin-bottom: 32px;
-      padding-bottom: 24px;
-      border-bottom: 1px solid #f0f0f0;
+      padding: 24px;
+      padding-bottom: 28px;
+      border: 1px solid #e8e8e8;
+      border-radius: 8px;
+      background: #fff;
+      transition: all 0.3s ease;
 
       @media (max-width: 767px) {
         margin-bottom: 24px;
+        padding: 16px;
         padding-bottom: 16px;
+        border-radius: 6px;
       }
 
       &:last-child {
-        border-bottom: none;
+        border-bottom: 1px solid #e8e8e8;
       }
 
       .question-title {
@@ -272,19 +545,73 @@
       padding: 16px 0;
     }
 
+    .action-buttons {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      flex-wrap: wrap;
+
+      @media (max-width: 767px) {
+        flex-direction: column;
+        gap: 12px;
+        align-items: stretch;
+      }
+    }
+
+    .save-button,
+    .preview-button,
     .submit-button,
     .back-button {
-      min-width: 200px;
+      min-width: 140px;
       height: 48px;
       font-size: 16px;
       font-weight: 600;
 
       @media (max-width: 767px) {
-        min-width: 160px;
+        min-width: 100%;
         height: 44px;
         font-size: 14px;
-        width: 100%;
-        max-width: 300px;
+      }
+    }
+
+    .save-button {
+      background: #fff;
+      border-color: #1890ff;
+      color: #1890ff;
+
+      &:hover {
+        background: #e6f7ff;
+        border-color: #40a9ff;
+        color: #40a9ff;
+      }
+    }
+
+    .preview-button {
+      background: #fff;
+      border-color: #52c41a;
+      color: #52c41a;
+
+      &:hover:not(:disabled) {
+        background: #f6ffed;
+        border-color: #73d13d;
+        color: #73d13d;
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      &.preview-active {
+        background: #fff7e6;
+        border-color: #ffa940;
+        color: #d46b08;
+
+        &:hover {
+          background: #fff1e6;
+          border-color: #ffb84d;
+          color: #fa8c16;
+        }
       }
     }
   }
