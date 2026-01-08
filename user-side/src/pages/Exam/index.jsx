@@ -50,9 +50,8 @@ function Exam({ courseId: propCourseId }) {
       }
 
       if (exams.length === 0) {
-        // 使用模拟数据
-        const mockExam = getMockExam(courseId);
-        setExamData(mockExam);
+        message.info('该课程暂无考试');
+        setExamData(null);
       } else {
         // 使用第一个找到的考试
         const exam = exams[0];
@@ -72,10 +71,8 @@ function Exam({ courseId: propCourseId }) {
       }
     } catch (error) {
       console.error('加载考试信息失败:', error);
-      message.error('加载考试信息失败');
-      // 使用模拟数据
-      const mockExam = getMockExam(courseId);
-      setExamData(mockExam);
+      message.error(error.message || '加载考试信息失败');
+      setExamData(null);
     } finally {
       setLoading(false);
     }
@@ -147,33 +144,6 @@ function Exam({ courseId: propCourseId }) {
     if (examData.maxAttempts && attemptsCount >= examData.maxAttempts) {
       setIsExpired(true);
     }
-  };
-
-  // 模拟数据
-  const getMockExam = (courseId) => {
-    const mockExams = {
-      1: {
-        id: 1,
-        title: '安全意识培训考试',
-        totalScore: 100,
-        passScore: 60,
-        timeLimit: 3600,
-        maxAttempts: 3,
-        deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-        resultAnnounceTime: new Date(Date.now() + 8 * 24 * 60 * 60 * 1000).toISOString(),
-      },
-      2: {
-        id: 2,
-        title: 'WEB知识扫盲考试',
-        totalScore: 100,
-        passScore: 60,
-        timeLimit: 1800,
-        maxAttempts: 3,
-        deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-        resultAnnounceTime: new Date(Date.now() + 8 * 24 * 60 * 60 * 1000).toISOString(),
-      },
-    };
-    return mockExams[parseInt(courseId)] || mockExams[1];
   };
 
   const formatDateTime = (dateString) => {

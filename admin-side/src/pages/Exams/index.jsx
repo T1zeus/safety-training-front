@@ -70,64 +70,6 @@ function Exams() {
     loadExams(pagination.current, pagination.pageSize);
   }, []);
 
-  // 模拟数据
-  const getMockExams = () => {
-    return [
-      {
-        id: '1',
-        title: '安全意识培训考试',
-        description: '完成安全意识培训课程后的综合考试',
-        total_score: 100,
-        pass_score: 60,
-        duration_minutes: 60,
-        max_attempts: 3,
-        is_question_random: true,
-        is_option_random: true,
-        related_type: 'course',
-        related_id: '1',
-        created_at: '2024-01-01T00:00:00Z',
-      },
-    ];
-  };
-
-  const getMockCourses = () => {
-    return [
-      { id: '1', title: '企业网络安全意识培训' },
-      { id: '2', title: 'WEB安全基础' },
-    ];
-  };
-
-  const getMockQuestions = () => {
-    return [
-      {
-        id: '1',
-        type: 1,
-        content: '个人信息保护的基本原则是什么？',
-        options: [
-          { label: 'A', value: '合法、正当、必要' },
-          { label: 'B', value: '公开、透明' },
-          { label: 'C', value: '最小化原则' },
-          { label: 'D', value: '以上都是' },
-        ],
-        correct_answer: 'D',
-        explanation: '个人信息保护需要遵循合法、正当、必要、公开、透明和最小化原则。',
-      },
-      {
-        id: '2',
-        type: 2,
-        content: '以下哪些属于网络安全威胁？',
-        options: [
-          { label: 'A', value: '钓鱼邮件' },
-          { label: 'B', value: '恶意软件' },
-          { label: 'C', value: '社交工程' },
-          { label: 'D', value: '以上都是' },
-        ],
-        correct_answer: ['A', 'B', 'C'],
-        explanation: '钓鱼邮件、恶意软件和社交工程都是常见的网络安全威胁。',
-      },
-    ];
-  };
-
   const loadCourses = async () => {
     try {
       const response = await courseService.getCourseList({
@@ -141,17 +83,14 @@ function Exams() {
         responseData = response.data.data || response.data.items || [];
       }
       
-      if (responseData.length === 0) {
-        setCourses(getMockCourses());
-      } else {
-        setCourses(responseData.map(course => ({
-          id: course.id,
-          title: course.title,
-        })));
-      }
+      setCourses(responseData.map(course => ({
+        id: course.id,
+        title: course.title,
+      })));
     } catch (error) {
       console.error('加载课程列表失败:', error);
-      setCourses(getMockCourses());
+      message.error(error.message || '加载课程列表失败');
+      setCourses([]);
     }
   };
 
@@ -219,14 +158,11 @@ function Exams() {
         responseData = response.data.data || response.data.items || [];
       }
       
-      if (responseData.length === 0) {
-        setQuestions(getMockQuestions());
-      } else {
-        setQuestions(responseData);
-      }
+      setQuestions(responseData);
     } catch (error) {
       console.error('加载题目列表失败:', error);
-      setQuestions(getMockQuestions());
+      message.error(error.message || '加载题目列表失败');
+      setQuestions([]);
     } finally {
       setQuestionLoading(false);
     }
@@ -294,26 +230,21 @@ function Exams() {
         createTime: exam.created_at || exam.create_time || '-',
       }));
 
-      if (examsData.length === 0) {
-        const mockExams = getMockExams();
-        setExams(mockExams);
-        setPagination(prev => ({ ...prev, total: mockExams.length }));
-        message.info('后端无数据，已加载模拟考试数据。');
-      } else {
-        setExams(examsData);
-        setPagination({
-          current: page,
-          pageSize,
-          total,
-        });
-      }
+      setExams(examsData);
+      setPagination({
+        current: page,
+        pageSize,
+        total,
+      });
     } catch (error) {
       console.error('加载考试列表失败:', error);
       message.error(error.message || '加载考试列表失败');
-      const mockExams = getMockExams();
-      setExams(mockExams);
-      setPagination(prev => ({ ...prev, total: mockExams.length }));
-      message.info('API加载失败，已加载模拟考试数据。');
+      setExams([]);
+      setPagination({
+        current: page,
+        pageSize,
+        total: 0,
+      });
     } finally {
       setLoading(false);
     }
@@ -443,10 +374,16 @@ function Exams() {
 
   const handleBatchAddQuestions = async (questionIds, points) => {
     try {
+      // 根据API文档，批量添加需要使用 questions 数组
+      const questions = questionIds.map((questionId, index) => ({
+        question_id: questionId,
+        points: points || 10,
+        order: index + 1,
+      }));
+      
       await examQuestionService.batchAddExamQuestion({
         exam_id: selectedExamId,
-        question_ids: questionIds,
-        points: points || 10,
+        questions,
       });
       message.success('批量添加成功');
       await loadExamQuestions(selectedExamId);

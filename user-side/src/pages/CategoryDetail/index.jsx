@@ -81,27 +81,14 @@ function CategoryDetail() {
         categoryIds: course.category_ids || [],
       }));
 
-      // 如果没有数据，使用模拟数据
-      if (coursesData.length === 0) {
-        const mockCourses = getMockCoursesForCategory(categoryId);
-        setCourses(mockCourses);
-        for (const course of mockCourses) {
-          await loadCourseStats(course.id);
-        }
-      } else {
-        setCourses(coursesData);
-        for (const course of coursesData) {
-          await loadCourseStats(course.id);
-        }
+      setCourses(coursesData);
+      for (const course of coursesData) {
+        await loadCourseStats(course.id);
       }
     } catch (error) {
       console.error('加载课程列表失败:', error);
-      // 使用模拟数据作为降级方案
-      const mockCourses = getMockCoursesForCategory(categoryId);
-      setCourses(mockCourses);
-      for (const course of mockCourses) {
-        await loadCourseStats(course.id);
-      }
+      message.error(error.message || '加载课程列表失败');
+      setCourses([]);
     }
   };
 
@@ -118,10 +105,6 @@ function CategoryDetail() {
         chaptersData = chaptersResponse.data;
       } else if (chaptersResponse.data && typeof chaptersResponse.data === 'object') {
         chaptersData = chaptersResponse.data.data || chaptersResponse.data.items || [];
-      }
-
-      if (chaptersData.length === 0) {
-        chaptersData = getMockChaptersForCourse(courseId);
       }
 
       let totalLessons = 0;
@@ -141,15 +124,12 @@ function CategoryDetail() {
           lessonsData = lessonsResponse.data.data || lessonsResponse.data.items || [];
         }
 
-        if (lessonsData.length === 0) {
-          lessonsData = getMockLessonsForChapter(chapter.id);
-        }
-
         totalLessons += lessonsData.length;
 
         for (const lesson of lessonsData) {
           const resourcesResponse = await resourceService.getResourceList({
-            lesson_id: lesson.id,
+            related_type: 'lesson',
+            related_id: lesson.id,
             all: true,
           });
           
@@ -158,10 +138,6 @@ function CategoryDetail() {
             resourcesData = resourcesResponse.data;
           } else if (resourcesResponse.data && typeof resourcesResponse.data === 'object') {
             resourcesData = resourcesResponse.data.data || resourcesResponse.data.items || [];
-          }
-
-          if (resourcesData.length === 0) {
-            resourcesData = getMockResourcesForLesson(lesson.id);
           }
 
           totalResources += resourcesData.length;
@@ -178,108 +154,16 @@ function CategoryDetail() {
       }));
     } catch (error) {
       console.error(`加载课程 ${courseId} 统计信息失败:`, error);
-      const mockChapters = getMockChaptersForCourse(courseId);
-      const mockLessons = mockChapters.reduce((sum, chapter) => {
-        return sum + getMockLessonsForChapter(chapter.id).length;
-      }, 0);
-      const mockResources = mockChapters.reduce((sum, chapter) => {
-        return sum + getMockLessonsForChapter(chapter.id).reduce((s, lesson) => {
-          return s + getMockResourcesForLesson(lesson.id).length;
-        }, 0);
-      }, 0);
-      
+      message.error(error.message || `加载课程 ${courseId} 统计信息失败`);
       setCourseStats(prev => ({
         ...prev,
         [courseId]: {
-          chapters: mockChapters.length,
-          lessons: mockLessons,
-          resources: mockResources,
+          chapters: 0,
+          lessons: 0,
+          resources: 0,
         },
       }));
     }
-  };
-
-  // 模拟数据函数（与 Home 页面保持一致）
-  const getMockCoursesForCategory = (categoryId) => {
-    const allCourses = [
-      {
-        id: '1',
-        title: '企业网络安全意识培训',
-        description: '企业网络安全意识培训课程，涵盖个人信息保护、钓鱼邮件防范等内容',
-        coverImage: 'https://gw.alipayobjects.com/zos/rmsportal/JiqGstEfoWAOHiTxclqi.png',
-        categoryIds: ['1'],
-      },
-      {
-        id: '2',
-        title: '个人信息保护合规审计',
-        description: '学习个人信息保护相关法律法规和合规审计方法',
-        coverImage: 'https://gw.alipayobjects.com/zos/rmsportal/JiqGstEfoWAOHiTxclqi.png',
-        categoryIds: ['1'],
-      },
-      {
-        id: '3',
-        title: 'WEB安全基础',
-        description: 'WEB安全基础知识培训，包括常见漏洞和防护措施',
-        coverImage: 'https://gw.alipayobjects.com/zos/rmsportal/JiqGstEfoWAOHiTxclqi.png',
-        categoryIds: ['2'],
-      },
-    ];
-    
-    return allCourses.filter(course => 
-      course.categoryIds.includes(String(categoryId))
-    );
-  };
-
-  const getMockChaptersForCourse = (courseId) => {
-    return [
-      {
-        id: `${courseId}-chapter-1`,
-        course_id: courseId,
-        title: '第一章 网络安全基础',
-        description: '介绍网络安全的基本概念和重要性',
-        order: 1,
-      },
-      {
-        id: `${courseId}-chapter-2`,
-        course_id: courseId,
-        title: '第二章 常见安全威胁',
-        description: '了解常见的网络安全威胁和攻击方式',
-        order: 2,
-      },
-    ];
-  };
-
-  const getMockLessonsForChapter = (chapterId) => {
-    return [
-      {
-        id: `${chapterId}-lesson-1`,
-        chapter_id: chapterId,
-        title: '1.1 网络安全概述',
-        description: '学习网络安全的基本概念',
-        order: 1,
-      },
-      {
-        id: `${chapterId}-lesson-2`,
-        chapter_id: chapterId,
-        title: '1.2 安全防护措施',
-        description: '了解基本的安全防护措施',
-        order: 2,
-      },
-    ];
-  };
-
-  const getMockResourcesForLesson = (lessonId) => {
-    return [
-      {
-        id: `${lessonId}-resource-1`,
-        lesson_id: lessonId,
-        title: '网络安全概述视频',
-        description: '详细介绍网络安全的基本概念',
-        type: 1,
-        source: 'vod',
-        source_status: 'Normal',
-      },
-    ];
   };
 
   const getCourseProgress = (courseId) => {

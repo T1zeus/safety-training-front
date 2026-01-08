@@ -84,9 +84,21 @@ class Request {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), requestConfig.timeout);
 
+      // 构建完整 URL
+      const fullUrl = `${requestConfig.baseURL}${requestConfig.url}`;
+      
+      // 记录请求信息（仅用于调试）
+      if (requestConfig.url === '/organization' && requestConfig.method === 'POST') {
+        console.log('=== 发送创建组织请求 ===');
+        console.log('完整 URL:', fullUrl);
+        console.log('请求方法:', requestConfig.method);
+        console.log('请求头:', requestConfig.headers);
+        console.log('请求体:', requestConfig.data);
+      }
+      
       // 发起请求
       const response = await fetch(
-        `${requestConfig.baseURL}${requestConfig.url}`,
+        fullUrl,
         {
           method: requestConfig.method || 'GET',
           headers: requestConfig.headers,
@@ -153,7 +165,11 @@ class Request {
       // 如果有错误拦截器，执行它们
       if (errorInterceptors.length > 0) {
         try {
-          await this.executeInterceptors(errorInterceptors, error);
+          const result = await this.executeInterceptors(errorInterceptors, error);
+          // 如果错误拦截器返回了响应对象（说明是成功响应被误判），直接返回
+          if (result && result.status && result.status >= 200 && result.status < 300) {
+            return result;
+          }
         } catch (interceptorError) {
           // 如果错误拦截器抛出错误，使用该错误
           throw interceptorError;

@@ -43,52 +43,6 @@ function Questions() {
     loadQuestions(pagination.current, pagination.pageSize);
   }, []);
 
-  // 模拟数据 - 符合后端接口格式
-  const getMockQuestions = () => {
-    return [
-      {
-        id: '1',
-        type: 1,
-        content: '个人信息保护的基本原则是什么？',
-        options: [
-          { label: 'A', value: '合法、正当、必要' },
-          { label: 'B', value: '公开、透明' },
-          { label: 'C', value: '最小化原则' },
-          { label: 'D', value: '以上都是' },
-        ],
-        correct_answer: 'D',
-        explanation: '个人信息保护需要遵循合法、正当、必要、公开、透明和最小化原则。',
-        created_at: '2024-01-01T00:00:00Z',
-      },
-      {
-        id: '2',
-        type: 2,
-        content: '以下哪些属于网络安全威胁？',
-        options: [
-          { label: 'A', value: '钓鱼邮件' },
-          { label: 'B', value: '恶意软件' },
-          { label: 'C', value: '社交工程' },
-          { label: 'D', value: '以上都是' },
-        ],
-        correct_answer: ['A', 'B', 'C'],
-        explanation: '钓鱼邮件、恶意软件和社交工程都是常见的网络安全威胁。',
-        created_at: '2024-01-02T00:00:00Z',
-      },
-      {
-        id: '3',
-        type: 3,
-        content: '只要邮件显示的发件人是公司领导，就可以放心点击其中的链接。',
-        options: [
-          { label: '正确', value: true },
-          { label: '错误', value: false },
-        ],
-        correct_answer: false,
-        explanation: '发件人显示名称可以被伪造，攻击者常冒充领导发送钓鱼邮件。应核实实际发件地址。',
-        created_at: '2024-01-03T00:00:00Z',
-      },
-    ];
-  };
-
   const loadQuestions = async (page = 1, pageSize = 10) => {
     setLoading(true);
     try {
@@ -125,26 +79,21 @@ function Questions() {
         createTime: question.created_at || question.create_time || '-',
       }));
 
-      if (questionsData.length === 0) {
-        const mockQuestions = getMockQuestions();
-        setQuestions(mockQuestions);
-        setPagination(prev => ({ ...prev, total: mockQuestions.length }));
-        message.info('后端无数据，已加载模拟题目数据。');
-      } else {
-        setQuestions(questionsData);
-        setPagination({
-          current: page,
-          pageSize,
-          total,
-        });
-      }
+      setQuestions(questionsData);
+      setPagination({
+        current: page,
+        pageSize,
+        total,
+      });
     } catch (error) {
       console.error('加载题目列表失败:', error);
       message.error(error.message || '加载题目列表失败');
-      const mockQuestions = getMockQuestions();
-      setQuestions(mockQuestions);
-      setPagination(prev => ({ ...prev, total: mockQuestions.length }));
-      message.info('API加载失败，已加载模拟题目数据。');
+      setQuestions([]);
+      setPagination({
+        current: page,
+        pageSize,
+        total: 0,
+      });
     } finally {
       setLoading(false);
     }

@@ -41,9 +41,10 @@ function CourseDetail() {
     try {
       // 加载课程详情
       const courseResponse = await courseService.getCourseDetail(courseId);
-      let courseData = courseResponse.data;
+      const courseData = courseResponse.data;
       if (!courseData) {
-        courseData = getMockCourse(courseId);
+        message.error('课程不存在');
+        return;
       }
       setCourse(courseData);
 
@@ -51,10 +52,8 @@ function CourseDetail() {
       await loadChapters(courseId);
     } catch (error) {
       console.error('加载课程详情失败:', error);
-      message.error('加载课程详情失败');
-      // 使用模拟数据
-      setCourse(getMockCourse(courseId));
-      await loadChapters(courseId);
+      message.error(error.message || '加载课程详情失败');
+      setCourse(null);
     } finally {
       setLoading(false);
     }
@@ -75,11 +74,6 @@ function CourseDetail() {
         responseData = response.data.data || response.data.items || [];
       }
       
-      // 如果没有数据，使用模拟数据
-      if (responseData.length === 0) {
-        responseData = getMockChapters(courseId);
-      }
-      
       setChapters(responseData);
       
       // 加载每个章节的课时
@@ -88,11 +82,8 @@ function CourseDetail() {
       }
     } catch (error) {
       console.error('加载章节列表失败:', error);
-      const mockChapters = getMockChapters(courseId);
-      setChapters(mockChapters);
-      for (const chapter of mockChapters) {
-        await loadLessons(chapter.id);
-      }
+      message.error(error.message || '加载章节列表失败');
+      setChapters([]);
     }
   };
 
@@ -111,11 +102,6 @@ function CourseDetail() {
         responseData = response.data.data || response.data.items || [];
       }
       
-      // 如果没有数据，使用模拟数据
-      if (responseData.length === 0) {
-        responseData = getMockLessons(chapterId);
-      }
-      
       setLessons(prev => ({
         ...prev,
         [chapterId]: responseData,
@@ -127,21 +113,19 @@ function CourseDetail() {
       }
     } catch (error) {
       console.error('加载课时列表失败:', error);
-      const mockLessons = getMockLessons(chapterId);
+      message.error(error.message || '加载课时列表失败');
       setLessons(prev => ({
         ...prev,
-        [chapterId]: mockLessons,
+        [chapterId]: [],
       }));
-      for (const lesson of mockLessons) {
-        await loadResources(lesson.id);
-      }
     }
   };
 
   const loadResources = async (lessonId) => {
     try {
       const response = await resourceService.getResourceList({
-        lesson_id: lessonId,
+        related_type: 'lesson',
+        related_id: lessonId,
         all: true,
       });
       
@@ -152,134 +136,18 @@ function CourseDetail() {
         responseData = response.data.data || response.data.items || [];
       }
       
-      // 如果没有数据，使用模拟数据
-      if (responseData.length === 0) {
-        responseData = getMockResources(lessonId);
-      }
-      
       setResources(prev => ({
         ...prev,
         [lessonId]: responseData,
       }));
     } catch (error) {
       console.error('加载资源列表失败:', error);
-      const mockResources = getMockResources(lessonId);
+      message.error(error.message || '加载资源列表失败');
       setResources(prev => ({
         ...prev,
-        [lessonId]: mockResources,
+        [lessonId]: [],
       }));
     }
-  };
-
-  // 模拟数据
-  const getMockCourse = (courseId) => {
-    return {
-      id: courseId,
-      title: '企业网络安全意识培训',
-      description: '企业网络安全意识培训课程，涵盖个人信息保护、钓鱼邮件防范等内容',
-      cover_image: 'https://gw.alipayobjects.com/zos/rmsportal/JiqGstEfoWAOHiTxclqi.png',
-    };
-  };
-
-  const getMockChapters = (courseId) => {
-    return [
-      {
-        id: `${courseId}-chapter-1`,
-        course_id: courseId,
-        title: '课程导学',
-        description: '课程导学内容',
-        order: 1,
-      },
-      {
-        id: `${courseId}-chapter-2`,
-        course_id: courseId,
-        title: '第一部分 OSI安全框架',
-        description: '第一部分内容',
-        order: 2,
-      },
-      {
-        id: `${courseId}-chapter-3`,
-        course_id: courseId,
-        title: '第二部分 安全机制',
-        description: '第二部分内容',
-        order: 3,
-      },
-    ];
-  };
-
-  const getMockLessons = (chapterId) => {
-    if (chapterId.includes('chapter-1')) {
-      return [
-        {
-          id: `${chapterId}-lesson-1`,
-          chapter_id: chapterId,
-          title: '分类分级的教学资源推荐',
-          description: '教学资源推荐',
-          order: 1,
-        },
-        {
-          id: `${chapterId}-lesson-2`,
-          chapter_id: chapterId,
-          title: '全课程导学视频',
-          description: '全课程导学',
-          order: 2,
-        },
-      ];
-    }
-    return [
-      {
-        id: `${chapterId}-lesson-1`,
-        chapter_id: chapterId,
-        title: '第一部分导学',
-        description: '第一部分导学内容',
-        order: 1,
-      },
-    ];
-  };
-
-  const getMockResources = (lessonId) => {
-    if (lessonId.includes('lesson-1') && lessonId.includes('chapter-1')) {
-      return [
-        {
-          id: `${lessonId}-resource-1`,
-          lesson_id: lessonId,
-          title: '分类分级的教学资源推荐表',
-          type: 2, // 文档
-          source: 'file',
-          source_status: 'Normal',
-        },
-      ];
-    }
-    if (lessonId.includes('lesson-2') && lessonId.includes('chapter-1')) {
-      return [
-        {
-          id: `${lessonId}-resource-1`,
-          lesson_id: lessonId,
-          title: '导学视频(该视频在第七期录制,第八期评分规则已优化)',
-          type: 1, // 视频
-          source: 'vod',
-          source_status: 'Normal',
-        },
-        {
-          id: `${lessonId}-resource-2`,
-          lesson_id: lessonId,
-          title: '全课程思维导图',
-          type: 2, // 文档
-          source: 'file',
-          source_status: 'Normal',
-        },
-      ];
-    }
-    return [
-      {
-        id: `${lessonId}-resource-1`,
-        lesson_id: lessonId,
-        title: '第一部分导学视频',
-        type: 1, // 视频
-        source: 'vod',
-        source_status: 'Normal',
-      },
-    ];
   };
 
   const getResourceTypeTag = (type) => {

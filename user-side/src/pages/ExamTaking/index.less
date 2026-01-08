@@ -11,19 +11,15 @@
   @media (max-width: 992px) {
     flex-direction: column;
     gap: 16px;
-    // 移动端为固定答题卡留出空间
-    padding-top: 100px;
   }
 
   @media (max-width: 767px) {
     padding: 16px;
-    padding-top: 100px;
     gap: 16px;
   }
 
   @media (max-width: 480px) {
     padding: 12px;
-    padding-top: 90px;
     gap: 12px;
   }
   
@@ -66,38 +62,28 @@
 
     // 移动端样式
     &.mobile-nav {
-      position: fixed;
+      position: relative;
       top: 0;
-      left: 0;
-      right: 0;
+      order: -1; // 放在顶部
       width: 100%;
       max-width: 100%;
-      padding: 12px 16px;
-      margin: 0;
-      z-index: 1000;
-      border-radius: 0 0 8px 8px;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      padding: 16px;
+      margin-bottom: 16px;
       max-height: none;
       overflow: visible;
 
       &.collapsed {
-        max-height: 80px;
+        max-height: 120px;
         overflow: hidden;
 
         .nav-questions {
           display: none;
         }
-
-        .nav-header {
-          margin-bottom: 0;
-          padding-bottom: 8px;
-        }
       }
 
       &:not(.collapsed) {
-        max-height: 60vh;
+        max-height: 400px;
         overflow-y: auto;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
       }
     }
 
@@ -164,7 +150,6 @@
         @media (max-width: 992px) {
           flex-direction: row;
           gap: 8px;
-          flex-wrap: wrap;
         }
 
         :global {

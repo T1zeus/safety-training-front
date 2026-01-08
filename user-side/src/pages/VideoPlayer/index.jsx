@@ -73,14 +73,28 @@ const VideoPlayer = () => {
     try {
       // 加载资源详情
       const resourceResponse = await resourceService.getResourceDetail(resourceId);
-      let resourceData = resourceResponse.data;
+      const resourceData = resourceResponse.data;
       
       if (!resourceData) {
-        // 使用模拟数据
-        resourceData = getMockResource(resourceId);
+        message.error('资源不存在');
+        return;
       }
 
       setCurrentResource(resourceData);
+      
+      // 如果资源有 source_id，获取视频播放凭证
+      if (resourceData.source_id && resourceData.type === 1) {
+        try {
+          const playAuthResponse = await resourceService.getVideoPlayAuth(resourceData.source_id);
+          if (playAuthResponse.data) {
+            // 将播放凭证保存到资源数据中
+            resourceData.playAuth = playAuthResponse.data;
+          }
+        } catch (error) {
+          console.error('获取视频播放凭证失败:', error);
+          message.warning('获取视频播放凭证失败，可能无法正常播放');
+        }
+      }
       
       // 通过 lesson_id 找到课程ID
       const lessonId = resourceData.lesson_id;
@@ -89,13 +103,8 @@ const VideoPlayer = () => {
       }
     } catch (error) {
       console.error('加载资源详情失败:', error);
-      message.error('加载资源详情失败');
-      // 使用模拟数据
-      const mockResource = getMockResource(resourceId);
-      setCurrentResource(mockResource);
-      if (mockResource.lesson_id) {
-        await loadLessonAndCourse(mockResource.lesson_id);
-      }
+      message.error(error.message || '加载资源详情失败');
+      setCurrentResource(null);
     } finally {
       setLoading(false);
     }
@@ -105,10 +114,11 @@ const VideoPlayer = () => {
     try {
       // 加载课时详情
       const lessonResponse = await lessonService.getLessonDetail(lessonId);
-      let lessonData = lessonResponse.data;
+      const lessonData = lessonResponse.data;
       
       if (!lessonData) {
-        lessonData = getMockLesson(lessonId);
+        message.error('课时不存在');
+        return;
       }
 
       setCurrentLesson(lessonData);
@@ -117,10 +127,11 @@ const VideoPlayer = () => {
       if (chapterId) {
         // 加载章节详情
         const chapterResponse = await chapterService.getChapterDetail(chapterId);
-        let chapterData = chapterResponse.data;
+        const chapterData = chapterResponse.data;
         
         if (!chapterData) {
-          chapterData = getMockChapter(chapterId);
+          message.error('章节不存在');
+          return;
         }
 
         setCurrentChapter(chapterData);
@@ -134,17 +145,9 @@ const VideoPlayer = () => {
       }
     } catch (error) {
       console.error('加载课时和课程信息失败:', error);
-      // 使用模拟数据
-      const mockLesson = getMockLesson(lessonId);
-      setCurrentLesson(mockLesson);
-      if (mockLesson.chapter_id) {
-        const mockChapter = getMockChapter(mockLesson.chapter_id);
-        setCurrentChapter(mockChapter);
-        if (mockChapter.course_id) {
-          setCurrentCourseId(mockChapter.course_id);
-          await loadCourseStructure(mockChapter.course_id);
-        }
-      }
+      message.error(error.message || '加载课时和课程信息失败');
+      setCurrentLesson(null);
+      setCurrentChapter(null);
     }
   };
 
@@ -152,9 +155,10 @@ const VideoPlayer = () => {
     try {
       // 加载课程详情
       const courseResponse = await courseService.getCourseDetail(courseId);
-      let courseData = courseResponse.data;
+      const courseData = courseResponse.data;
       if (!courseData) {
-        courseData = getMockCourse(courseId);
+        message.error('课程不存在');
+        return;
       }
       setCourseInfo(courseData);
 
@@ -172,10 +176,6 @@ const VideoPlayer = () => {
         chaptersData = chaptersResponse.data.data || chaptersResponse.data.items || [];
       }
 
-      if (chaptersData.length === 0) {
-        chaptersData = getMockChapters(courseId);
-      }
-
       setChapters(chaptersData);
 
       // 加载每个章节的课时和资源
@@ -184,13 +184,9 @@ const VideoPlayer = () => {
       }
     } catch (error) {
       console.error('加载课程结构失败:', error);
-      const mockCourse = getMockCourse(courseId);
-      setCourseInfo(mockCourse);
-      const mockChapters = getMockChapters(courseId);
-      setChapters(mockChapters);
-      for (const chapter of mockChapters) {
-        await loadLessonsForChapter(chapter.id);
-      }
+      message.error(error.message || '加载课程结构失败');
+      setCourseInfo(null);
+      setChapters([]);
     }
   };
 
@@ -209,10 +205,6 @@ const VideoPlayer = () => {
         lessonsData = response.data.data || response.data.items || [];
       }
 
-      if (lessonsData.length === 0) {
-        lessonsData = getMockLessons(chapterId);
-      }
-
       setLessons(prev => ({
         ...prev,
         [chapterId]: lessonsData,
@@ -224,21 +216,19 @@ const VideoPlayer = () => {
       }
     } catch (error) {
       console.error('加载课时列表失败:', error);
-      const mockLessons = getMockLessons(chapterId);
+      message.error(error.message || '加载课时列表失败');
       setLessons(prev => ({
         ...prev,
-        [chapterId]: mockLessons,
+        [chapterId]: [],
       }));
-      for (const lesson of mockLessons) {
-        await loadResourcesForLesson(lesson.id);
-      }
     }
   };
 
   const loadResourcesForLesson = async (lessonId) => {
     try {
       const response = await resourceService.getResourceList({
-        lesson_id: lessonId,
+        related_type: 'lesson',
+        related_id: lessonId,
         all: true,
       });
       
@@ -249,154 +239,20 @@ const VideoPlayer = () => {
         resourcesData = response.data.data || response.data.items || [];
       }
 
-      if (resourcesData.length === 0) {
-        resourcesData = getMockResources(lessonId);
-      }
-
       setResources(prev => ({
         ...prev,
         [lessonId]: resourcesData,
       }));
     } catch (error) {
       console.error('加载资源列表失败:', error);
-      const mockResources = getMockResources(lessonId);
+      message.error(error.message || '加载资源列表失败');
       setResources(prev => ({
         ...prev,
-        [lessonId]: mockResources,
+        [lessonId]: [],
       }));
     }
   };
 
-  // 模拟数据
-  const getMockResource = (resourceId) => {
-    return {
-      id: resourceId,
-      lesson_id: '1-chapter-1-lesson-1',
-      title: '导学视频',
-      type: 1,
-      source: 'vod',
-      source_id: 'mock-video-id',
-      source_status: 'Normal',
-    };
-  };
-
-  const getMockLesson = (lessonId) => {
-    return {
-      id: lessonId,
-      chapter_id: '1-chapter-1',
-      title: '全课程导学视频',
-    };
-  };
-
-  const getMockChapter = (chapterId) => {
-    return {
-      id: chapterId,
-      course_id: '1',
-      title: '课程导学',
-    };
-  };
-
-  const getMockCourse = (courseId) => {
-    return {
-      id: courseId,
-      title: '企业网络安全意识培训',
-    };
-  };
-
-  const getMockChapters = (courseId) => {
-    return [
-      {
-        id: `${courseId}-chapter-1`,
-        course_id: courseId,
-        title: '课程导学',
-        order: 1,
-      },
-      {
-        id: `${courseId}-chapter-2`,
-        course_id: courseId,
-        title: '第一部分 OSI安全框架',
-        order: 2,
-      },
-      {
-        id: `${courseId}-chapter-3`,
-        course_id: courseId,
-        title: '第二部分 安全机制',
-        order: 3,
-      },
-    ];
-  };
-
-  const getMockLessons = (chapterId) => {
-    if (chapterId.includes('chapter-1')) {
-      return [
-        {
-          id: `${chapterId}-lesson-1`,
-          chapter_id: chapterId,
-          title: '分类分级的教学资源推荐',
-          order: 1,
-        },
-        {
-          id: `${chapterId}-lesson-2`,
-          chapter_id: chapterId,
-          title: '全课程导学视频',
-          order: 2,
-        },
-      ];
-    }
-    return [
-      {
-        id: `${chapterId}-lesson-1`,
-        chapter_id: chapterId,
-        title: '第一部分导学',
-        order: 1,
-      },
-    ];
-  };
-
-  const getMockResources = (lessonId) => {
-    if (lessonId.includes('lesson-1') && lessonId.includes('chapter-1')) {
-      return [
-        {
-          id: `${lessonId}-resource-1`,
-          lesson_id: lessonId,
-          title: '分类分级的教学资源推荐表',
-          type: 2,
-          source: 'file',
-          source_status: 'Normal',
-        },
-      ];
-    }
-    if (lessonId.includes('lesson-2') && lessonId.includes('chapter-1')) {
-      return [
-        {
-          id: `${lessonId}-resource-1`,
-          lesson_id: lessonId,
-          title: '导学视频(该视频在第七期录制,第八期评分规则已优化)',
-          type: 1,
-          source: 'vod',
-          source_status: 'Normal',
-        },
-        {
-          id: `${lessonId}-resource-2`,
-          lesson_id: lessonId,
-          title: '全课程思维导图',
-          type: 2,
-          source: 'file',
-          source_status: 'Normal',
-        },
-      ];
-    }
-    return [
-      {
-        id: `${lessonId}-resource-1`,
-        lesson_id: lessonId,
-        title: '第一部分导学视频',
-        type: 1,
-        source: 'vod',
-        source_status: 'Normal',
-      },
-    ];
-  };
 
   const loadVideoProgress = () => {
     if (!currentResource) return;
@@ -494,10 +350,18 @@ const VideoPlayer = () => {
       return;
     }
 
-    // 获取视频播放地址（这里需要根据实际的后端接口获取）
-    const videoSource = currentResource.source_id 
-      ? `https://www.bugbank.cn/video/blockchain.mp4` // 实际应该从后端获取播放地址
-      : 'https://www.bugbank.cn/video/blockchain.mp4';
+    // 获取视频播放地址或播放凭证
+    // 如果资源有播放凭证（playAuth），使用播放凭证；否则使用 source_id 或默认地址
+    let videoSource = 'https://www.bugbank.cn/video/blockchain.mp4'; // 默认地址
+    if (currentResource.playAuth) {
+      // 如果有播放凭证，使用播放凭证（具体格式取决于后端返回的数据结构）
+      // 例如：playAuth 可能包含 playAuth 字段或 play_url 字段
+      videoSource = currentResource.playAuth.playAuth || currentResource.playAuth.play_url || videoSource;
+    } else if (currentResource.source_id) {
+      // 如果没有播放凭证但有 source_id，使用 source_id
+      // 注意：如果需要播放凭证，应该在 loadResourceDetail 中获取
+      videoSource = currentResource.source_id;
+    }
 
     const startTime = lastProgress > 0 ? (lastProgress / 100) * 180 : 0; // 假设视频时长180秒
 

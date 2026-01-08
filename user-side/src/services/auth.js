@@ -22,8 +22,13 @@ export const authService = {
             scope = 'profile',
         } = params;
 
-        // 保存 state 到 sessionStorage，用于回调时验证
+        // 保存 state 到 sessionStorage 和 localStorage，用于回调时验证
+        // 使用两种存储方式，防止跳转后 sessionStorage 丢失
         sessionStorage.setItem('oauth_state', state);
+        localStorage.setItem('oauth_state', state);
+        
+        // 保存 redirect_uri，确保回调时使用相同的值
+        localStorage.setItem('oauth_redirect_uri', redirect_uri);
 
         const queryParams = new URLSearchParams({
             response_type: 'code',
@@ -34,9 +39,15 @@ export const authService = {
         });
 
         // 授权端点需要使用完整的后端 URL
-        const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:17890';
+        // 从环境变量获取 baseURL，如果包含 /api/v1，则提取基础部分
+        let baseURL = import.meta.env.VITE_API_BASE_URL || 'http://10.1.2.237:17890/api/v1';
         const apiPrefix = import.meta.env.VITE_API_PREFIX || '/api';
         const apiVersion = import.meta.env.VITE_API_VERSION || '/v1';
+        
+        // 如果 baseURL 已经包含 /api/v1，则提取基础部分
+        if (baseURL.includes('/api/v1')) {
+            baseURL = baseURL.replace(/\/api\/v1.*$/, '');
+        }
         
         // 如果 baseURL 是完整 URL，直接使用；否则拼接
         const authorizeBase = baseURL.startsWith('http') 
@@ -51,15 +62,43 @@ export const authService = {
      * @param {Object} params - Token 请求参数
      * @param {string} params.code - 授权码（grant_type=authorization_code 时必填）
      * @param {string} params.state - 状态参数（可选）
+     * @param {string} params.redirect_uri - 重定向URI（可选，但建议传递，必须与授权请求时一致）
      * @returns {Promise} Token 响应
      */
     getTokenByCode: (params = {}) => {
-        const { code, state } = params;
+        const { code, state, redirect_uri } = params;
         
-        return api.post('/auth/token', {
+        const requestBody = {
             grant_type: 'authorization_code',
             code,
             ...(state && { state }),
+            // 如果提供了 redirect_uri，则传递；否则使用默认值（与授权请求时保持一致）
+            ...(redirect_uri && { redirect_uri }),
+        };
+        
+        console.log('Token 请求参数:', requestBody);
+        
+        return api.post('/auth/token', requestBody);
+    },
+
+    /**
+     * 使用用户名密码直接登录（资源所有者密码凭据授权）
+     * @param {Object} params - 登录参数
+     * @param {string} params.username - 用户名
+     * @param {string} params.password - 密码
+     * @param {string} params.client_id - 客户端ID（可选）
+     * @param {string} params.scope - 授权范围，默认 "profile"（可选）
+     * @returns {Promise} Token 响应
+     */
+    loginWithPassword: (params = {}) => {
+        const { username, password, client_id, scope = 'profile' } = params;
+        
+        return api.post('/auth/token', {
+            grant_type: 'password',
+            username,
+            password,
+            ...(client_id && { client_id }),
+            scope,
         });
     },
 

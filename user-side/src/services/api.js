@@ -9,7 +9,7 @@ const API_PREFIX = import.meta.env.VITE_API_PREFIX || '/api';
 
 // 创建 API 实例
 const api = new Request({
-  baseURL: import.meta.env.VITE_API_BASE_URL || `${API_PREFIX}${API_VERSION}`,
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://10.1.2.237:17890/api/v1',
   timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
@@ -90,20 +90,32 @@ api.useRequestInterceptor(async (config) => {
 
 // 响应拦截器 - 统一处理成功响应
 api.useResponseInterceptor(async (response) => {
+  // 如果响应数据是字符串，尝试解析为 JSON
+  let responseData = response.data;
+  if (typeof responseData === 'string') {
+    try {
+      responseData = JSON.parse(responseData);
+      response.data = responseData;
+    } catch (e) {
+      // 如果解析失败，保持原样
+      console.warn('响应数据不是有效的 JSON:', responseData);
+    }
+  }
+  
   // 处理业务逻辑错误码（如果后端返回格式为 { code, message, data }）
-  if (response.data && typeof response.data === 'object') {
+  if (responseData && typeof responseData === 'object') {
     // 如果后端使用 code 字段表示业务状态
-    if ('code' in response.data && response.data.code !== 0 && response.data.code !== 200) {
-      const errorMsg = response.data.message || '业务逻辑错误';
+    if ('code' in responseData && responseData.code !== 0 && responseData.code !== 200) {
+      const errorMsg = responseData.message || '业务逻辑错误';
       throw new Error(errorMsg);
     }
     
     // 如果后端直接返回数据，则直接返回
     // 如果后端使用 data 字段包装，则返回 data
-    if ('data' in response.data) {
+    if ('data' in responseData) {
       return {
         ...response,
-        data: response.data.data,
+        data: responseData.data,
       };
     }
   }
@@ -114,8 +126,38 @@ api.useResponseInterceptor(async (response) => {
 // 错误拦截器 - 全局错误处理
 // 注意：错误拦截器需要在 request.js 中特殊处理
 const errorInterceptor = async (error) => {
-  // 处理 HTTP 错误
-  if (error.status) {
+  // 如果状态码是 200-299，说明实际上是成功响应，不应该被当作错误处理
+  // 这种情况可能是响应拦截器处理时出现了问题，但响应本身是成功的
+  if (error.status && error.status >= 200 && error.status < 300) {
+    // 如果是成功响应被误判为错误，直接返回响应对象，让调用方处理
+    // 将错误对象转换为响应对象
+    const response = {
+      data: error.data || error,
+      status: error.status,
+      statusText: error.statusText || 'OK',
+      headers: error.headers,
+      config: error.config,
+    };
+    // 不抛出错误，直接返回响应
+    return response;
+  }
+  
+  // 处理 HTTP 错误（只处理非 2xx 状态码）
+  if (error.status && error.status >= 400) {
+    // 解析错误数据（可能是字符串格式的 JSON）
+    let errorData = error.data;
+    if (typeof errorData === 'string') {
+      try {
+        errorData = JSON.parse(errorData);
+        error.data = errorData;
+      } catch (e) {
+        // 如果解析失败，保持原样
+      }
+    }
+    
+    // 提取错误信息
+    const errorMessage = errorData?.message || errorData?.error || error.message;
+    
     switch (error.status) {
       case 401:
         // 未授权，尝试使用 refresh_token 刷新
@@ -146,20 +188,20 @@ const errorInterceptor = async (error) => {
         }, 1000);
         break;
       case 403:
-        console.error('没有权限访问该资源');
+        console.error('没有权限访问该资源', errorMessage);
         break;
       case 404:
-        console.error('请求的资源不存在');
+        console.error('请求的资源不存在', errorMessage);
         break;
       case 500:
-        console.error('服务器内部错误，请稍后重试');
+        console.error('服务器内部错误，请稍后重试', errorMessage);
         break;
       case 502:
       case 503:
-        console.error('服务暂时不可用，请稍后重试');
+        console.error('服务暂时不可用，请稍后重试', errorMessage);
         break;
       default:
-        console.error(`请求失败 (${error.status})`);
+        console.error(`请求失败 (${error.status})`, errorMessage);
     }
   } else if (error.message) {
     // 处理业务逻辑错误或其他错误

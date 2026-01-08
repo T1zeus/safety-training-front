@@ -50,14 +50,7 @@ function UserManagement() {
       if (savedUsers) {
         setUsers(JSON.parse(savedUsers));
       } else {
-        // 初始化模拟数据
-        const mockUsers = [
-          { id: 1, username: 'zhangsan', name: '张三', role: 'user', email: 'zhangsan@example.com', status: 'active' },
-          { id: 2, username: 'lisi', name: '李四', role: 'user', email: 'lisi@example.com', status: 'active' },
-          { id: 3, username: 'admin', name: '管理员', role: 'admin', email: 'admin@example.com', status: 'active' },
-        ];
-        localStorage.setItem('user_list', JSON.stringify(mockUsers));
-        setUsers(mockUsers);
+        setUsers([]);
       }
     } catch (error) {
       message.error('加载用户列表失败');

@@ -16,6 +16,7 @@ import {
   Tabs,
   Progress,
   InputNumber,
+  Switch,
 } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 
@@ -56,16 +57,6 @@ function Employees() {
     }
   }, [organizationName]);
 
-  // 模拟组织数据
-  const getMockOrganization = (name) => {
-    const mockOrgs = {
-      'org001': { name: 'org001', display_name: '北京科技有限公司' },
-      'org002': { name: 'org002', display_name: '上海贸易有限公司' },
-      'org003': { name: 'org003', display_name: '深圳创新科技有限公司' },
-    };
-    return mockOrgs[name] || { name, display_name: name };
-  };
-
   const loadOrganization = async () => {
     try {
       const response = await organizationService.getOrganizationDetail(organizationName);
@@ -76,33 +67,13 @@ function Employees() {
         code: orgData.name,
       });
     } catch (error) {
-      console.error('加载组织信息失败，使用模拟数据:', error);
-      // 使用模拟数据
-      const mockOrg = getMockOrganization(organizationName);
+      console.error('加载组织信息失败:', error);
+      message.error(error.message || '加载组织信息失败');
       setOrganization({
-        name: mockOrg.display_name || mockOrg.name,
-        code: mockOrg.name,
+        name: organizationName,
+        code: organizationName,
       });
     }
-  };
-
-  // 模拟用户数据 - 符合后端接口格式
-  const getMockUsers = (orgName) => {
-    const mockUsersByOrg = {
-      'org001': [
-        { name: 'admin_org001', display_name: '企业管理员', email: 'admin@org001.com', blocked: false, created_at: '2024-01-01T00:00:00Z' },
-        { name: 'user001', display_name: '张三', email: 'zhangsan@org001.com', blocked: false, created_at: '2024-01-02T00:00:00Z' },
-      ],
-      'org002': [
-        { name: 'admin_org002', display_name: '企业管理员', email: 'admin@org002.com', blocked: false, created_at: '2024-02-01T00:00:00Z' },
-      ],
-      'org003': [
-        { name: 'admin_org003', display_name: '企业管理员', email: 'admin@org003.com', blocked: false, created_at: '2024-03-01T00:00:00Z' },
-        { name: 'user002', display_name: '李四', email: 'lisi@org003.com', blocked: false, created_at: '2024-03-02T00:00:00Z' },
-        { name: 'user003', display_name: '王五', email: 'wangwu@org003.com', blocked: false, created_at: '2024-03-03T00:00:00Z' },
-      ],
-    };
-    return mockUsersByOrg[orgName] || [];
   };
 
   const loadUsers = async (page = 1, pageSize = 10) => {
@@ -144,88 +115,29 @@ function Employees() {
         total,
       });
     } catch (error) {
-      console.error('加载用户列表失败，使用模拟数据:', error);
-      // 接口调用失败时，使用模拟数据
-      const mockData = getMockUsers(organizationName);
-      const usersData = mockData.map(user => ({
-        id: user.name,
-        username: user.name,
-        name: user.display_name || user.name,
-        email: user.email || '-',
-        status: user.blocked ? 'inactive' : 'active',
-        createTime: user.created_at || '-',
-      }));
-      
-      setUsers(usersData);
+      console.error('加载用户列表失败:', error);
+      message.error(error.message || '加载用户列表失败');
+      setUsers([]);
       setPagination({
         current: page,
         pageSize,
-        total: usersData.length,
+        total: 0,
       });
     } finally {
       setUserLoading(false);
     }
   };
 
-  // 模拟员工数据
-  const getMockEmployees = (orgName) => {
-    const mockEmployeesByOrg = {
-      'org001': [
-        {
-          id: 1,
-          name: '张三',
-          email: 'zhangsan@org001.com',
-          department: '技术部',
-          videos: [
-            { videoId: 1, videoTitle: '01课 个人信息保护合规审计', progress: 85 },
-            { videoId: 2, videoTitle: '02课 个人信息保护合规审计', progress: 66 },
-          ],
-          exams: [
-            { examId: 1, examTitle: '安全意识培训考试', score: 95, completed: true },
-          ],
-        },
-        {
-          id: 2,
-          name: '李四',
-          email: 'lisi@org001.com',
-          department: '运营部',
-          videos: [
-            { videoId: 1, videoTitle: '01课 个人信息保护合规审计', progress: 100 },
-          ],
-          exams: [
-            { examId: 1, examTitle: '安全意识培训考试', score: 85, completed: true },
-          ],
-        },
-      ],
-      'org002': [
-        {
-          id: 3,
-          name: '王五',
-          email: 'wangwu@org002.com',
-          department: '市场部',
-          videos: [
-            { videoId: 1, videoTitle: '01课 个人信息保护合规审计', progress: 30 },
-          ],
-          exams: [
-            { examId: 1, examTitle: '安全意识培训考试', completed: false },
-          ],
-        },
-      ],
-      'org003': [],
-    };
-    return mockEmployeesByOrg[orgName] || [];
-  };
-
   const loadEmployees = () => {
     setEmployeeLoading(true);
     try {
-      // 员工数据暂时使用模拟数据，后续可对接员工接口
+      // 员工数据暂时为空，后续可对接员工接口
       // 如果后端有员工接口，可以这样调用：
       // const response = await employeeService.getEmployeeList({ organization: organizationName });
-      const mockData = getMockEmployees(organizationName);
-      setEmployees(mockData);
+      setEmployees([]);
     } catch (error) {
       console.error('加载员工列表失败:', error);
+      message.error(error.message || '加载员工列表失败');
       setEmployees([]);
     } finally {
       setEmployeeLoading(false);
@@ -249,6 +161,7 @@ function Employees() {
         username: userData.name || record.username,
         name: userData.display_name || userData.name || record.name,
         email: userData.email || record.email,
+        blocked: userData.blocked || record.status === 'inactive',
       });
       setModalVisible(true);
     } catch (error) {
@@ -258,6 +171,7 @@ function Employees() {
         username: record.username,
         name: record.name,
         email: record.email,
+        blocked: record.status === 'inactive',
       });
       setModalVisible(true);
     }
@@ -280,10 +194,9 @@ function Employees() {
   const handleSubmit = async (values) => {
     try {
       if (editingUser) {
-        // 更新用户
+        // 更新用户（根据API文档，只支持更新 blocked 字段）
         const updateParams = {
-          display_name: values.name,
-          email: values.email,
+          blocked: values.blocked || false,
         };
         
         await userService.updateUser(editingUser.username, updateParams);
@@ -308,29 +221,7 @@ function Employees() {
       }
     } catch (error) {
       console.error('操作失败:', error);
-      // 如果接口调用失败，使用模拟数据更新前端
-      if (editingUser) {
-        const newUsers = users.map(user => 
-          user.username === editingUser.username 
-            ? { ...user, name: values.name, email: values.email }
-            : user
-        );
-        setUsers(newUsers);
-        message.success('更新成功（模拟数据）');
-      } else {
-        const newUser = {
-          id: values.username,
-          username: values.username,
-          name: values.name,
-          email: values.email,
-          status: 'active',
-          createTime: new Date().toISOString().split('T')[0],
-        };
-        setUsers([...users, newUser]);
-        message.success('创建成功（模拟数据）');
-      }
-      setModalVisible(false);
-      form.resetFields();
+      message.error(error.message || (editingUser ? '更新失败' : '创建失败'));
     }
   };
 
@@ -631,6 +522,15 @@ function Employees() {
               rules={[{ required: true, message: '请输入密码' }]}
             >
               <Input.Password placeholder="请输入密码" />
+            </Form.Item>
+          )}
+          {editingUser && (
+            <Form.Item
+              name="blocked"
+              label="状态"
+              valuePropName="checked"
+            >
+              <Switch checkedChildren="禁用" unCheckedChildren="启用" />
             </Form.Item>
           )}
           {/* 注意：role 字段如果后端接口不支持，可以注释掉 */}

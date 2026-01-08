@@ -32,30 +32,6 @@ function Categories() {
     loadCategories(pagination.current, pagination.pageSize);
   }, []);
 
-  // 模拟数据 - 符合后端接口格式
-  const getMockCategories = () => {
-    return [
-      {
-        id: '1',
-        name: '安全意识培训',
-        order: 1,
-        created_at: '2024-01-01T00:00:00Z',
-      },
-      {
-        id: '2',
-        name: 'WEB知识扫盲',
-        order: 2,
-        created_at: '2024-01-02T00:00:00Z',
-      },
-      {
-        id: '3',
-        name: '信息安全技术沙龙',
-        order: 3,
-        created_at: '2024-01-03T00:00:00Z',
-      },
-    ];
-  };
-
   const loadCategories = async (page = 1, pageSize = 10) => {
     setLoading(true);
     try {
@@ -85,28 +61,21 @@ function Categories() {
         createTime: category.created_at || category.create_time || '-',
       }));
 
-      // Fallback to mock data if API returns empty or fails
-      if (categoriesData.length === 0) {
-        const mockCategories = getMockCategories();
-        setCategories(mockCategories);
-        setPagination(prev => ({ ...prev, total: mockCategories.length }));
-        message.info('后端无数据，已加载模拟分类数据。');
-      } else {
-        setCategories(categoriesData);
-        setPagination({
-          current: page,
-          pageSize,
-          total,
-        });
-      }
+      setCategories(categoriesData);
+      setPagination({
+        current: page,
+        pageSize,
+        total,
+      });
     } catch (error) {
       console.error('加载分类列表失败:', error);
       message.error(error.message || '加载分类列表失败');
-      // Fallback to mock data on API error
-      const mockCategories = getMockCategories();
-      setCategories(mockCategories);
-      setPagination(prev => ({ ...prev, total: mockCategories.length }));
-      message.info('API加载失败，已加载模拟分类数据。');
+      setCategories([]);
+      setPagination({
+        current: page,
+        pageSize,
+        total: 0,
+      });
     } finally {
       setLoading(false);
     }

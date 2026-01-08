@@ -41,33 +41,6 @@ function Companies() {
     loadCompanies(pagination.current, pagination.pageSize);
   }, []);
 
-  // 模拟数据 - 符合后端接口格式
-  const getMockOrganizations = () => {
-    return [
-      {
-        name: 'org001',
-        display_name: '北京科技有限公司',
-        max_user_count: 100,
-        blocked: false,
-        created_at: '2024-01-01T00:00:00Z',
-      },
-      {
-        name: 'org002',
-        display_name: '上海贸易有限公司',
-        max_user_count: 50,
-        blocked: false,
-        created_at: '2024-02-01T00:00:00Z',
-      },
-      {
-        name: 'org003',
-        display_name: '深圳创新科技有限公司',
-        max_user_count: -1, // 无限制
-        blocked: false,
-        created_at: '2024-03-01T00:00:00Z',
-      },
-    ];
-  };
-
   const loadCompanies = async (page = 1, pageSize = 10) => {
     setLoading(true);
     try {
@@ -92,9 +65,10 @@ function Companies() {
       }
       
       // 转换数据格式：后端格式 -> 前端格式
+      // 根据API文档，后端返回：name（组织唯一标识符）、max_user_count、blocked 等
       const companiesData = responseData.map(org => ({
         id: org.name, // 使用 name 作为唯一标识
-        name: org.display_name || org.name, // 显示名称
+        name: org.name, // 组织唯一标识符（作为显示名称）
         code: org.name, // 组织唯一标识符
         userLimit: org.max_user_count === -1 ? '无限制' : org.max_user_count, // 最大用户数
         userCount: org.user_count || 0, // 当前用户数（如果后端有）
@@ -110,25 +84,13 @@ function Companies() {
         total,
       });
     } catch (error) {
-      console.error('加载企业列表失败，使用模拟数据:', error);
-      // 接口调用失败时，使用模拟数据
-      const mockData = getMockOrganizations();
-      const companiesData = mockData.map(org => ({
-        id: org.name,
-        name: org.display_name || org.name,
-        code: org.name,
-        userLimit: org.max_user_count === -1 ? '无限制' : org.max_user_count,
-        userCount: 0,
-        status: org.blocked ? 'inactive' : 'active',
-        createTime: org.created_at || '-',
-        blocked: org.blocked || false,
-      }));
-      
-      setCompanies(companiesData);
+      console.error('加载企业列表失败:', error);
+      message.error(error.message || '加载企业列表失败');
+      setCompanies([]);
       setPagination({
         current: page,
         pageSize,
-        total: companiesData.length,
+        total: 0,
       });
     } finally {
       setLoading(false);
@@ -150,8 +112,7 @@ function Companies() {
       
       // 转换数据格式用于表单回填
       form.setFieldsValue({
-        name: orgData.display_name || record.name,
-        code: orgData.name || record.code,
+        name: orgData.name || record.name || record.code, // 企业名称作为唯一标识符
         userLimit: orgData.max_user_count === -1 ? -1 : orgData.max_user_count,
         blocked: orgData.blocked || false,
       });
@@ -160,8 +121,7 @@ function Companies() {
       console.error('获取组织详情失败，使用列表数据:', error);
       // 如果获取详情失败，使用列表中的数据
       form.setFieldsValue({
-        name: record.name,
-        code: record.code,
+        name: record.name || record.code, // 企业名称作为唯一标识符
         userLimit: record.userLimit === '无限制' ? -1 : record.userLimit,
         blocked: record.blocked || false,
       });
@@ -220,8 +180,7 @@ function Companies() {
     setDetailModalVisible(false);
     // 使用详情表单的值填充编辑表单
     form.setFieldsValue({
-      name: viewingCompany.name,
-      code: viewingCompany.code,
+      name: viewingCompany.name || viewingCompany.code, // 企业名称作为唯一标识符
       userLimit: viewingCompany.userLimit === '无限制' ? -1 : viewingCompany.userLimit,
       blocked: viewingCompany.blocked,
     });
@@ -244,13 +203,27 @@ function Companies() {
         loadCompanies(pagination.current, pagination.pageSize);
       } else {
         // 创建组织
+        // 根据API文档：name 是组织唯一标识符（必需），max_user_count 是最大用户数（可选，-1表示不限制）
         const createParams = {
-          name: values.code, // 组织唯一标识符
-          display_name: values.name, // 组织名称
-          max_user_count: values.userLimit === -1 ? -1 : Number(values.userLimit),
+          name: String(values.name || '').trim(), // 企业名称作为组织唯一标识符，确保是字符串
+          ...(values.userLimit !== undefined && values.userLimit !== null && {
+            max_user_count: values.userLimit === -1 ? -1 : parseInt(values.userLimit, 10), // 确保是整数
+          }),
         };
         
-        await organizationService.createOrganization(createParams);
+        console.log('=== 准备创建组织 ===');
+        console.log('表单值:', values);
+        console.log('创建组织参数:', createParams);
+        console.log('参数详情:', {
+          name: createParams.name,
+          nameType: typeof createParams.name,
+          nameLength: createParams.name?.length,
+          max_user_count: createParams.max_user_count,
+          max_user_countType: typeof createParams.max_user_count,
+        });
+        
+        const response = await organizationService.createOrganization(createParams);
+        console.log('创建组织响应:', response);
         message.success('创建成功');
         setModalVisible(false);
         form.resetFields();
@@ -258,7 +231,28 @@ function Companies() {
       }
     } catch (error) {
       console.error('操作失败:', error);
-      message.error(error.message || (editingCompany ? '更新失败' : '创建失败'));
+      
+      // 尝试解析后端返回的错误信息
+      let errorMessage = editingCompany ? '更新失败' : '创建失败';
+      
+      if (error.data) {
+        // 如果 data 是字符串，尝试解析为 JSON
+        if (typeof error.data === 'string') {
+          try {
+            const parsed = JSON.parse(error.data);
+            errorMessage = parsed.message || parsed.error || error.data;
+          } catch (e) {
+            errorMessage = error.data;
+          }
+        } else if (typeof error.data === 'object') {
+          // 如果 data 是对象，直接获取 message
+          errorMessage = error.data.message || error.data.error || errorMessage;
+        }
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+      
+      message.error(errorMessage);
     }
   };
 
@@ -268,12 +262,6 @@ function Companies() {
       dataIndex: 'name',
       key: 'name',
       width: 200,
-    },
-    {
-      title: '企业代码',
-      dataIndex: 'code',
-      key: 'code',
-      width: 120,
     },
     {
       title: '用户数',
@@ -381,27 +369,28 @@ function Companies() {
           <Form.Item
             name="name"
             label="企业名称"
-            rules={[{ required: true, message: '请输入企业名称' }]}
+            rules={[
+              { required: true, message: '请输入企业名称' },
+              { max: 100, message: '企业名称长度不能超过100个字符' },
+            ]}
+            tooltip="企业名称作为组织的唯一标识符，创建后不可修改"
           >
-            <Input placeholder="请输入企业名称" />
-          </Form.Item>
-          <Form.Item
-            name="code"
-            label="企业代码"
-            rules={[{ required: true, message: '请输入企业代码' }]}
-          >
-            <Input placeholder="请输入企业代码" disabled={!!editingCompany} />
+            <Input 
+              placeholder="请输入企业名称（作为唯一标识符）" 
+              disabled={!!editingCompany}
+              maxLength={100}
+            />
           </Form.Item>
           <Form.Item
             name="userLimit"
             label="最大用户数"
             rules={[
-              { required: true, message: '请输入最大用户数' },
               { type: 'number', min: -1, max: 10000, message: '用户数必须在 -1（无限制）到 10000 之间' },
             ]}
+            tooltip="可选，-1 表示不限制用户数，最大支持 10000 个用户"
           >
             <InputNumber 
-              placeholder="请输入最大用户数（-1表示无限制）" 
+              placeholder="请输入最大用户数（-1表示无限制，可选）" 
               min={-1}
               max={10000}
               style={{ width: '100%' }}
@@ -457,11 +446,8 @@ function Companies() {
           </div>
         ) : viewingCompany ? (
           <Descriptions bordered column={2}>
-            <Descriptions.Item label="企业标识">
-              {viewingCompany.code}
-            </Descriptions.Item>
             <Descriptions.Item label="企业名称">
-              {viewingCompany.name}
+              {viewingCompany.name || viewingCompany.code}
             </Descriptions.Item>
             <Descriptions.Item label="最大用户数">
               {viewingCompany.userLimit}

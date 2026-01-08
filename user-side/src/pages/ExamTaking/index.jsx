@@ -8,6 +8,7 @@ import { examRecordService } from '../../services/examRecord';
 import { examQuestionService } from '../../services/examQuestion';
 import { questionService } from '../../services/question';
 import { examService } from '../../services/exam';
+import { examAnswerService } from '../../services/examAnswer';
 
 function ExamTaking() {
   const { recordId, courseId } = useParams();
@@ -175,19 +176,49 @@ function ExamTaking() {
       let recordData = recordResponse.data;
       
       if (!recordData) {
-        // 使用模拟数据
-        recordData = getMockExamRecord(recordId);
+        message.error('考试记录不存在');
+        return;
       }
       
       setExamRecord(recordData);
       setIsSubmitted(recordData.status === 'submitted' || recordData.status === 'completed');
       
-      // 如果已提交，加载结果
-      if (recordData.status === 'submitted' || recordData.status === 'completed') {
-        setExamResult({
-          totalScore: recordData.score || 0,
-          questionResults: [],
-        });
+      // 如果已提交，加载结果和答题详情
+      if (recordData.status === 'submitted' || recordData.status === 'completed' || recordData.status === 1 || recordData.status === 2) {
+        try {
+          // 获取考试答案列表
+          const answersResponse = await examAnswerService.getExamAnswerList({
+            record_id: recordId,
+            all: true,
+          });
+          
+          let answerList = [];
+          if (Array.isArray(answersResponse.data)) {
+            answerList = answersResponse.data;
+          } else if (answersResponse.data && typeof answersResponse.data === 'object') {
+            answerList = answersResponse.data.data || answersResponse.data.items || [];
+          }
+          
+          // 转换为题目结果格式
+          const questionResults = answerList.map(answer => ({
+            questionId: answer.question_id,
+            userAnswer: answer.answer,
+            isCorrect: answer.is_correct || false,
+            score: answer.score || 0,
+          }));
+          
+          setExamResult({
+            totalScore: recordData.score || 0,
+            questionResults,
+          });
+        } catch (error) {
+          console.error('加载考试答案失败:', error);
+          // 如果加载失败，使用空结果
+          setExamResult({
+            totalScore: recordData.score || 0,
+            questionResults: [],
+          });
+        }
       }
       
       // 加载考试信息
@@ -233,11 +264,8 @@ function ExamTaking() {
       }
     } catch (error) {
       console.error('加载考试记录失败:', error);
-      message.error('加载考试记录失败');
-      // 使用模拟数据
-      const mockRecord = getMockExamRecord(recordId);
-      setExamRecord(mockRecord);
-      await loadExamData(); // 回退到旧方式
+      message.error(error.message || '加载考试记录失败');
+      setExamRecord(null);
     } finally {
       setLoading(false);
     }
@@ -250,7 +278,8 @@ function ExamTaking() {
       let examInfo = response.data;
       
       if (!examInfo) {
-        examInfo = getMockExamInfo(examId);
+        message.error('考试信息不存在');
+        return null;
       }
       
       const examDataObj = {
@@ -267,18 +296,9 @@ function ExamTaking() {
       return examInfo; // 返回原始数据用于计算剩余时间
     } catch (error) {
       console.error('加载考试信息失败:', error);
-      const mockInfo = getMockExamInfo(examId);
-      const examDataObj = {
-        id: mockInfo.id,
-        title: mockInfo.title,
-        totalScore: mockInfo.total_score || 100,
-        passScore: mockInfo.pass_score || 60,
-        timeLimit: (mockInfo.duration_minutes || 60) * 60,
-        isQuestionRandom: mockInfo.is_question_random || false,
-        isOptionRandom: mockInfo.is_option_random || false,
-      };
-      setExamData(examDataObj);
-      return mockInfo;
+      message.error(error.message || '加载考试信息失败');
+      setExamData(null);
+      return null;
     }
   };
 
@@ -299,9 +319,8 @@ function ExamTaking() {
       }
       
       if (examQuestions.length === 0) {
-        // 使用模拟数据
-        const mockQuestions = getMockQuestions(examId);
-        setShuffledQuestions(mockQuestions);
+        message.info('该考试暂无题目');
+        setShuffledQuestions([]);
         return;
       }
       
@@ -359,121 +378,16 @@ function ExamTaking() {
       }
     } catch (error) {
       console.error('加载题目失败:', error);
-      message.error('加载题目失败');
-      // 使用模拟数据
-      const mockQuestions = getMockQuestions(examId);
-      setShuffledQuestions(mockQuestions);
+      message.error(error.message || '加载题目失败');
+      setShuffledQuestions([]);
     }
   };
 
-  // 兼容旧的路由方式（使用 courseId）
+  // 兼容旧的路由方式（使用 courseId）- 已废弃，不再使用模拟数据
   const loadExamData = () => {
-    const mockExams = getMockExamData(courseId);
-    setExamData(mockExams);
-    
-    // 检查是否有保存的开始时间
-    let startTime = getExamStartTime();
-    if (!startTime) {
-      // 首次进入，记录开始时间
-      startTime = saveExamStartTime();
-    }
-    
-    const timeLimit = mockExams.timeLimit || 3600;
-    const remaining = calculateRemainingTime(startTime, timeLimit);
-    setRemainingTime(remaining);
-    
-    const mockQuestions = getMockQuestions(1);
-    setShuffledQuestions(mockQuestions);
-    
-    // 如果时间已到，自动提交
-    if (remaining <= 0 && !isSubmitted) {
-      setTimeout(() => {
-        handleTimeUp();
-      }, 100);
-    }
-  };
-
-  // 模拟数据
-  const getMockExamRecord = (recordId) => {
-    return {
-      id: recordId,
-      exam_id: 1,
-      user_id: 1,
-      status: 'in_progress',
-      start_time: new Date().toISOString(),
-      score: null,
-    };
-  };
-
-  const getMockExamInfo = (examId) => {
-    return {
-      id: examId,
-      title: '安全意识培训考试',
-      total_score: 100,
-      pass_score: 60,
-      duration_minutes: 60,
-      is_question_random: false,
-      is_option_random: false,
-    };
-  };
-
-  const getMockExamData = (courseId) => {
-    const mockExams = {
-      1: {
-        id: 1,
-        title: '安全意识培训考试',
-        totalScore: 100,
-        timeLimit: 3600,
-      },
-      2: {
-        id: 2,
-        title: 'WEB知识扫盲考试',
-        totalScore: 100,
-        timeLimit: 1800,
-      },
-    };
-    return mockExams[parseInt(courseId)] || mockExams[1];
-  };
-
-  const getMockQuestions = (examId) => {
-    return [
-      {
-        id: 1,
-        examQuestionId: 1,
-        type: 'single',
-        title: '个人信息保护的基本原则是什么？',
-        options: [
-          { id: 'A', text: '合法、正当、必要' },
-          { id: 'B', text: '公开、透明' },
-          { id: 'C', text: '最小化原则' },
-          { id: 'D', text: '以上都是' },
-        ],
-        correctAnswer: 'D',
-        score: 20,
-      },
-      {
-        id: 2,
-        examQuestionId: 2,
-        type: 'multiple',
-        title: '以下哪些属于个人信息？',
-        options: [
-          { id: 'A', text: '姓名' },
-          { id: 'B', text: '身份证号' },
-          { id: 'C', text: '手机号' },
-          { id: 'D', text: 'IP地址' },
-        ],
-        correctAnswer: ['A', 'B', 'C', 'D'],
-        score: 20,
-      },
-      {
-        id: 3,
-        examQuestionId: 3,
-        type: 'truefalse',
-        title: '个人信息可以随意泄露给第三方。',
-        correctAnswer: false,
-        score: 20,
-      },
-    ];
+    message.error('请使用新的考试记录路由方式');
+    setExamData(null);
+    setShuffledQuestions([]);
   };
 
   const shuffleArray = (array) => {

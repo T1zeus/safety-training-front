@@ -29,5 +29,15 @@ export const resourceService = {
     deleteResource: (id) => {
         return api.delete(`/resource/${id}`);
     },
+    
+    // 刷新资源上传凭证
+    refreshUploadCredential: (sourceId) => {
+        return api.post(`/resource/refresh-upload/${sourceId}`);
+    },
+    
+    // 获取视频播放凭证
+    getVideoPlayAuth: (sourceId) => {
+        return api.get(`/resource/video-play-auth/${sourceId}`);
+    },
 };
 

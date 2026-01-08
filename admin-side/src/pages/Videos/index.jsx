@@ -91,97 +91,6 @@ function Courses() {
     loadCourses(pagination.current, pagination.pageSize);
   }, []);
 
-  // 模拟数据 - 符合后端接口格式
-  const getMockCourses = () => {
-    return [
-      {
-        id: '1',
-        title: '企业网络安全意识培训',
-        description: '企业网络安全意识培训课程',
-        cover_image: 'https://gw.alipayobjects.com/zos/rmsportal/JiqGstEfoWAOHiTxclqi.png',
-        category_ids: ['1'],
-        created_at: '2024-01-01T00:00:00Z',
-      },
-      {
-        id: '2',
-        title: 'WEB安全基础',
-        description: 'WEB安全基础知识培训',
-        cover_image: 'https://gw.alipayobjects.com/zos/rmsportal/JiqGstEfoWAOHiTxclqi.png',
-        category_ids: ['2'],
-        created_at: '2024-01-02T00:00:00Z',
-      },
-    ];
-  };
-
-  const getMockCategories = () => {
-    return [
-      { id: '1', name: '安全意识培训', order: 1 },
-      { id: '2', name: 'WEB知识扫盲', order: 2 },
-      { id: '3', name: '信息安全技术沙龙', order: 3 },
-    ];
-  };
-
-  // 模拟章节数据
-  const getMockChapters = (courseId) => {
-    return [
-      {
-        id: `${courseId}-chapter-1`,
-        course_id: courseId,
-        title: '第一章 网络安全基础',
-        description: '介绍网络安全的基本概念和重要性',
-        order: 1,
-        created_at: '2024-01-01T00:00:00Z',
-      },
-      {
-        id: `${courseId}-chapter-2`,
-        course_id: courseId,
-        title: '第二章 常见安全威胁',
-        description: '了解常见的网络安全威胁和攻击方式',
-        order: 2,
-        created_at: '2024-01-02T00:00:00Z',
-      },
-    ];
-  };
-
-  // 模拟课时数据
-  const getMockLessons = (chapterId) => {
-    return [
-      {
-        id: `${chapterId}-lesson-1`,
-        chapter_id: chapterId,
-        title: '1.1 网络安全概述',
-        description: '学习网络安全的基本概念',
-        order: 1,
-        created_at: '2024-01-01T00:00:00Z',
-      },
-      {
-        id: `${chapterId}-lesson-2`,
-        chapter_id: chapterId,
-        title: '1.2 安全防护措施',
-        description: '了解基本的安全防护措施',
-        order: 2,
-        created_at: '2024-01-01T00:00:00Z',
-      },
-    ];
-  };
-
-  // 模拟资源数据
-  const getMockResources = (lessonId) => {
-    return [
-      {
-        id: `${lessonId}-resource-1`,
-        lesson_id: lessonId,
-        title: '网络安全概述视频',
-        description: '详细介绍网络安全的基本概念',
-        type: 1,
-        source: 'vod',
-        source_id: 'mock-video-id-1',
-        source_status: 'Normal',
-        created_at: '2024-01-01T00:00:00Z',
-      },
-    ];
-  };
-
   const loadCategories = async () => {
     setCategoryLoading(true);
     try {
@@ -203,14 +112,11 @@ function Courses() {
         order: cat.order || 0,
       }));
 
-      if (categoriesData.length === 0) {
-        setCategories(getMockCategories());
-      } else {
-        setCategories(categoriesData);
-      }
+      setCategories(categoriesData);
     } catch (error) {
       console.error('加载分类列表失败:', error);
-      setCategories(getMockCategories());
+      message.error(error.message || '加载分类列表失败');
+      setCategories([]);
     } finally {
       setCategoryLoading(false);
     }
@@ -246,31 +152,27 @@ function Courses() {
         id: course.id,
         title: course.title,
         description: course.description || '-',
-        coverImage: course.cover_image,
+        coverImage: course.cover_image || course.cover_id, // 兼容后端可能返回的字段名
+        coverId: course.cover_id || course.cover_image, // 保存资源ID
         categoryIds: course.category_ids || [],
         createTime: course.created_at || course.create_time || '-',
       }));
 
-      if (coursesData.length === 0) {
-        const mockCourses = getMockCourses();
-        setCourses(mockCourses);
-        setPagination(prev => ({ ...prev, total: mockCourses.length }));
-        message.info('后端无数据，已加载模拟课程数据。');
-      } else {
-        setCourses(coursesData);
-        setPagination({
-          current: page,
-          pageSize,
-          total,
-        });
-      }
+      setCourses(coursesData);
+      setPagination({
+        current: page,
+        pageSize,
+        total,
+      });
     } catch (error) {
       console.error('加载课程列表失败:', error);
       message.error(error.message || '加载课程列表失败');
-      const mockCourses = getMockCourses();
-      setCourses(mockCourses);
-      setPagination(prev => ({ ...prev, total: mockCourses.length }));
-      message.info('API加载失败，已加载模拟课程数据。');
+      setCourses([]);
+      setPagination({
+        current: page,
+        pageSize,
+        total: 0,
+      });
     } finally {
       setLoading(false);
     }
@@ -291,12 +193,6 @@ function Courses() {
         responseData = response.data.data || response.data.items || [];
       }
       
-      // 如果没有数据，使用模拟数据
-      if (responseData.length === 0) {
-        responseData = getMockChapters(courseId);
-        message.info('后端无章节数据，已加载模拟章节数据。');
-      }
-      
       setChapters(responseData);
       
       // 加载每个章节的课时
@@ -305,15 +201,8 @@ function Courses() {
       }
     } catch (error) {
       console.error('加载章节列表失败:', error);
-      // 使用模拟数据作为降级方案
-      const mockChapters = getMockChapters(courseId);
-      setChapters(mockChapters);
-      message.info('API加载失败，已加载模拟章节数据。');
-      
-      // 加载模拟章节的课时
-      for (const chapter of mockChapters) {
-        await loadLessons(chapter.id);
-      }
+      message.error(error.message || '加载章节列表失败');
+      setChapters([]);
     }
   };
 
@@ -332,11 +221,6 @@ function Courses() {
         responseData = response.data.data || response.data.items || [];
       }
       
-      // 如果没有数据，使用模拟数据
-      if (responseData.length === 0) {
-        responseData = getMockLessons(chapterId);
-      }
-      
       setLessons(prev => ({
         ...prev,
         [chapterId]: responseData,
@@ -348,24 +232,19 @@ function Courses() {
       }
     } catch (error) {
       console.error('加载课时列表失败:', error);
-      // 使用模拟数据作为降级方案
-      const mockLessons = getMockLessons(chapterId);
+      message.error(error.message || '加载课时列表失败');
       setLessons(prev => ({
         ...prev,
-        [chapterId]: mockLessons,
+        [chapterId]: [],
       }));
-      
-      // 加载模拟课时的资源
-      for (const lesson of mockLessons) {
-        await loadResources(lesson.id);
-      }
     }
   };
 
   const loadResources = async (lessonId) => {
     try {
       const response = await resourceService.getResourceList({
-        lesson_id: lessonId,
+        related_type: 'lesson', // 关联类型：课时
+        related_id: lessonId, // 关联ID：课时ID
         all: true,
       });
       
@@ -376,22 +255,16 @@ function Courses() {
         responseData = response.data.data || response.data.items || [];
       }
       
-      // 如果没有数据，使用模拟数据
-      if (responseData.length === 0) {
-        responseData = getMockResources(lessonId);
-      }
-      
       setResources(prev => ({
         ...prev,
         [lessonId]: responseData,
       }));
     } catch (error) {
       console.error('加载资源列表失败:', error);
-      // 使用模拟数据作为降级方案
-      const mockResources = getMockResources(lessonId);
+      message.error(error.message || '加载资源列表失败');
       setResources(prev => ({
         ...prev,
-        [lessonId]: mockResources,
+        [lessonId]: [],
       }));
     }
   };
@@ -407,7 +280,7 @@ function Courses() {
     form.setFieldsValue({
       title: record.title,
       description: record.description,
-      cover_image: record.coverImage,
+      cover_image: record.coverId || record.coverImage, // 优先使用资源ID
       category_ids: record.categoryIds,
     });
     setModalVisible(true);
@@ -456,7 +329,7 @@ function Courses() {
         const updateParams = {
           title: values.title,
           description: values.description,
-          cover_image: values.cover_image,
+          ...(values.cover_image && { cover_id: values.cover_image }),
           category_ids: values.category_ids || [],
         };
         
@@ -469,7 +342,7 @@ function Courses() {
         const createParams = {
           title: values.title,
           description: values.description,
-          cover_image: values.cover_image,
+          ...(values.cover_image && { cover_id: values.cover_image }),
           category_ids: values.category_ids || [],
         };
         
@@ -653,19 +526,35 @@ function Courses() {
       } else {
         // 创建资源，获取上传凭证
         const createParams = {
-          lesson_id: selectedLessonId,
+          related_type: 'lesson', // 关联类型：课时
+          related_id: selectedLessonId, // 关联ID：课时ID
           title: values.title,
           description: values.description,
-          type: 1, // 视频类型
+          type: 1, // 视频类型：1=视频, 2=图片
           source: 'vod', // 阿里云VOD
+          ...(values.file_name && { file_name: values.file_name }),
         };
         
         const response = await resourceService.createResource(createParams);
         
-        if (response.data && response.data.upload_address && videoFile) {
-          // 如果有上传凭证和视频文件，提示用户使用阿里云VOD SDK上传
-          message.info('资源已创建，请使用返回的上传凭证上传视频到阿里云VOD');
-          console.log('上传凭证:', response.data);
+        if (response.data) {
+          // 如果创建成功，保存 source_id 以便后续刷新上传凭证
+          const sourceId = response.data.source_id;
+          
+          if (response.data.upload_address && videoFile) {
+            // 如果有上传凭证和视频文件，提示用户使用阿里云VOD SDK上传
+            message.info('资源已创建，请使用返回的上传凭证上传视频到阿里云VOD');
+            console.log('上传凭证:', response.data);
+            
+            // 如果上传凭证过期，可以使用以下方法刷新：
+            // try {
+            //   const refreshResponse = await resourceService.refreshUploadCredential(sourceId);
+            //   console.log('刷新后的上传凭证:', refreshResponse.data);
+            // } catch (error) {
+            //   console.error('刷新上传凭证失败:', error);
+            //   message.error('刷新上传凭证失败');
+            // }
+          }
         }
         
         message.success('创建成功');

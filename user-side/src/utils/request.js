@@ -153,7 +153,11 @@ class Request {
       // 如果有错误拦截器，执行它们
       if (errorInterceptors.length > 0) {
         try {
-          await this.executeInterceptors(errorInterceptors, error);
+          const result = await this.executeInterceptors(errorInterceptors, error);
+          // 如果错误拦截器返回了响应对象（说明是成功响应被误判），直接返回
+          if (result && result.status && result.status >= 200 && result.status < 300) {
+            return result;
+          }
         } catch (interceptorError) {
           // 如果错误拦截器抛出错误，使用该错误
           throw interceptorError;
