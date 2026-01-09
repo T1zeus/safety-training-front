@@ -1,5 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import AdminLayout from './components/AdminLayout';
+import ProtectedRoute from './components/ProtectedRoute';
+import PublicRoute from './components/PublicRoute';
 import Login from './pages/Login';
 // 导入所有页面
 import AdminCompanies from './pages/Companies';
@@ -14,22 +16,34 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/login" element={<Login />} />
+        {/* 登录页面 - 使用 PublicRoute，已登录用户会被重定向 */}
+        <Route 
+          path="/login" 
+          element={
+            <PublicRoute>
+              <Login />
+            </PublicRoute>
+          } 
+        />
+        
+        {/* 需要登录的管理后台路由 - 使用 ProtectedRoute 保护整个 AdminLayout */}
         <Route
           path="/*"
           element={
-            <AdminLayout>
-              <Routes>
-                <Route path="/companies" element={<AdminCompanies />} />
-                <Route path="/employees" element={<AdminEmployees />} />
-                <Route path="/categories" element={<AdminCategories />} />
-                <Route path="/videos" element={<AdminVideos />} />
-                <Route path="/exams" element={<AdminExams />} />
-                <Route path="/questions" element={<AdminQuestions />} />
-                <Route path="/settings" element={<AdminSettings />} />
-                <Route path="/" element={<Navigate to="/companies" replace />} />
-              </Routes>
-            </AdminLayout>
+            <ProtectedRoute>
+              <AdminLayout>
+                <Routes>
+                  <Route path="/companies" element={<AdminCompanies />} />
+                  <Route path="/employees" element={<AdminEmployees />} />
+                  <Route path="/categories" element={<AdminCategories />} />
+                  <Route path="/videos" element={<AdminVideos />} />
+                  <Route path="/exams" element={<AdminExams />} />
+                  <Route path="/questions" element={<AdminQuestions />} />
+                  <Route path="/settings" element={<AdminSettings />} />
+                  <Route path="/" element={<Navigate to="/companies" replace />} />
+                </Routes>
+              </AdminLayout>
+            </ProtectedRoute>
           }
         />
       </Routes>

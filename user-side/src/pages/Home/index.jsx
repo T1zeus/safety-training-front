@@ -37,7 +37,8 @@ function Home() {
       if (Array.isArray(response.data)) {
         responseData = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.data || response.data.items || [];
+        // 支持多种后端数据结构
+        responseData = response.data.rows || response.data.data || response.data.items || [];
       }
       
       // 转换数据格式：后端格式 -> 前端格式

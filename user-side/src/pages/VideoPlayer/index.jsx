@@ -202,7 +202,8 @@ const VideoPlayer = () => {
       if (Array.isArray(response.data)) {
         lessonsData = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        lessonsData = response.data.data || response.data.items || [];
+        // 支持多种后端数据结构
+        lessonsData = response.data.rows || response.data.data || response.data.items || [];
       }
 
       setLessons(prev => ({
@@ -236,7 +237,8 @@ const VideoPlayer = () => {
       if (Array.isArray(response.data)) {
         resourcesData = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        resourcesData = response.data.data || response.data.items || [];
+        // 支持多种后端数据结构
+        resourcesData = response.data.rows || response.data.data || response.data.items || [];
       }
 
       setResources(prev => ({

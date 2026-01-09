@@ -35,11 +35,14 @@ function Categories() {
   const loadCategories = async (page = 1, pageSize = 10) => {
     setLoading(true);
     try {
-      const response = await categoryService.getCategoryList({
+      const params = {
         page,
         page_size: pageSize,
         sort: 'order', // 按排序顺序排序
-      });
+      };
+      console.log('加载分类列表参数:', params);
+      const response = await categoryService.getCategoryList(params);
+      console.log('加载分类列表响应:', response);
       
       // 处理响应数据
       let responseData = [];
@@ -49,9 +52,22 @@ function Categories() {
         responseData = response.data;
         total = response.data.length;
       } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.data || response.data.items || [];
-        total = response.data.total || responseData.length || 0;
+        // 支持多种后端数据结构
+        // 1. {rows: [...], page_info: {total: ...}}
+        // 2. {data: [...], total: ...}
+        // 3. {items: [...], total: ...}
+        responseData = response.data.rows || response.data.data || response.data.items || [];
+        
+        // 从 page_info 或直接获取总数
+        if (response.data.page_info && response.data.page_info.total !== undefined) {
+          total = response.data.page_info.total;
+        } else {
+          total = response.data.total || responseData.length || 0;
+        }
       }
+      
+      console.log('解析后的分类数据:', responseData);
+      console.log('总数:', total);
       
       // 转换数据格式：后端格式 -> 前端格式
       const categoriesData = responseData.map(category => ({
@@ -61,6 +77,7 @@ function Categories() {
         createTime: category.created_at || category.create_time || '-',
       }));
 
+      console.log('转换后的分类数据:', categoriesData);
       setCategories(categoriesData);
       setPagination({
         current: page,
@@ -69,6 +86,12 @@ function Categories() {
       });
     } catch (error) {
       console.error('加载分类列表失败:', error);
+      console.error('错误详情:', {
+        message: error.message,
+        response: error.response,
+        data: error.data,
+        status: error.status,
+      });
       message.error(error.message || '加载分类列表失败');
       setCategories([]);
       setPagination({
@@ -128,11 +151,14 @@ function Categories() {
           order: values.order || 0,
         };
         
-        await categoryService.createCategory(createParams);
+        console.log('创建分类参数:', createParams);
+        const response = await categoryService.createCategory(createParams);
+        console.log('创建分类响应:', response);
         message.success('创建成功');
         setModalVisible(false);
         form.resetFields();
-        loadCategories(pagination.current, pagination.pageSize);
+        // 创建成功后，重新加载第一页数据
+        loadCategories(1, pagination.pageSize);
       }
     } catch (error) {
       console.error('操作失败:', error);

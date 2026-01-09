@@ -174,6 +174,18 @@ export const authService = {
     getRefreshToken: () => {
         return localStorage.getItem('refresh_token');
     },
+
+    /**
+     * 检查是否已认证（有有效的 token）
+     * @returns {boolean} 是否已认证
+     */
+    isAuthenticated: () => {
+        const token = authService.getToken();
+        if (!token) {
+            return false;
+        }
+        return !authService.isTokenExpired();
+    },
 };
 
 /**

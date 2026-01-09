@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { LockOutlined, UserOutlined } from '@ant-design/icons';
-import { Button, Form, Input, message, Spin } from 'antd';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
+import { Button, message, Spin } from 'antd';
 
 import './index.less';
 import { authService } from '../../services/auth';
 
 function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const code = searchParams.get('code');
   const state = searchParams.get('state');
@@ -92,8 +92,9 @@ function Login() {
             message.success('登录成功');
             // 清除 URL 参数
             window.history.replaceState({}, '', '/login');
-            // 跳转到首页
-            navigate('/');
+            // 跳转到之前尝试访问的页面，如果没有则跳转到首页
+            const from = location.state?.from?.pathname || '/';
+            navigate(from, { replace: true });
           } else {
             console.error('Token 响应中没有数据');
             console.error('响应数据:', response);
@@ -124,7 +125,9 @@ function Login() {
               
               message.success('登录成功');
               window.history.replaceState({}, '', '/login');
-              navigate('/');
+              // 跳转到之前尝试访问的页面，如果没有则跳转到首页
+              const from = location.state?.from?.pathname || '/';
+              navigate(from, { replace: true });
               return;
             } catch (saveError) {
               console.error('保存 token 失败:', saveError);
@@ -202,108 +205,20 @@ function Login() {
     window.location.href = authorizeUrl;
   };
 
-  // 使用用户名密码直接登录
-  const onFinish = async (values) => {
-    const { username, password } = values;
-    
-    try {
-      // 调用后端接口直接登录
-      const response = await authService.loginWithPassword({
-        username,
-        password,
-      });
-      
-      // 保存 token
-      if (response.data) {
-        authService.saveToken(response.data);
-        
-        // 获取用户信息（如果后端返回）
-        if (response.data.user_info) {
-          localStorage.setItem('user_info', JSON.stringify(response.data.user_info));
-        } else {
-          // 如果没有用户信息，尝试从用户接口获取
-          try {
-            // 这里可以调用用户接口获取用户信息
-            // const userResponse = await userService.getUserDetail(username);
-            // localStorage.setItem('user_info', JSON.stringify(userResponse.data));
-            
-            // 临时使用默认值
-            localStorage.setItem('user_info', JSON.stringify({
-              name: username,
-              role: 'user',
-              username: username,
-            }));
-          } catch (err) {
-            console.error('获取用户信息失败:', err);
-            // 使用默认值
-            localStorage.setItem('user_info', JSON.stringify({
-              name: username,
-              role: 'user',
-              username: username,
-            }));
-          }
-        }
-        
-        message.success('登录成功');
-        // 跳转到首页
-        navigate('/');
-      }
-    } catch (err) {
-      console.error('登录失败:', err);
-      let errorMessage = '登录失败，请重试';
-      if (err.response?.status === 400 || err.response?.status === 401) {
-        errorMessage = err.response?.data?.error_description || err.response?.data?.message || err.message || '用户名或密码错误';
-      } else if (err.message) {
-        errorMessage = err.message;
-      }
-      message.error(errorMessage);
-    }
-  };
-
   return (
     <div className='login'>
       <div className='title'>漏洞银行安全培训平台</div>
-      <Form
-        name="login"
-        initialValues={{ remember: true }}
-        onFinish={onFinish}
-      >
-        <Form.Item
-          name="username"
-          rules={[{ required: true, message: '请输入用户名' }]}
+      <div className='login-form'>
+        <Button 
+          block 
+          type="primary" 
+          onClick={handleLogin}
+          size="large"
         >
-          <Input prefix={<UserOutlined />} placeholder="用户名" size="large" />
-        </Form.Item>
-        <Form.Item
-          name="password"
-          rules={[{ required: true, message: '请输入密码' }]}
-        >
-          <Input.Password prefix={<LockOutlined />} placeholder="密码" size="large" />
-        </Form.Item>
-        <Form.Item>
-          <Button 
-            block 
-            type="primary" 
-            htmlType="submit"
-            size="large"
-            loading={false}
-          >
-            登录
-          </Button>
-        </Form.Item>
-        <Form.Item>
-          <Button 
-            block 
-            type="link" 
-            onClick={handleLogin}
-            size="small"
-            style={{ marginTop: 8 }}
-          >
-            使用 OAuth2 授权登录
-          </Button>
-        </Form.Item>
+          登录
+        </Button>
         <div className='login-bg'></div>
-      </Form>
+      </div>
     </div>
   )
 }

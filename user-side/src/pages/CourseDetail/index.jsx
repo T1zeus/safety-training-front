@@ -71,7 +71,8 @@ function CourseDetail() {
       if (Array.isArray(response.data)) {
         responseData = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.data || response.data.items || [];
+        // 支持多种后端数据结构
+        responseData = response.data.rows || response.data.data || response.data.items || [];
       }
       
       setChapters(responseData);
@@ -99,7 +100,8 @@ function CourseDetail() {
       if (Array.isArray(response.data)) {
         responseData = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.data || response.data.items || [];
+        // 支持多种后端数据结构
+        responseData = response.data.rows || response.data.data || response.data.items || [];
       }
       
       setLessons(prev => ({
@@ -133,7 +135,8 @@ function CourseDetail() {
       if (Array.isArray(response.data)) {
         responseData = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.data || response.data.items || [];
+        // 支持多种后端数据结构
+        responseData = response.data.rows || response.data.data || response.data.items || [];
       }
       
       setResources(prev => ({

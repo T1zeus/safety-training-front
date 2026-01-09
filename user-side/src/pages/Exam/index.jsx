@@ -46,7 +46,8 @@ function Exam({ courseId: propCourseId }) {
       if (Array.isArray(response.data)) {
         exams = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        exams = response.data.data || response.data.items || [];
+        // 支持多种后端数据结构
+        exams = response.data.rows || response.data.data || response.data.items || [];
       }
 
       if (exams.length === 0) {
@@ -92,7 +93,8 @@ function Exam({ courseId: propCourseId }) {
       if (Array.isArray(response.data)) {
         records = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        records = response.data.data || response.data.items || [];
+        // 支持多种后端数据结构
+        records = response.data.rows || response.data.data || response.data.items || [];
       }
 
       if (records.length > 0) {

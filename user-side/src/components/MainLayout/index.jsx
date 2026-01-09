@@ -37,6 +37,8 @@ function MainLayout({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
 
+  // 注意：登录检查由 ProtectedRoute 组件处理，这里不需要再次检查
+
   const userInfo = JSON.parse(localStorage.getItem('user_info') || '{"name": "赵子龙", "role": "user"}');
   const isAdmin = userInfo.role === 'admin';
 

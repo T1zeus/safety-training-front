@@ -103,7 +103,8 @@ function Courses() {
       if (Array.isArray(response.data)) {
         responseData = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.data || response.data.items || [];
+        // 支持多种后端数据结构
+        responseData = response.data.rows || response.data.data || response.data.items || [];
       }
       
       const categoriesData = responseData.map(cat => ({
@@ -144,8 +145,18 @@ function Courses() {
         responseData = response.data;
         total = response.data.length;
       } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.data || response.data.items || [];
-        total = response.data.total || responseData.length || 0;
+        // 支持多种后端数据结构
+        // 1. {rows: [...], page_info: {total: ...}}
+        // 2. {data: [...], total: ...}
+        // 3. {items: [...], total: ...}
+        responseData = response.data.rows || response.data.data || response.data.items || [];
+        
+        // 从 page_info 或直接获取总数
+        if (response.data.page_info && response.data.page_info.total !== undefined) {
+          total = response.data.page_info.total;
+        } else {
+          total = response.data.total || responseData.length || 0;
+        }
       }
       
       const coursesData = responseData.map(course => ({
@@ -190,7 +201,8 @@ function Courses() {
       if (Array.isArray(response.data)) {
         responseData = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.data || response.data.items || [];
+        // 支持多种后端数据结构
+        responseData = response.data.rows || response.data.data || response.data.items || [];
       }
       
       setChapters(responseData);
@@ -218,7 +230,8 @@ function Courses() {
       if (Array.isArray(response.data)) {
         responseData = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.data || response.data.items || [];
+        // 支持多种后端数据结构
+        responseData = response.data.rows || response.data.data || response.data.items || [];
       }
       
       setLessons(prev => ({
@@ -252,7 +265,8 @@ function Courses() {
       if (Array.isArray(response.data)) {
         responseData = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.data || response.data.items || [];
+        // 支持多种后端数据结构
+        responseData = response.data.rows || response.data.data || response.data.items || [];
       }
       
       setResources(prev => ({

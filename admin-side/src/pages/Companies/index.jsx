@@ -59,9 +59,18 @@ function Companies() {
         responseData = response.data;
         total = response.data.length;
       } else if (response.data && typeof response.data === 'object') {
-        // 返回对象，可能包含 data/items 和 total
-        responseData = response.data.data || response.data.items || [];
-        total = response.data.total || responseData.length || 0;
+        // 支持多种后端数据结构
+        // 1. {rows: [...], page_info: {total: ...}}
+        // 2. {data: [...], total: ...}
+        // 3. {items: [...], total: ...}
+        responseData = response.data.rows || response.data.data || response.data.items || [];
+        
+        // 从 page_info 或直接获取总数
+        if (response.data.page_info && response.data.page_info.total !== undefined) {
+          total = response.data.page_info.total;
+        } else {
+          total = response.data.total || responseData.length || 0;
+        }
       }
       
       // 转换数据格式：后端格式 -> 前端格式

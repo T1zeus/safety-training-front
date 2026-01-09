@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   VideoCameraOutlined,
@@ -45,6 +45,8 @@ function AdminLayout({ children }) {
   const [passwordForm] = Form.useForm();
   const navigate = useNavigate();
   const location = useLocation();
+
+  // 注意：登录检查由 ProtectedRoute 组件处理，这里不需要再次检查
 
   const userInfo = JSON.parse(localStorage.getItem('user_info') || '{"name": "管理员"}');
 
