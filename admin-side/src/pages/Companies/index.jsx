@@ -10,13 +10,12 @@ import {
   Switch,
   message, 
   Space, 
-  Popconfirm,
   Tag,
   Card,
   Descriptions,
   Spin,
 } from 'antd';
-import { PlusOutlined, EditOutlined, DeleteOutlined, EyeOutlined } from '@ant-design/icons';
+import { PlusOutlined, EditOutlined, EyeOutlined } from '@ant-design/icons';
 
 import './index.less';
 import { organizationService } from '../../services/organization.js';
@@ -75,15 +74,59 @@ function Companies() {
       
       // 转换数据格式：后端格式 -> 前端格式
       // 根据API文档，后端返回：name（组织唯一标识符）、max_user_count、blocked 等
-      const companiesData = responseData.map(org => ({
-        id: org.name, // 使用 name 作为唯一标识
-        name: org.name, // 组织唯一标识符（作为显示名称）
-        code: org.name, // 组织唯一标识符
-        userLimit: org.max_user_count === -1 ? '无限制' : org.max_user_count, // 最大用户数
-        userCount: org.user_count || 0, // 当前用户数（如果后端有）
-        status: org.blocked ? 'inactive' : 'active', // 状态
-        createTime: org.created_at || org.create_time || '-', // 创建时间
-        blocked: org.blocked || false, // 是否禁用
+      console.log('原始组织数据示例:', responseData[0]);
+      console.log('组织数据字段:', responseData[0] ? Object.keys(responseData[0]) : []);
+      
+      // 批量获取每个组织的用户数量
+      const { userService } = await import('../../services/user');
+      const companiesData = await Promise.all(responseData.map(async (org) => {
+        // 尝试从多个可能的字段名获取用户数量
+        let userCount = org.user_count || org.userCount || org.users_count;
+        
+        // 如果后端没有返回用户数量字段，通过用户列表接口统计
+        if (userCount === undefined || userCount === null) {
+          try {
+            const userResponse = await userService.getUserList({
+              organization: org.name,
+              page: 1,
+              page_size: 1, // 只需要获取总数，不需要实际数据
+            });
+            
+            // 解析用户列表响应获取总数
+            let userTotal = 0;
+            if (userResponse.data) {
+              if (Array.isArray(userResponse.data)) {
+                userTotal = userResponse.data.length;
+              } else if (typeof userResponse.data === 'object') {
+                // 支持多种数据结构
+                if (userResponse.data.page_info && userResponse.data.page_info.total !== undefined) {
+                  userTotal = userResponse.data.page_info.total;
+                } else if (userResponse.data.rows) {
+                  // 如果有 rows 字段，从 page_info 获取总数
+                  userTotal = userResponse.data.page_info?.total || userResponse.data.rows.length || 0;
+                } else {
+                  userTotal = userResponse.data.total || 0;
+                }
+              }
+            }
+            userCount = userTotal;
+            console.log(`组织 ${org.name} 的用户数量: ${userCount}`);
+          } catch (error) {
+            console.warn(`获取组织 ${org.name} 的用户数量失败:`, error);
+            userCount = 0; // 如果获取失败，默认为 0
+          }
+        }
+        
+        return {
+          id: org.name, // 使用 name 作为唯一标识
+          name: org.name, // 组织唯一标识符（作为显示名称）
+          code: org.name, // 组织唯一标识符
+          userLimit: org.max_user_count === -1 ? '无限制' : org.max_user_count, // 最大用户数
+          userCount: userCount || 0, // 当前用户数
+          status: org.blocked ? 'inactive' : 'active', // 状态
+          createTime: org.created_at || org.create_time || '-', // 创建时间
+          blocked: org.blocked || false, // 是否禁用
+        };
       }));
 
       setCompanies(companiesData);
@@ -135,19 +178,6 @@ function Companies() {
         blocked: record.blocked || false,
       });
       setModalVisible(true);
-    }
-  };
-
-  const handleDelete = async (code) => {
-    try {
-      // 注意：后端接口文档中没有删除组织的接口
-      // 暂时只从前端列表移除（如果后端有接口，应该调用接口）
-      const newCompanies = companies.filter(company => company.code !== code);
-      setCompanies(newCompanies);
-      message.success('删除成功');
-    } catch (error) {
-      console.error('删除失败:', error);
-      message.error(error.message || '删除失败');
     }
   };
 
@@ -314,16 +344,6 @@ function Companies() {
           >
             编辑
           </Button>
-          <Popconfirm
-            title="确定要删除这个企业吗？"
-            onConfirm={() => handleDelete(record.id)}
-            okText="确定"
-            cancelText="取消"
-          >
-            <Button type="link" danger icon={<DeleteOutlined />}>
-              删除
-            </Button>
-          </Popconfirm>
         </Space>
       ),
     },

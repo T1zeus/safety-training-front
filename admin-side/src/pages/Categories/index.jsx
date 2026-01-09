@@ -27,18 +27,28 @@ function Categories() {
     pageSize: 10,
     total: 0,
   });
+  const [sortInfo, setSortInfo] = useState({
+    field: 'order',
+    order: 'ascend',
+  });
 
   useEffect(() => {
     loadCategories(pagination.current, pagination.pageSize);
   }, []);
 
-  const loadCategories = async (page = 1, pageSize = 10) => {
+  const loadCategories = async (page = 1, pageSize = 10, sortField = 'order', sortOrder = 'ascend') => {
     setLoading(true);
     try {
+      // 构建排序参数
+      let sortParam = sortField;
+      if (sortOrder === 'descend') {
+        sortParam = `-${sortField}`; // 降序加负号
+      }
+      
       const params = {
         page,
         page_size: pageSize,
-        sort: 'order', // 按排序顺序排序
+        sort: sortParam,
       };
       console.log('加载分类列表参数:', params);
       const response = await categoryService.getCategoryList(params);
@@ -123,7 +133,7 @@ function Categories() {
     try {
       await categoryService.deleteCategory(id);
       message.success('删除成功');
-      loadCategories(pagination.current, pagination.pageSize);
+      loadCategories(pagination.current, pagination.pageSize, sortInfo.field, sortInfo.order);
     } catch (error) {
       console.error('删除分类失败:', error);
       message.error(error.message || '删除失败');
@@ -143,7 +153,7 @@ function Categories() {
         message.success('更新成功');
         setModalVisible(false);
         form.resetFields();
-        loadCategories(pagination.current, pagination.pageSize);
+        loadCategories(pagination.current, pagination.pageSize, sortInfo.field, sortInfo.order);
       } else {
         // 创建分类
         const createParams = {
@@ -157,8 +167,8 @@ function Categories() {
         message.success('创建成功');
         setModalVisible(false);
         form.resetFields();
-        // 创建成功后，重新加载第一页数据
-        loadCategories(1, pagination.pageSize);
+        // 创建成功后，重新加载第一页数据，保持当前排序
+        loadCategories(1, pagination.pageSize, sortInfo.field, sortInfo.order);
       }
     } catch (error) {
       console.error('操作失败:', error);
@@ -166,9 +176,31 @@ function Categories() {
     }
   };
 
-  const handleTableChange = (newPagination) => {
-    setPagination(newPagination);
-    loadCategories(newPagination.current, newPagination.pageSize);
+  const handleTableChange = (newPagination, filters, sorter) => {
+    // 处理分页变化
+    setPagination({
+      current: newPagination.current,
+      pageSize: newPagination.pageSize,
+      total: pagination.total,
+    });
+    
+    // 处理排序变化
+    let sortField = 'order'; // 默认排序字段
+    let sortOrder = 'ascend'; // 默认排序顺序
+    
+    if (sorter && sorter.field) {
+      sortField = sorter.field;
+      sortOrder = sorter.order || 'ascend';
+    } else if (sorter && sorter.order) {
+      // 如果只有 order 没有 field，说明是清除排序
+      sortField = 'order';
+      sortOrder = 'ascend';
+    }
+    
+    // 保存排序信息
+    setSortInfo({ field: sortField, order: sortOrder });
+    
+    loadCategories(newPagination.current, newPagination.pageSize, sortField, sortOrder);
   };
 
   const columns = [
@@ -183,7 +215,11 @@ function Categories() {
       dataIndex: 'order',
       key: 'order',
       width: 120,
-      sorter: true,
+      sorter: (a, b) => {
+        // 前端排序（作为备用，主要依赖后端排序）
+        return (a.order || 0) - (b.order || 0);
+      },
+      defaultSortOrder: 'ascend',
     },
     {
       title: '创建时间',

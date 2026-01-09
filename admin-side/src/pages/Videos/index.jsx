@@ -104,14 +104,19 @@ function Courses() {
         responseData = response.data;
       } else if (response.data && typeof response.data === 'object') {
         // 支持多种后端数据结构
+        // 根据API文档，可能是 { rows: [...], page_info: { total: ... } } 或其他格式
         responseData = response.data.rows || response.data.data || response.data.items || [];
       }
       
-      const categoriesData = responseData.map(cat => ({
-        id: cat.id || cat.name,
-        name: cat.name,
-        order: cat.order || 0,
-      }));
+      const categoriesData = responseData.map(cat => {
+        // 确保使用正确的ID字段（应该是UUID格式的字符串）
+        const categoryId = cat.id;
+        return {
+          id: categoryId, // 使用实际的ID，不要用name作为fallback
+          name: cat.name,
+          order: cat.order || 0,
+        };
+      }).filter(cat => cat.id); // 过滤掉没有ID的分类
 
       setCategories(categoriesData);
     } catch (error) {
@@ -159,15 +164,49 @@ function Courses() {
         }
       }
       
-      const coursesData = responseData.map(course => ({
-        id: course.id,
-        title: course.title,
-        description: course.description || '-',
-        coverImage: course.cover_image || course.cover_id, // 兼容后端可能返回的字段名
-        coverId: course.cover_id || course.cover_image, // 保存资源ID
-        categoryIds: course.category_ids || [],
-        createTime: course.created_at || course.create_time || '-',
-      }));
+      const coursesData = responseData.map(course => {
+        // 处理分类ID
+        // 后端可能返回 categories（对象数组）或 category_ids（ID数组）
+        let categoryIds = [];
+        
+        // 优先处理 categories 字段（对象数组）
+        if (course.categories && Array.isArray(course.categories)) {
+          // 从 categories 对象数组中提取 id
+          categoryIds = course.categories
+            .map(cat => cat.id || cat.category_id)
+            .filter(id => id)
+            .map(id => String(id));
+        } 
+        // 如果没有 categories，尝试使用 category_ids
+        else if (course.category_ids) {
+          if (Array.isArray(course.category_ids)) {
+            categoryIds = course.category_ids.map(id => String(id)).filter(id => id);
+          } else if (typeof course.category_ids === 'string') {
+            try {
+              const parsed = JSON.parse(course.category_ids);
+              categoryIds = Array.isArray(parsed) 
+                ? parsed.map(id => String(id)).filter(id => id)
+                : [String(course.category_ids)];
+            } catch (e) {
+              categoryIds = [String(course.category_ids)];
+            }
+          }
+        }
+        // 兼容 categoryIds（驼峰命名）
+        else if (course.categoryIds && Array.isArray(course.categoryIds)) {
+          categoryIds = course.categoryIds.map(id => String(id)).filter(id => id);
+        }
+        
+        return {
+          id: course.id,
+          title: course.title,
+          description: course.description || '-',
+          coverImage: course.cover_image || course.cover_url || course.cover_id, // 兼容后端可能返回的字段名
+          coverId: course.cover_id || course.cover_image, // 保存资源ID
+          categoryIds: categoryIds, // 确保是字符串数组
+          createTime: course.created_at || course.create_time || '-',
+        };
+      });
 
       setCourses(coursesData);
       setPagination({
@@ -289,15 +328,64 @@ function Courses() {
     setModalVisible(true);
   };
 
-  const handleEdit = (record) => {
+  const handleEdit = async (record) => {
     setEditingCourse(record);
-    form.setFieldsValue({
-      title: record.title,
-      description: record.description,
-      cover_image: record.coverId || record.coverImage, // 优先使用资源ID
-      category_ids: record.categoryIds,
-    });
-    setModalVisible(true);
+    try {
+      // 获取最新的课程详情，确保获取到正确的分类关联
+      const response = await courseService.getCourseDetail(record.id);
+      const courseData = response.data || {};
+      
+      // 处理分类ID
+      // 后端可能返回 categories（对象数组）或 category_ids（ID数组）
+      let categoryIds = [];
+      
+      // 优先处理 categories 字段（对象数组）
+      if (courseData.categories && Array.isArray(courseData.categories)) {
+        // 从 categories 对象数组中提取 id
+        categoryIds = courseData.categories
+          .map(cat => cat.id || cat.category_id)
+          .filter(id => id)
+          .map(id => String(id));
+      } 
+      // 如果没有 categories，尝试使用 category_ids
+      else if (courseData.category_ids) {
+        if (Array.isArray(courseData.category_ids)) {
+          categoryIds = courseData.category_ids.map(id => String(id)).filter(id => id);
+        } else if (typeof courseData.category_ids === 'string') {
+          try {
+            const parsed = JSON.parse(courseData.category_ids);
+            categoryIds = Array.isArray(parsed) 
+              ? parsed.map(id => String(id)).filter(id => id)
+              : [String(courseData.category_ids)];
+          } catch (e) {
+            categoryIds = [String(courseData.category_ids)];
+          }
+        }
+      }
+      // 如果详情中没有，使用列表数据
+      else if (record.categoryIds && Array.isArray(record.categoryIds)) {
+        categoryIds = record.categoryIds.map(id => String(id)).filter(id => id);
+      }
+      
+      form.setFieldsValue({
+        title: courseData.title || record.title,
+        description: courseData.description || record.description,
+        cover_image: courseData.cover_id || courseData.cover_image || record.coverId || record.coverImage,
+        category_ids: categoryIds,
+      });
+      setModalVisible(true);
+    } catch (error) {
+      console.error('获取课程详情失败，使用列表数据:', error);
+      // 如果获取详情失败，使用列表中的数据
+      const categoryIds = Array.isArray(record.categoryIds) ? record.categoryIds : [];
+      form.setFieldsValue({
+        title: record.title,
+        description: record.description,
+        cover_image: record.coverId || record.coverImage,
+        category_ids: categoryIds,
+      });
+      setModalVisible(true);
+    }
   };
 
   const handleDelete = async (id) => {
@@ -319,12 +407,47 @@ function Courses() {
     try {
       // 加载课程详情
       const courseDetail = await courseService.getCourseDetail(record.id);
+      const courseData = courseDetail.data || {};
+      
+      // 处理分类ID
+      // 后端可能返回 categories（对象数组）或 category_ids（ID数组）
+      let categoryIds = [];
+      
+      // 优先处理 categories 字段（对象数组）
+      if (courseData.categories && Array.isArray(courseData.categories)) {
+        // 从 categories 对象数组中提取 id
+        categoryIds = courseData.categories
+          .map(cat => cat.id || cat.category_id)
+          .filter(id => id)
+          .map(id => String(id));
+      } 
+      // 如果没有 categories，尝试使用 category_ids
+      else if (courseData.category_ids) {
+        if (Array.isArray(courseData.category_ids)) {
+          categoryIds = courseData.category_ids.map(id => String(id)).filter(id => id);
+        } else if (typeof courseData.category_ids === 'string') {
+          try {
+            const parsed = JSON.parse(courseData.category_ids);
+            categoryIds = Array.isArray(parsed) 
+              ? parsed.map(id => String(id)).filter(id => id)
+              : [String(courseData.category_ids)];
+          } catch (e) {
+            categoryIds = [String(courseData.category_ids)];
+          }
+        }
+      }
+      // 如果详情中没有，使用列表数据
+      else if (record.categoryIds && Array.isArray(record.categoryIds)) {
+        categoryIds = record.categoryIds.map(id => String(id)).filter(id => id);
+      }
+      
       // 加载章节列表
       await loadChapters(record.id);
       
       setViewingCourse({
         ...record,
-        ...courseDetail.data,
+        ...courseData,
+        categoryIds: categoryIds, // 确保使用处理后的分类ID数组
       });
     } catch (error) {
       console.error('加载课程详情失败:', error);
@@ -339,26 +462,51 @@ function Courses() {
 
   const handleSubmit = async (values) => {
     try {
+      // 确保 category_ids 是字符串数组格式（UUID格式）
+      let categoryIds = values.category_ids || [];
+      if (!Array.isArray(categoryIds)) {
+        categoryIds = [];
+      }
+      // 确保所有ID都是字符串格式，并过滤空值
+      categoryIds = categoryIds.map(id => String(id)).filter(id => id && id.trim());
+      
       if (editingCourse) {
+        // 更新课程
+        // 根据API文档，更新时传入 category_ids 会全量替换
         const updateParams = {
           title: values.title,
-          description: values.description,
+          description: values.description || '',
           ...(values.cover_image && { cover_id: values.cover_image }),
-          category_ids: values.category_ids || [],
         };
+        
+        // 只有在有分类ID时才添加 category_ids 字段
+        // 如果传入空数组，会清空所有分类关联
+        if (categoryIds.length > 0) {
+          updateParams.category_ids = categoryIds;
+        } else {
+          // 如果用户清空了所有分类，传入空数组以清空关联
+          updateParams.category_ids = [];
+        }
         
         await courseService.updateCourse(editingCourse.id, updateParams);
         message.success('更新成功');
         setModalVisible(false);
         form.resetFields();
-        loadCourses(pagination.current, pagination.pageSize);
+        
+        // 重新加载列表以显示更新后的分类关联
+        await loadCourses(pagination.current, pagination.pageSize);
       } else {
+        // 创建课程
         const createParams = {
           title: values.title,
-          description: values.description,
+          description: values.description || '',
           ...(values.cover_image && { cover_id: values.cover_image }),
-          category_ids: values.category_ids || [],
         };
+        
+        // 只有在有分类ID时才添加 category_ids 字段
+        if (categoryIds.length > 0) {
+          createParams.category_ids = categoryIds;
+        }
         
         await courseService.createCourse(createParams);
         message.success('创建成功');
@@ -558,16 +706,6 @@ function Courses() {
           if (response.data.upload_address && videoFile) {
             // 如果有上传凭证和视频文件，提示用户使用阿里云VOD SDK上传
             message.info('资源已创建，请使用返回的上传凭证上传视频到阿里云VOD');
-            console.log('上传凭证:', response.data);
-            
-            // 如果上传凭证过期，可以使用以下方法刷新：
-            // try {
-            //   const refreshResponse = await resourceService.refreshUploadCredential(sourceId);
-            //   console.log('刷新后的上传凭证:', refreshResponse.data);
-            // } catch (error) {
-            //   console.error('刷新上传凭证失败:', error);
-            //   message.error('刷新上传凭证失败');
-            // }
           }
         }
         

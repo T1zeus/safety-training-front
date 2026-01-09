@@ -74,17 +74,48 @@ function Home() {
       if (Array.isArray(response.data)) {
         responseData = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.data || response.data.items || [];
+        // 支持多种后端数据结构
+        responseData = response.data.rows || response.data.data || response.data.items || [];
       }
       
       // 转换数据格式
-      const coursesData = responseData.map(course => ({
-        id: course.id,
-        title: course.title,
-        description: course.description || '',
-        coverImage: course.cover_image || 'https://gw.alipayobjects.com/zos/rmsportal/JiqGstEfoWAOHiTxclqi.png',
-        categoryIds: course.category_ids || [],
-      }));
+      const coursesData = responseData.map(course => {
+        // 处理分类ID
+        // 后端可能返回 categories（对象数组）或 category_ids（ID数组）
+        let categoryIds = [];
+        
+        // 优先处理 categories 字段（对象数组）
+        if (course.categories && Array.isArray(course.categories)) {
+          // 从 categories 对象数组中提取 id
+          categoryIds = course.categories
+            .map(cat => cat.id || cat.category_id)
+            .filter(id => id)
+            .map(id => String(id));
+        } 
+        // 如果没有 categories，尝试使用 category_ids
+        else if (course.category_ids) {
+          if (Array.isArray(course.category_ids)) {
+            categoryIds = course.category_ids.map(id => String(id)).filter(id => id);
+          } else if (typeof course.category_ids === 'string') {
+            try {
+              const parsed = JSON.parse(course.category_ids);
+              categoryIds = Array.isArray(parsed) 
+                ? parsed.map(id => String(id)).filter(id => id)
+                : [String(course.category_ids)];
+            } catch (e) {
+              categoryIds = [String(course.category_ids)];
+            }
+          }
+        }
+        
+        return {
+          id: course.id,
+          title: course.title,
+          description: course.description || '',
+          coverImage: course.cover_image || course.cover_url || 'https://gw.alipayobjects.com/zos/rmsportal/JiqGstEfoWAOHiTxclqi.png',
+          categoryIds: categoryIds,
+        };
+      });
 
       setCoursesByCategory(prev => ({
         ...prev,
@@ -117,7 +148,8 @@ function Home() {
       if (Array.isArray(chaptersResponse.data)) {
         chaptersData = chaptersResponse.data;
       } else if (chaptersResponse.data && typeof chaptersResponse.data === 'object') {
-        chaptersData = chaptersResponse.data.data || chaptersResponse.data.items || [];
+        // 支持多种后端数据结构
+        chaptersData = chaptersResponse.data.rows || chaptersResponse.data.data || chaptersResponse.data.items || [];
       }
 
       // 统计课时和资源数量
@@ -135,7 +167,8 @@ function Home() {
         if (Array.isArray(lessonsResponse.data)) {
           lessonsData = lessonsResponse.data;
         } else if (lessonsResponse.data && typeof lessonsResponse.data === 'object') {
-          lessonsData = lessonsResponse.data.data || lessonsResponse.data.items || [];
+          // 支持多种后端数据结构
+          lessonsData = lessonsResponse.data.rows || lessonsResponse.data.data || lessonsResponse.data.items || [];
         }
 
         totalLessons += lessonsData.length;
@@ -152,7 +185,8 @@ function Home() {
           if (Array.isArray(resourcesResponse.data)) {
             resourcesData = resourcesResponse.data;
           } else if (resourcesResponse.data && typeof resourcesResponse.data === 'object') {
-            resourcesData = resourcesResponse.data.data || resourcesResponse.data.items || [];
+            // 支持多种后端数据结构
+            resourcesData = resourcesResponse.data.rows || resourcesResponse.data.data || resourcesResponse.data.items || [];
           }
 
           totalResources += resourcesData.length;
@@ -169,7 +203,7 @@ function Home() {
       }));
     } catch (error) {
       console.error(`加载课程 ${courseId} 统计信息失败:`, error);
-      message.error(error.message || `加载课程 ${courseId} 统计信息失败`);
+      // 不显示错误消息，避免干扰用户体验，只在控制台记录
       setCourseStats(prev => ({
         ...prev,
         [courseId]: {

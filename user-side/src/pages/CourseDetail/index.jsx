@@ -32,6 +32,13 @@ function CourseDetail() {
 
   useEffect(() => {
     if (courseId) {
+      // 清理之前的状态
+      setCourse(null);
+      setChapters([]);
+      setLessons({});
+      setResources({});
+      setCompletedItems({});
+      // 加载新的课程数据
       loadCourseDetail();
     }
   }, [courseId]);
@@ -295,10 +302,6 @@ function CourseDetail() {
           items={tabItems}
           className="course-detail-tabs"
         />
-      </div>
-
-      <div className="course-tab-content">
-        {tabItems.find(item => item.key === activeTab)?.children}
       </div>
     </div>
   );
