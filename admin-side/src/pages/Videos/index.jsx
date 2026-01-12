@@ -87,8 +87,10 @@ function Courses() {
   const [selectedCategory, setSelectedCategory] = useState(null);
 
   useEffect(() => {
+    // 只在组件挂载时加载一次
     loadCategories();
     loadCourses(pagination.current, pagination.pageSize);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadCategories = async () => {

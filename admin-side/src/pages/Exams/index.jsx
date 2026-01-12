@@ -66,8 +66,10 @@ function Exams() {
   });
 
   useEffect(() => {
+    // 只在组件挂载时加载一次
     loadCourses();
     loadExams(pagination.current, pagination.pageSize);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadCourses = async () => {
@@ -230,6 +232,7 @@ function Exams() {
         }
       }
       
+      // 先映射基本数据
       const examsData = responseData.map(exam => ({
         id: exam.id,
         title: exam.title,
@@ -242,10 +245,35 @@ function Exams() {
         isOptionRandom: exam.is_option_random || false,
         relatedType: exam.related_type,
         relatedId: exam.related_id,
+        relatedName: null, // 将在下面填充
         createTime: exam.created_at || exam.create_time || '-',
       }));
 
-      setExams(examsData);
+      // 为每个考试获取关联对象的名称
+      const examsDataWithNames = await Promise.all(examsData.map(async (exam) => {
+        if (exam.relatedType && exam.relatedId) {
+          try {
+            let name = null;
+            if (exam.relatedType === 'course') {
+              const courseResponse = await courseService.getCourseDetail(exam.relatedId);
+              name = courseResponse.data?.title || exam.relatedId;
+            } else if (exam.relatedType === 'chapter') {
+              const chapterResponse = await chapterService.getChapterDetail(exam.relatedId);
+              name = chapterResponse.data?.title || exam.relatedId;
+            } else if (exam.relatedType === 'lesson') {
+              const lessonResponse = await lessonService.getLessonDetail(exam.relatedId);
+              name = lessonResponse.data?.title || exam.relatedId;
+            }
+            return { ...exam, relatedName: name };
+          } catch (error) {
+            // 如果获取失败，使用ID作为后备
+            return { ...exam, relatedName: exam.relatedId };
+          }
+        }
+        return exam;
+      }));
+
+      setExams(examsDataWithNames);
       setPagination({
         current: page,
         pageSize,
@@ -314,10 +342,34 @@ function Exams() {
     
     try {
       const examDetail = await examService.getExamDetail(record.id);
-      setViewingExam({
+      const examData = {
         ...record,
         ...examDetail.data,
-      });
+        relatedType: examDetail.data?.related_type || record.relatedType,
+        relatedId: examDetail.data?.related_id || record.relatedId,
+      };
+      
+      // 如果还没有名称，获取关联对象的名称
+      if (examData.relatedType && examData.relatedId && !examData.relatedName) {
+        try {
+          let name = null;
+          if (examData.relatedType === 'course') {
+            const courseResponse = await courseService.getCourseDetail(examData.relatedId);
+            name = courseResponse.data?.title || examData.relatedId;
+          } else if (examData.relatedType === 'chapter') {
+            const chapterResponse = await chapterService.getChapterDetail(examData.relatedId);
+            name = chapterResponse.data?.title || examData.relatedId;
+          } else if (examData.relatedType === 'lesson') {
+            const lessonResponse = await lessonService.getLessonDetail(examData.relatedId);
+            name = lessonResponse.data?.title || examData.relatedId;
+          }
+          examData.relatedName = name;
+        } catch (error) {
+          examData.relatedName = examData.relatedId;
+        }
+      }
+      
+      setViewingExam(examData);
       await loadExamQuestions(record.id);
     } catch (error) {
       console.error('加载考试详情失败:', error);
@@ -469,7 +521,9 @@ function Exams() {
       chapter: '章节',
       lesson: '课时',
     };
-    return `${typeMap[exam.relatedType]}: ${exam.relatedId}`;
+    // 如果有名称，显示名称；否则显示ID
+    const name = exam.relatedName || exam.relatedId;
+    return `${typeMap[exam.relatedType]}: ${name}`;
   };
 
   const columns = [

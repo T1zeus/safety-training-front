@@ -37,7 +37,9 @@ function Companies() {
   });
 
   useEffect(() => {
+    // 只在组件挂载时加载一次
     loadCompanies(pagination.current, pagination.pageSize);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadCompanies = async (page = 1, pageSize = 10) => {
@@ -74,8 +76,6 @@ function Companies() {
       
       // 转换数据格式：后端格式 -> 前端格式
       // 根据API文档，后端返回：name（组织唯一标识符）、max_user_count、blocked 等
-      console.log('原始组织数据示例:', responseData[0]);
-      console.log('组织数据字段:', responseData[0] ? Object.keys(responseData[0]) : []);
       
       // 批量获取每个组织的用户数量
       const { userService } = await import('../../services/user');
@@ -110,16 +110,14 @@ function Companies() {
               }
             }
             userCount = userTotal;
-            console.log(`组织 ${org.name} 的用户数量: ${userCount}`);
           } catch (error) {
-            console.warn(`获取组织 ${org.name} 的用户数量失败:`, error);
             userCount = 0; // 如果获取失败，默认为 0
           }
         }
         
         return {
           id: org.name, // 使用 name 作为唯一标识
-          name: org.name, // 组织唯一标识符（作为显示名称）
+          name: org.display_name || org.name, // 优先使用显示名称，如果没有则使用标识符
           code: org.name, // 组织唯一标识符
           userLimit: org.max_user_count === -1 ? '无限制' : org.max_user_count, // 最大用户数
           userCount: userCount || 0, // 当前用户数
@@ -136,7 +134,6 @@ function Companies() {
         total,
       });
     } catch (error) {
-      console.error('加载企业列表失败:', error);
       message.error(error.message || '加载企业列表失败');
       setCompanies([]);
       setPagination({
@@ -170,7 +167,6 @@ function Companies() {
       });
       setModalVisible(true);
     } catch (error) {
-      console.error('获取组织详情失败，使用列表数据:', error);
       // 如果获取详情失败，使用列表中的数据
       form.setFieldsValue({
         name: record.name || record.code, // 企业名称作为唯一标识符
@@ -191,13 +187,50 @@ function Companies() {
       const response = await organizationService.getOrganizationDetail(record.code);
       const orgData = response.data || {};
       
+      // 获取用户数量
+      let userCount = orgData.user_count || orgData.userCount || orgData.users_count;
+      
+      // 如果后端没有返回用户数量字段，通过用户列表接口统计
+      if (userCount === undefined || userCount === null) {
+        try {
+          const { userService } = await import('../../services/user');
+          const userResponse = await userService.getUserList({
+            organization: orgData.name || record.code,
+            page: 1,
+            page_size: 1, // 只需要获取总数，不需要实际数据
+          });
+          
+          // 解析用户列表响应获取总数
+          let userTotal = 0;
+          if (userResponse.data) {
+            if (Array.isArray(userResponse.data)) {
+              userTotal = userResponse.data.length;
+            } else if (typeof userResponse.data === 'object') {
+              // 支持多种数据结构
+              if (userResponse.data.page_info && userResponse.data.page_info.total !== undefined) {
+                userTotal = userResponse.data.page_info.total;
+              } else if (userResponse.data.rows) {
+                // 如果有 rows 字段，从 page_info 获取总数
+                userTotal = userResponse.data.page_info?.total || userResponse.data.rows.length || 0;
+              } else {
+                userTotal = userResponse.data.total || 0;
+              }
+            }
+          }
+          userCount = userTotal;
+        } catch (error) {
+          // 如果获取失败，使用列表中的用户数量
+          userCount = record.userCount || 0;
+        }
+      }
+      
       // 转换数据格式
       const companyData = {
         id: orgData.name,
         name: orgData.display_name || orgData.name,
         code: orgData.name,
         userLimit: orgData.max_user_count === -1 ? '无限制' : orgData.max_user_count,
-        userCount: orgData.user_count || 0,
+        userCount: userCount || 0,
         status: orgData.blocked ? 'inactive' : 'active',
         blocked: orgData.blocked || false,
         createTime: orgData.created_at || orgData.create_time || '-',
@@ -205,7 +238,6 @@ function Companies() {
       
       setViewingCompany(companyData);
     } catch (error) {
-      console.error('加载企业详情失败，使用列表数据:', error);
       // 如果获取详情失败，使用列表中的数据
       setViewingCompany(record);
     } finally {
@@ -250,27 +282,13 @@ function Companies() {
           }),
         };
         
-        console.log('=== 准备创建组织 ===');
-        console.log('表单值:', values);
-        console.log('创建组织参数:', createParams);
-        console.log('参数详情:', {
-          name: createParams.name,
-          nameType: typeof createParams.name,
-          nameLength: createParams.name?.length,
-          max_user_count: createParams.max_user_count,
-          max_user_countType: typeof createParams.max_user_count,
-        });
-        
-        const response = await organizationService.createOrganization(createParams);
-        console.log('创建组织响应:', response);
+        await organizationService.createOrganization(createParams);
         message.success('创建成功');
         setModalVisible(false);
         form.resetFields();
         loadCompanies(pagination.current, pagination.pageSize);
       }
     } catch (error) {
-      console.error('操作失败:', error);
-      
       // 尝试解析后端返回的错误信息
       let errorMessage = editingCompany ? '更新失败' : '创建失败';
       
@@ -303,9 +321,9 @@ function Companies() {
       width: 200,
     },
     {
-      title: '用户数',
+      title: '用户数（当前/最大）',
       key: 'userCount',
-      width: 120,
+      width: 180,
       render: (_, record) => (
         <span>
           {record.userCount || 0} / {record.userLimit}

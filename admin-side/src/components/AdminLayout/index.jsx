@@ -4,7 +4,6 @@ import {
   VideoCameraOutlined,
   FileTextOutlined,
   TeamOutlined,
-  SettingOutlined,
   KeyOutlined,
   LogoutOutlined,
   DownOutlined,
@@ -36,7 +35,6 @@ const items = [
   getItem('课程管理', '/videos', <VideoCameraOutlined />),
   getItem('题库管理', '/questions', <QuestionCircleOutlined />),
   getItem('考试管理', '/exams', <FileTextOutlined />),
-  getItem('企业设置', '/settings', <SettingOutlined />),
 ];
 
 function AdminLayout({ children }) {

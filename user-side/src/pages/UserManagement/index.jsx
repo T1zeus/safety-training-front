@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { 
   Table, 
   Button, 
@@ -28,9 +28,19 @@ function UserManagement() {
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [form] = Form.useForm();
   const [resetPasswordForm] = Form.useForm();
+  const hasLoadedRef = useRef(false); // 防止重复加载
 
   useEffect(() => {
+    if (hasLoadedRef.current) {
+      return;
+    }
+    hasLoadedRef.current = true;
     loadUsers();
+
+    // 清理函数
+    return () => {
+      hasLoadedRef.current = false;
+    };
   }, []);
 
   // 监听窗口大小变化
@@ -150,11 +160,11 @@ function UserManagement() {
     },
     {
       title: '角色',
-      dataIndex: 'role',
-      key: 'role',
-      render: (role) => (
-        <Tag color={role === 'admin' ? 'red' : 'blue'}>
-          {role === 'admin' ? '管理员' : '普通用户'}
+      dataIndex: 'isAdmin',
+      key: 'isAdmin',
+      render: (isAdmin) => (
+        <Tag color={isAdmin ? 'red' : 'blue'}>
+          {isAdmin ? '管理员' : '员工'}
         </Tag>
       ),
     },
@@ -213,8 +223,8 @@ function UserManagement() {
                 <div className="user-name-row">
                   <UserOutlined className="user-icon" />
                   <span className="user-name-text">{user.name}</span>
-                  <Tag color={user.role === 'admin' ? 'red' : 'blue'} className="role-tag">
-                    {user.role === 'admin' ? '管理员' : '普通用户'}
+                  <Tag color={user.isAdmin ? 'red' : 'blue'} className="role-tag">
+                    {user.isAdmin ? '管理员' : '员工'}
                   </Tag>
                 </div>
                 <div className="user-username">@{user.username}</div>
@@ -341,13 +351,13 @@ function UserManagement() {
             <Input placeholder="请输入邮箱" />
           </Form.Item>
           <Form.Item
-            name="role"
+            name="isAdmin"
             label="角色"
             rules={[{ required: true, message: '请选择角色' }]}
           >
             <Select placeholder="请选择角色">
-              <Option value="user">普通用户</Option>
-              <Option value="admin">管理员</Option>
+              <Option value={false}>员工</Option>
+              <Option value={true}>管理员</Option>
             </Select>
           </Form.Item>
           {!editingUser && (

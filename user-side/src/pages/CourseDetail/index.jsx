@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Card, Collapse, Tag, Spin, message, Radio, Empty, Tabs } from 'antd';
 import { 
@@ -29,21 +29,34 @@ function CourseDetail() {
   const [loading, setLoading] = useState(false);
   const [completedItems, setCompletedItems] = useState({}); // { itemId: true/false }
   const [activeTab, setActiveTab] = useState('courseware'); // 'courseware' 或 'exam'
+  const loadingRef = useRef(false); // 防止重复加载
 
   useEffect(() => {
-    if (courseId) {
-      // 清理之前的状态
-      setCourse(null);
-      setChapters([]);
-      setLessons({});
-      setResources({});
-      setCompletedItems({});
-      // 加载新的课程数据
-      loadCourseDetail();
+    // 防止重复加载
+    if (loadingRef.current || !courseId) {
+      return;
     }
+    loadingRef.current = true;
+    
+    // 清理之前的状态
+    setCourse(null);
+    setChapters([]);
+    setLessons({});
+    setResources({});
+    setCompletedItems({});
+    // 加载新的课程数据
+    loadCourseDetail();
+
+    // 清理函数
+    return () => {
+      loadingRef.current = false;
+    };
   }, [courseId]);
 
   const loadCourseDetail = async () => {
+    if (!loadingRef.current) {
+      return; // 如果不在加载状态，直接返回（防止重复调用）
+    }
     setLoading(true);
     try {
       // 加载课程详情
@@ -63,6 +76,7 @@ function CourseDetail() {
       setCourse(null);
     } finally {
       setLoading(false);
+      loadingRef.current = false;
     }
   };
 

@@ -10,7 +10,6 @@ import AdminCategories from './pages/Categories';
 import AdminVideos from './pages/Videos';
 import AdminExams from './pages/Exams';
 import AdminQuestions from './pages/Questions';
-import AdminSettings from './pages/Settings';
 
 function App() {
   return (
@@ -39,7 +38,6 @@ function App() {
                   <Route path="/videos" element={<AdminVideos />} />
                   <Route path="/exams" element={<AdminExams />} />
                   <Route path="/questions" element={<AdminQuestions />} />
-                  <Route path="/settings" element={<AdminSettings />} />
                   <Route path="/" element={<Navigate to="/companies" replace />} />
                 </Routes>
               </AdminLayout>

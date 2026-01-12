@@ -39,8 +39,9 @@ function MainLayout({ children }) {
 
   // 注意：登录检查由 ProtectedRoute 组件处理，这里不需要再次检查
 
-  const userInfo = JSON.parse(localStorage.getItem('user_info') || '{"name": "赵子龙", "role": "user"}');
-  const isAdmin = userInfo.role === 'admin';
+  const userInfo = JSON.parse(localStorage.getItem('user_info') || '{"name": "用户", "is_admin": false}');
+  // 根据 is_admin 字段判断是否为管理员（支持多种格式）
+  const isAdmin = userInfo.is_admin === true || userInfo.is_admin === 1 || userInfo.is_admin === 'true' || userInfo.is_admin === '1';
 
   // 基础菜单项
   const baseItems = [
@@ -49,9 +50,9 @@ function MainLayout({ children }) {
     getItem('学习记录', '/learning-record', <FileTextOutlined />),
   ];
 
-  // 如果是管理员，添加用户管理菜单
+  // 如果是管理员，添加员工管理菜单
   const items = isAdmin 
-    ? [...baseItems, getItem('用户管理', '/user-management', <UserOutlined />)]
+    ? [...baseItems, getItem('员工管理', '/user-management', <UserOutlined />)]
     : baseItems;
 
   // 监听窗口大小变化
@@ -216,8 +217,8 @@ function MainLayout({ children }) {
           placement="left"
           onClose={() => setMobileMenuVisible(false)}
           open={mobileMenuVisible}
-          bodyStyle={{ padding: 0 }}
-          width={240}
+          styles={{ body: { padding: 0 } }}
+          size={240}
         >
           {mobileMenu}
         </Drawer>

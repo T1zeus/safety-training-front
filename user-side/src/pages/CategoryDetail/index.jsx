@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Card, message, Spin, Tag, Empty, Button } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
@@ -20,47 +20,73 @@ function CategoryDetail() {
   const [courses, setCourses] = useState([]);
   const [courseStats, setCourseStats] = useState({});
   const [loading, setLoading] = useState(false);
+  const loadingRef = useRef(false); // 防止重复加载
 
   useEffect(() => {
+    // 防止重复加载
+    if (loadingRef.current) {
+      return;
+    }
+    if (!categoryId) {
+      return;
+    }
+    
+    loadingRef.current = true;
     loadCategoryAndCourses();
-  }, [categoryId]);
+
+    // 清理函数
+    return () => {
+      loadingRef.current = false;
+    };
+  }, [categoryId, location.pathname]);
 
   const loadCategoryAndCourses = async () => {
     setLoading(true);
     try {
-      // 从 location.state 获取分类名称，如果没有则从 API 获取
+      // 从 location.state 获取分类信息，如果没有则从 API 获取
       const categoryName = location.state?.categoryName;
+      const stateCategoryId = location.state?.categoryId;
       
-      if (categoryName) {
-        setCategory({ id: categoryId, name: categoryName });
+      let actualCategoryId = categoryId; // 默认使用 URL 参数中的 categoryId
+      
+      if (categoryName && stateCategoryId) {
+        // 如果 state 中有分类信息，使用 state 中的 ID（更准确）
+        actualCategoryId = stateCategoryId;
+        setCategory({ id: actualCategoryId, name: categoryName });
       } else {
-        // 获取分类详情
+        // 获取分类详情，确保使用正确的分类 ID
         try {
           const categoryResponse = await categoryService.getCategoryDetail(categoryId);
           const categoryData = categoryResponse.data;
+          actualCategoryId = categoryData.id || categoryId; // 优先使用 API 返回的 ID
           setCategory({
-            id: categoryData.id,
+            id: actualCategoryId,
             name: categoryData.name,
           });
         } catch (error) {
           console.error('加载分类详情失败:', error);
+          // 如果获取失败，使用 URL 参数和 state 中的信息
+          if (categoryName) {
+            setCategory({ id: categoryId, name: categoryName });
+          }
         }
       }
 
-      // 加载该分类下的所有课程
-      await loadCourses();
+      // 加载该分类下的所有课程，使用实际的分类 ID
+      await loadCourses(actualCategoryId);
     } catch (error) {
       console.error('加载分类数据失败:', error);
       message.error('加载分类数据失败');
     } finally {
       setLoading(false);
+      loadingRef.current = false;
     }
   };
 
-  const loadCourses = async () => {
+  const loadCourses = async (actualCategoryId = categoryId) => {
     try {
       const response = await courseService.getCourseList({
-        category_id: categoryId,
+        category_id: actualCategoryId,
         all: true,
         sort: '-created_at',
       });
@@ -73,8 +99,8 @@ function CategoryDetail() {
         responseData = response.data.rows || response.data.data || response.data.items || [];
       }
       
-      // 转换数据格式
-      const coursesData = responseData.map(course => {
+      // 转换数据格式并过滤出属于当前分类的课程
+      const coursesDataBeforeFilter = responseData.map(course => {
         // 处理分类ID
         // 后端可能返回 categories（对象数组）或 category_ids（ID数组）
         let categoryIds = [];
@@ -110,6 +136,17 @@ function CategoryDetail() {
           coverImage: course.cover_image || course.cover_url || 'https://gw.alipayobjects.com/zos/rmsportal/JiqGstEfoWAOHiTxclqi.png',
           categoryIds: categoryIds,
         };
+      });
+      
+      const actualCategoryIdStr = String(actualCategoryId);
+      
+      const coursesData = coursesDataBeforeFilter.filter(course => {
+        // 过滤出属于当前分类的课程
+        // actualCategoryId 可能是 UUID 或 name，需要同时匹配
+        return course.categoryIds.some(cid => 
+          String(cid) === actualCategoryIdStr || 
+          String(cid) === String(actualCategoryId)
+        );
       });
 
       setCourses(coursesData);

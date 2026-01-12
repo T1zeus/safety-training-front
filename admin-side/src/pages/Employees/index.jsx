@@ -6,16 +6,12 @@ import {
   Modal, 
   Form, 
   Input, 
-  Select,
   message, 
   Space, 
   Popconfirm,
   Tag,
   Card,
   Breadcrumb,
-  Tabs,
-  Progress,
-  InputNumber,
   Switch,
 } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, ArrowLeftOutlined } from '@ant-design/icons';
@@ -24,7 +20,6 @@ import './index.less';
 import { userService } from '../../services/user.js';
 import { organizationService } from '../../services/organization.js';
 
-const { Option } = Select;
 const { Search } = Input;
 
 function Employees() {
@@ -34,14 +29,10 @@ function Employees() {
 
   const [organization, setOrganization] = useState(null);
   const [users, setUsers] = useState([]);
-  const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [userLoading, setUserLoading] = useState(false);
-  const [employeeLoading, setEmployeeLoading] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [searchText, setSearchText] = useState('');
-  const [activeTab, setActiveTab] = useState('users');
   const [form] = Form.useForm();
   const [pagination, setPagination] = useState({
     current: 1,
@@ -50,11 +41,12 @@ function Employees() {
   });
 
   useEffect(() => {
+    // 只在 organizationName 变化时加载
     if (organizationName) {
       loadOrganization();
       loadUsers();
-      loadEmployees();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationName]);
 
   const loadOrganization = async () => {
@@ -67,7 +59,6 @@ function Employees() {
         code: orgData.name,
       });
     } catch (error) {
-      console.error('加载组织信息失败:', error);
       message.error(error.message || '加载组织信息失败');
       setOrganization({
         name: organizationName,
@@ -77,7 +68,7 @@ function Employees() {
   };
 
   const loadUsers = async (page = 1, pageSize = 10) => {
-    setUserLoading(true);
+    setLoading(true);
     try {
       // 根据组织获取用户列表
       const response = await userService.getUserList({
@@ -109,14 +100,18 @@ function Employees() {
       }
       
       // 转换数据格式：后端格式 -> 前端格式
-      const usersData = responseData.map(user => ({
-        id: user.name || user.id, // 用户名作为唯一标识
-        username: user.name || user.username,
-        name: user.display_name || user.name || user.username,
-        email: user.email || '-',
-        status: user.blocked ? 'inactive' : 'active',
-        createTime: user.created_at || user.create_time || '-',
-      }));
+      const usersData = responseData.map((user) => {
+        const isAdmin = user.is_admin === true || user.is_admin === 1 || user.is_admin === 'true' || user.is_admin === '1';
+        return {
+          id: user.name || user.id, // 用户名作为唯一标识
+          username: user.name || user.username,
+          name: user.display_name || user.name || user.username,
+          email: user.email || '-',
+          isAdmin: isAdmin, // 根据 is_admin 字段判断
+          status: user.blocked ? 'inactive' : 'active',
+          createTime: user.created_at || user.create_time || '-',
+        };
+      });
 
       setUsers(usersData);
       setPagination({
@@ -125,7 +120,6 @@ function Employees() {
         total,
       });
     } catch (error) {
-      console.error('加载用户列表失败:', error);
       message.error(error.message || '加载用户列表失败');
       setUsers([]);
       setPagination({
@@ -134,23 +128,7 @@ function Employees() {
         total: 0,
       });
     } finally {
-      setUserLoading(false);
-    }
-  };
-
-  const loadEmployees = () => {
-    setEmployeeLoading(true);
-    try {
-      // 员工数据暂时为空，后续可对接员工接口
-      // 如果后端有员工接口，可以这样调用：
-      // const response = await employeeService.getEmployeeList({ organization: organizationName });
-      setEmployees([]);
-    } catch (error) {
-      console.error('加载员工列表失败:', error);
-      message.error(error.message || '加载员工列表失败');
-      setEmployees([]);
-    } finally {
-      setEmployeeLoading(false);
+      setLoading(false);
     }
   };
 
@@ -175,7 +153,6 @@ function Employees() {
       });
       setModalVisible(true);
     } catch (error) {
-      console.error('获取用户详情失败，使用列表数据:', error);
       // 如果获取详情失败，使用列表中的数据
       form.setFieldsValue({
         username: record.username,
@@ -193,7 +170,6 @@ function Employees() {
       message.success('删除成功');
       loadUsers(pagination.current, pagination.pageSize);
     } catch (error) {
-      console.error('删除失败，从前端列表移除:', error);
       // 如果接口调用失败，从前端列表移除
       const newUsers = users.filter(user => user.username !== username);
       setUsers(newUsers);
@@ -230,18 +206,22 @@ function Employees() {
         loadUsers(pagination.current, pagination.pageSize);
       }
     } catch (error) {
-      console.error('操作失败:', error);
       message.error(error.message || (editingUser ? '更新失败' : '创建失败'));
     }
   };
 
-  const filteredEmployees = employees.filter(emp => 
-    emp.name.includes(searchText) || 
-    emp.email.includes(searchText) ||
-    (emp.department && emp.department.includes(searchText))
-  );
+  // 根据搜索文本过滤用户
+  const filteredUsers = users.filter(user => {
+    if (!searchText) return true;
+    const searchLower = searchText.toLowerCase();
+    return (
+      (user.username && user.username.toLowerCase().includes(searchLower)) ||
+      (user.name && user.name.toLowerCase().includes(searchLower)) ||
+      (user.email && user.email.toLowerCase().includes(searchLower))
+    );
+  });
 
-  const userColumns = [
+  const columns = [
     {
       title: '用户名',
       dataIndex: 'username',
@@ -257,17 +237,16 @@ function Employees() {
       dataIndex: 'email',
       key: 'email',
     },
-    // 如果后端接口不支持 role 字段，可以注释掉
-    // {
-    //   title: '角色',
-    //   dataIndex: 'role',
-    //   key: 'role',
-    //   render: (role) => (
-    //     <Tag color={role === 'admin' ? 'red' : 'blue'}>
-    //       {role === 'admin' ? '管理员' : '普通用户'}
-    //     </Tag>
-    //   ),
-    // },
+    {
+      title: '角色',
+      dataIndex: 'isAdmin',
+      key: 'isAdmin',
+      render: (isAdmin) => (
+        <Tag color={isAdmin ? 'red' : 'blue'}>
+          {isAdmin ? '管理员' : '员工'}
+        </Tag>
+      ),
+    },
     {
       title: '状态',
       dataIndex: 'status',
@@ -310,76 +289,6 @@ function Employees() {
     },
   ];
 
-  const employeeColumns = [
-    {
-      title: '姓名',
-      dataIndex: 'name',
-      key: 'name',
-    },
-    {
-      title: '邮箱',
-      dataIndex: 'email',
-      key: 'email',
-    },
-    {
-      title: '部门',
-      dataIndex: 'department',
-      key: 'department',
-    },
-    {
-      title: '视频学习进度',
-      key: 'videoProgress',
-      width: 300,
-      render: (_, record) => (
-        <div>
-          {record.videos && record.videos.length > 0 ? (
-            record.videos.map((video, index) => (
-              <div key={index} style={{ marginBottom: 8 }}>
-                <div style={{ marginBottom: 4, fontSize: 12 }}>
-                  {video.videoTitle}
-                </div>
-                <Progress 
-                  percent={video.progress} 
-                  size="small"
-                  status={video.progress === 100 ? 'success' : 'active'}
-                />
-              </div>
-            ))
-          ) : (
-            <span style={{ color: '#8c8c8c' }}>暂无学习记录</span>
-          )}
-        </div>
-      ),
-    },
-    {
-      title: '考试状态',
-      key: 'examStatus',
-      width: 200,
-      render: (_, record) => (
-        <div>
-          {record.exams && record.exams.length > 0 ? (
-            record.exams.map((exam, index) => (
-              <div key={index} style={{ marginBottom: 8 }}>
-                <div style={{ marginBottom: 4, fontSize: 12 }}>
-                  {exam.examTitle}
-                </div>
-                {exam.completed ? (
-                  <Tag color={exam.score >= 60 ? 'success' : 'error'}>
-                    已完成 - {exam.score}分
-                  </Tag>
-                ) : (
-                  <Tag color="default">未完成</Tag>
-                )}
-              </div>
-            ))
-          ) : (
-            <span style={{ color: '#8c8c8c' }}>暂无考试记录</span>
-          )}
-        </div>
-      ),
-    },
-  ];
-
   if (!organizationName) {
     return (
       <Card>
@@ -417,69 +326,37 @@ function Employees() {
             </Button>
             <h2>{organization?.name || organizationName} - 员工管理</h2>
           </div>
+          <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
+            添加用户
+          </Button>
         </div>
 
-        <Tabs
-          activeKey={activeTab}
-          onChange={setActiveTab}
-          items={[
-            {
-              key: 'users',
-              label: '用户管理',
-              children: (
-                <div>
-                  <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span>管理员账号列表</span>
-                    <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
-                      添加用户
-                    </Button>
-                  </div>
-                  <Table
-                    columns={userColumns}
-                    dataSource={users}
-                    rowKey="id"
-                    loading={userLoading}
-                    pagination={{
-                      current: pagination.current,
-                      pageSize: pagination.pageSize,
-                      total: pagination.total,
-                      showTotal: (total) => `共 ${total} 条记录`,
-                      onChange: (page, pageSize) => {
-                        loadUsers(page, pageSize);
-                      },
-                    }}
-                  />
-                </div>
-              ),
+        <div style={{ marginBottom: 16 }}>
+          <Search
+            placeholder="搜索用户名、姓名或邮箱"
+            allowClear
+            style={{ width: 300 }}
+            prefix={<SearchOutlined />}
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            onSearch={(value) => setSearchText(value)}
+          />
+        </div>
+
+        <Table
+          columns={columns}
+          dataSource={filteredUsers}
+          rowKey="id"
+          loading={loading}
+          pagination={{
+            current: pagination.current,
+            pageSize: pagination.pageSize,
+            total: pagination.total,
+            showTotal: (total) => `共 ${total} 条记录`,
+            onChange: (page, pageSize) => {
+              loadUsers(page, pageSize);
             },
-            {
-              key: 'employees',
-              label: '员工管理',
-              children: (
-                <div>
-                  <div style={{ marginBottom: 16 }}>
-                    <Search
-                      placeholder="搜索姓名、邮箱或部门"
-                      allowClear
-                      style={{ width: 300 }}
-                      prefix={<SearchOutlined />}
-                      onChange={(e) => setSearchText(e.target.value)}
-                    />
-                  </div>
-                  <Table
-                    columns={employeeColumns}
-                    dataSource={filteredEmployees}
-                    rowKey="id"
-                    loading={employeeLoading}
-                    pagination={{
-                      pageSize: 10,
-                      showTotal: (total) => `共 ${total} 条记录`,
-                    }}
-                  />
-                </div>
-              ),
-            },
-          ]}
+          }}
         />
       </Card>
 

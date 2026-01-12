@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, message, Spin, Tag, Empty } from 'antd';
 
@@ -17,9 +17,20 @@ function Home() {
   const [coursesByCategory, setCoursesByCategory] = useState({}); // { categoryId: [courses] }
   const [courseStats, setCourseStats] = useState({}); // { courseId: { chapters, lessons, resources } }
   const [loading, setLoading] = useState(false);
+  const hasLoadedRef = useRef(false); // 防止重复加载
 
   useEffect(() => {
+    // 防止重复加载
+    if (hasLoadedRef.current) {
+      return;
+    }
+    hasLoadedRef.current = true;
     loadCategories();
+
+    // 清理函数
+    return () => {
+      hasLoadedRef.current = false;
+    };
   }, []);
 
   const loadCategories = async () => {

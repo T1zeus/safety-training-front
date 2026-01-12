@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { Button, message, Spin } from 'antd';
 
 import './index.less';
 import { authService } from '../../services/auth';
+import { userService } from '../../services/user';
 
 function Login() {
   const navigate = useNavigate();
@@ -12,15 +13,45 @@ function Login() {
   const code = searchParams.get('code');
   const state = searchParams.get('state');
   const error = searchParams.get('error');
+  const isProcessingRef = useRef(false); // 防止重复执行
 
   // 处理 OAuth2 回调
   useEffect(() => {
+    // 如果正在处理或没有 code，直接返回
+    if (isProcessingRef.current || !code) {
+      return;
+    }
+
     const handleCallback = async () => {
+      // 防止重复执行
+      if (isProcessingRef.current) {
+        console.log('正在处理中，跳过重复执行');
+        return;
+      }
+      isProcessingRef.current = true;
+      
+      // 使用一个标志来确保只显示一次成功消息
+      let successMessageShown = false;
+      
+      const showSuccessAndNavigate = () => {
+        if (!successMessageShown) {
+          successMessageShown = true;
+          message.success('登录成功');
+          // 清除 URL 参数
+          window.history.replaceState({}, '', '/login');
+          // 跳转到之前尝试访问的页面，如果没有则跳转到首页
+          const from = location.state?.from?.pathname || '/';
+          navigate(from, { replace: true });
+        }
+        // 重置处理标志（跳转后组件会卸载，但为了安全还是重置）
+        isProcessingRef.current = false;
+      };
       // 如果有错误参数，显示错误信息
       if (error) {
         message.error(`登录失败: ${error}`);
         // 清除 URL 参数
         window.history.replaceState({}, '', '/login');
+        isProcessingRef.current = false;
         return;
       }
 
@@ -80,26 +111,74 @@ function Login() {
             if (tokenData.user_info) {
               localStorage.setItem('user_info', JSON.stringify(tokenData.user_info));
               console.log('用户信息已保存:', tokenData.user_info);
+              console.log('用户 is_admin 字段:', tokenData.user_info.is_admin);
+              
+              showSuccessAndNavigate();
+              return;
             } else {
-              // 如果没有用户信息，使用默认值（后续可以从用户接口获取）
+              // 如果没有用户信息，尝试从 token 中解析用户名，然后调用用户详情接口
+              try {
+                // 解析 JWT token 获取用户名（token 的 payload 中包含 name 字段）
+                const token = tokenData.access_token || tokenData.accessToken;
+                if (token) {
+                  const tokenParts = token.split('.');
+                  if (tokenParts.length === 3) {
+                    const payload = JSON.parse(atob(tokenParts[1]));
+                    const username = payload.name || payload.sub;
+                    console.log('从 token 解析的用户名:', username);
+                    
+                    if (username) {
+                      // 调用用户详情接口获取完整的用户信息（包括 is_admin）
+                      try {
+                        const userResponse = await userService.getUserDetail(username);
+                        const userData = userResponse.data || {};
+                        console.log('获取到的用户详情:', userData);
+                        
+                        // 保存用户信息
+                        const userInfo = {
+                          name: userData.display_name || userData.name || username,
+                          username: userData.name || username,
+                          email: userData.email || '',
+                          is_admin: userData.is_admin === true || userData.is_admin === 1 || userData.is_admin === 'true' || userData.is_admin === '1',
+                        };
+                        localStorage.setItem('user_info', JSON.stringify(userInfo));
+                        console.log('用户信息已保存（从接口获取）:', userInfo);
+                        console.log('用户 is_admin 字段:', userInfo.is_admin);
+                        
+                        showSuccessAndNavigate();
+                        return;
+                      } catch (userError) {
+                        console.error('获取用户详情失败:', userError);
+                        // 如果获取用户详情失败，使用默认值
+                        localStorage.setItem('user_info', JSON.stringify({
+                          name: username,
+                          username: username,
+                          is_admin: false,
+                        }));
+                        console.log('使用默认用户信息（获取详情失败）');
+                      }
+                    }
+                  }
+                }
+              } catch (parseError) {
+                console.error('解析 token 失败:', parseError);
+              }
+              
+              // 如果无法获取用户信息，使用默认值
               localStorage.setItem('user_info', JSON.stringify({
                 name: '用户',
-                role: 'user',
+                is_admin: false,
               }));
               console.log('使用默认用户信息');
+              
+              showSuccessAndNavigate();
             }
-            
-            message.success('登录成功');
-            // 清除 URL 参数
-            window.history.replaceState({}, '', '/login');
-            // 跳转到之前尝试访问的页面，如果没有则跳转到首页
-            const from = location.state?.from?.pathname || '/';
-            navigate(from, { replace: true });
           } else {
             console.error('Token 响应中没有数据');
             console.error('响应数据:', response);
             message.error('登录失败：未获取到 token');
             window.history.replaceState({}, '', '/login');
+            isProcessingRef.current = false;
           }
         } catch (err) {
           console.error('=== 获取 token 失败 ===');
@@ -119,18 +198,15 @@ function Login() {
               } else {
                 localStorage.setItem('user_info', JSON.stringify({
                   name: '用户',
-                  role: 'user',
+                  is_admin: false,
                 }));
               }
               
-              message.success('登录成功');
-              window.history.replaceState({}, '', '/login');
-              // 跳转到之前尝试访问的页面，如果没有则跳转到首页
-              const from = location.state?.from?.pathname || '/';
-              navigate(from, { replace: true });
+              showSuccessAndNavigate();
               return;
             } catch (saveError) {
               console.error('保存 token 失败:', saveError);
+              isProcessingRef.current = false;
             }
           }
           
@@ -162,12 +238,18 @@ function Login() {
           console.error('最终错误信息:', errorMessage);
           message.error(errorMessage);
           window.history.replaceState({}, '', '/login');
+          isProcessingRef.current = false;
         }
       }
     };
 
     handleCallback();
-  }, [code, state, error, navigate]);
+
+    // 清理函数：组件卸载时重置标志
+    return () => {
+      isProcessingRef.current = false;
+    };
+  }, [code, state, error, navigate, location]);
 
   // 如果正在处理回调，显示加载状态
   if (code) {

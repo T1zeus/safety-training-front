@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, Collapse, Tag, Alert, Spin, message } from 'antd';
 import { CheckCircleOutlined, ClockCircleOutlined, FileTextOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
@@ -18,11 +18,19 @@ function Exam({ courseId: propCourseId }) {
   const [isExpired, setIsExpired] = useState(false);
   const [loading, setLoading] = useState(false);
   const [attemptsCount, setAttemptsCount] = useState(0);
+  const loadingRef = useRef(false); // 防止重复加载
 
   useEffect(() => {
-    if (courseId) {
-      loadExamData();
+    if (loadingRef.current || !courseId) {
+      return;
     }
+    loadingRef.current = true;
+    loadExamData();
+
+    // 清理函数
+    return () => {
+      loadingRef.current = false;
+    };
   }, [courseId]);
 
   useEffect(() => {

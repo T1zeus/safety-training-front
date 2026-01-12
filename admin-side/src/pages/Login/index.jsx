@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { Button, message, Spin } from 'antd';
 
@@ -12,10 +12,21 @@ function Login() {
   const code = searchParams.get('code');
   const state = searchParams.get('state');
   const error = searchParams.get('error');
+  const isProcessingRef = useRef(false); // 防止重复执行
 
   // 处理 OAuth2 回调
   useEffect(() => {
+    // 如果正在处理或没有 code，直接返回
+    if (isProcessingRef.current || !code) {
+      return;
+    }
+
     const handleCallback = async () => {
+      // 防止重复执行
+      if (isProcessingRef.current) {
+        return;
+      }
+      isProcessingRef.current = true;
       // 如果有错误参数，显示错误信息
       if (error) {
         message.error(`登录失败: ${error}`);
@@ -95,11 +106,14 @@ function Login() {
             // 跳转到之前尝试访问的页面，如果没有则跳转到管理后台首页
             const from = location.state?.from?.pathname || '/companies';
             navigate(from, { replace: true });
+            // 重置处理标志（跳转后组件会卸载，但为了安全还是重置）
+            isProcessingRef.current = false;
           } else {
             console.error('Token 响应中没有数据');
             console.error('响应数据:', response);
             message.error('登录失败：未获取到 token');
             window.history.replaceState({}, '', '/login');
+            isProcessingRef.current = false;
           }
         } catch (err) {
           console.error('=== 获取 token 失败 ===');
@@ -128,9 +142,11 @@ function Login() {
               // 跳转到之前尝试访问的页面，如果没有则跳转到管理后台首页
               const from = location.state?.from?.pathname || '/companies';
               navigate(from, { replace: true });
+              isProcessingRef.current = false;
               return;
             } catch (saveError) {
               console.error('保存 token 失败:', saveError);
+              isProcessingRef.current = false;
             }
           }
           
@@ -162,12 +178,18 @@ function Login() {
           console.error('最终错误信息:', errorMessage);
           message.error(errorMessage);
           window.history.replaceState({}, '', '/login');
+          isProcessingRef.current = false;
         }
       }
     };
 
     handleCallback();
-  }, [code, state, error, navigate]);
+
+    // 清理函数：组件卸载时重置标志
+    return () => {
+      isProcessingRef.current = false;
+    };
+  }, [code, state, error, navigate, location]);
 
   // 如果正在处理回调，显示加载状态
   if (code) {

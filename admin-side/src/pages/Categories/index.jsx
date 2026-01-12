@@ -33,7 +33,9 @@ function Categories() {
   });
 
   useEffect(() => {
+    // 只在组件挂载时加载一次
     loadCategories(pagination.current, pagination.pageSize);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadCategories = async (page = 1, pageSize = 10, sortField = 'order', sortOrder = 'ascend') => {
@@ -50,9 +52,7 @@ function Categories() {
         page_size: pageSize,
         sort: sortParam,
       };
-      console.log('加载分类列表参数:', params);
       const response = await categoryService.getCategoryList(params);
-      console.log('加载分类列表响应:', response);
       
       // 处理响应数据
       let responseData = [];
@@ -76,9 +76,6 @@ function Categories() {
         }
       }
       
-      console.log('解析后的分类数据:', responseData);
-      console.log('总数:', total);
-      
       // 转换数据格式：后端格式 -> 前端格式
       const categoriesData = responseData.map(category => ({
         id: category.id || category.name,
@@ -86,8 +83,6 @@ function Categories() {
         order: category.order || 0,
         createTime: category.created_at || category.create_time || '-',
       }));
-
-      console.log('转换后的分类数据:', categoriesData);
       setCategories(categoriesData);
       setPagination({
         current: page,
@@ -95,13 +90,6 @@ function Categories() {
         total,
       });
     } catch (error) {
-      console.error('加载分类列表失败:', error);
-      console.error('错误详情:', {
-        message: error.message,
-        response: error.response,
-        data: error.data,
-        status: error.status,
-      });
       message.error(error.message || '加载分类列表失败');
       setCategories([]);
       setPagination({
@@ -135,7 +123,6 @@ function Categories() {
       message.success('删除成功');
       loadCategories(pagination.current, pagination.pageSize, sortInfo.field, sortInfo.order);
     } catch (error) {
-      console.error('删除分类失败:', error);
       message.error(error.message || '删除失败');
     }
   };
@@ -161,9 +148,7 @@ function Categories() {
           order: values.order || 0,
         };
         
-        console.log('创建分类参数:', createParams);
-        const response = await categoryService.createCategory(createParams);
-        console.log('创建分类响应:', response);
+        await categoryService.createCategory(createParams);
         message.success('创建成功');
         setModalVisible(false);
         form.resetFields();
@@ -171,7 +156,6 @@ function Categories() {
         loadCategories(1, pagination.pageSize, sortInfo.field, sortInfo.order);
       }
     } catch (error) {
-      console.error('操作失败:', error);
       message.error(error.message || (editingCategory ? '更新失败' : '创建失败'));
     }
   };
