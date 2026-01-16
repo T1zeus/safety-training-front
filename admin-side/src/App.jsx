@@ -30,17 +30,17 @@ function App() {
           path="/*"
           element={
             <ProtectedRoute>
-              <AdminLayout>
-                <Routes>
-                  <Route path="/companies" element={<AdminCompanies />} />
-                  <Route path="/employees" element={<AdminEmployees />} />
-                  <Route path="/categories" element={<AdminCategories />} />
-                  <Route path="/videos" element={<AdminVideos />} />
-                  <Route path="/exams" element={<AdminExams />} />
-                  <Route path="/questions" element={<AdminQuestions />} />
-                  <Route path="/" element={<Navigate to="/companies" replace />} />
-                </Routes>
-              </AdminLayout>
+            <AdminLayout>
+              <Routes>
+                <Route path="/companies" element={<AdminCompanies />} />
+                <Route path="/employees" element={<AdminEmployees />} />
+                <Route path="/categories" element={<AdminCategories />} />
+                <Route path="/videos" element={<AdminVideos />} />
+                <Route path="/exams" element={<AdminExams />} />
+                <Route path="/questions" element={<AdminQuestions />} />
+                <Route path="/" element={<Navigate to="/companies" replace />} />
+              </Routes>
+            </AdminLayout>
             </ProtectedRoute>
           }
         />

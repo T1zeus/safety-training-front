@@ -29,5 +29,15 @@ export const questionService = {
     deleteQuestion: (id) => {
         return api.delete(`/question/${id}`);
     },
+    
+    // 批量创建题目
+    batchCreateQuestion: (params = {}) => {
+        return api.post('/question/batch', params);
+    },
+    
+    // 批量更新题目（批量设置标签）
+    batchUpdateQuestion: (params = {}) => {
+        return api.patch('/question/batch', params);
+    },
 };
 

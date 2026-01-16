@@ -1,13 +1,102 @@
 # 后端文档
 
-# 后端文档
+**前端集成参考**: 访问 `<后端地址>/demo/index.html` 查看包含登录、获取用户信息、上传资源的完整示例代码。
+
+---
+
+## 认证与授权
+
+本系统采用 **OAuth 2.0** 标准协议进行身份认证,集成 **Casdoor** 作为统一身份认证中心。
+
+### OAuth 2.0 授权码流程
+
+```plaintext
+1. 用户访问前端应用
+   └── 前端重定向到 GET /auth/authorize (携带 state、redirect_uri 等参数)
+
+2. 后端返回 Casdoor 登录页面 URL
+   └── 前端跳转到 Casdoor 登录页
+
+3. 用户在 Casdoor 输入账号密码登录
+   └── Casdoor 重定向回前端 (携带授权码 code 和 state)
+
+4. 前端使用授权码换取访问令牌
+   └── POST /auth/token (grant_type=authorization_code, code=xxx)
+
+5. 后端验证授权码并返回令牌
+   ├── 验证用户所属组织是否被禁用
+   ├── 自动创建/更新本地用户记录
+   ├── 验证用户是否被禁用
+   └── 返回 access_token、refresh_token
+
+6. 前端携带 access_token 访问受保护的 API
+   └── 请求头: Authorization: Bearer {access_token}
+
+7. Token 过期后使用 refresh_token 刷新
+   └── POST /auth/token (grant_type=refresh_token, refresh_token=xxx)
+```
+
+### API 接口
+
+| 接口             | 方法 | 说明                                       |
+| ---------------- | ---- | ------------------------------------------ |
+| `/auth/authorize` | GET  | OAuth2 授权端点,返回 Casdoor 登录页面重定向 URL |
+| `/auth/token`     | POST | OAuth2 令牌端点,使用授权码换取访问令牌或刷新令牌 |
+
+### 访问受保护的 API
+
+所有需要认证的接口,前端需在请求头中携带访问令牌:
+
+```http
+Authorization: Bearer {access_token}
+```
+
+---
 
 ## 用户和组织
 
-- 组织就是使用该培训平台的企业，用户就是各个企业下的企业用户
-- 添加用户和添加组织先不用管，后续会单独放到鉴权中心
-- 用户和组织的接口后续还会调整
-- 鉴权使用的是oauth2，前端可以先看下相关资料了解认证流程
+### 概念说明
+
+体系中存在两套用户和组织表，它们是不同的概念：
+
+1. **鉴权网关的用户/组织表**
+   - 用于统一身份认证和权限管理
+   - 存储账号密码、基本信息等认证相关数据
+   - 由管理员在鉴权网关管理后台统一维护
+
+2. **本应用的用户/组织业务表**
+   - 存储与培训业务相关的数据
+   - 例如：禁用状态、用户数量上限、学习记录等
+   - 不包含密码等认证信息
+
+### 数据同步机制
+
+- **首次登录自动创建**: 用户或组织初次登录本应用时，系统会根据鉴权网关返回的组织名 (`owner`) 和用户名 (`name`) 自动创建对应的业务表记录
+- **按需同步**: 业务表仅存储与本应用相关的字段，不会完整复制鉴权网关的用户/组织信息
+
+### 权限控制
+
+- **组织禁用**: 可在本应用中禁用某个组织 (`blocked=true`)，禁用后该组织下所有用户无法登录本应用（但鉴权网关的账号仍有效）
+- **用户禁用**: 可单独禁用某个用户，禁用后该用户无法登录本应用
+
+### API 接口
+
+#### 组织管理 (Organization)
+
+| 接口 | 方法 | 说明 |
+| --- | --- | --- |
+| `/organization` | POST | 注册组织到本应用 |
+| `/organization/{name}` | GET | 获取组织详情 |
+| `/organization` | GET | 获取组织列表（分页） |
+| `/organization/{name}` | PATCH | 更新组织（禁用状态、用户数上限） |
+
+#### 用户管理 (User)
+
+| 接口 | 方法 | 说明 |
+| --- | --- | --- |
+| `/user/{name}` | GET | 获取用户详情 |
+| `/user` | GET | 获取用户列表（分页） |
+| `/user/{name}` | PATCH | 更新用户（禁用状态） |
 
 ---
 
@@ -17,7 +106,7 @@
 
 ### 数据模型
 
-```
+```plaintext
 分类 (Category)
     └── 课程 (Course) [多对多]
             └── 章节 (Chapter) [一对多]
@@ -29,7 +118,7 @@
 
 以企业网络安全培训为例，完整的课程结构如下：
 
-```
+```plaintext
 📁 分类：网络安全基础
     │
     └── 📚 课程：企业网络安全意识培训
@@ -69,29 +158,18 @@
 | `/category/{id}` | PATCH  | 更新分类             |
 | `/category/{id}` | DELETE | 删除分类             |
 
-**分类字段**:
-
-- `name`: 分类名称（必填，最大100字符）
-- `order`: 排序顺序
-
 #### 2. 课程管理 (Course)
 
 课程是培训内容的顶层容器，包含基本信息和分类关联。
 
-| 接口             | 方法   | 说明                               |
-| ---------------- | ------ | ---------------------------------- |
-| `/course`      | POST   | 创建课程                           |
-| `/course/{id}` | GET    | 获取课程详情                       |
-| `/course`      | GET    | 获取课程列表（分页，可按分类筛选） |
-| `/course/{id}` | PATCH  | 更新课程                           |
-| `/course/{id}` | DELETE | 删除课程                           |
-
-**课程字段**:
-
-- `title`: 课程标题（必填，最大255字符）
-- `description`: 课程描述（最大1000字符）
-- `cover_image`: 封面图片URL
-- `category_ids`: 关联的分类ID列表
+| 接口 | 方法 | 说明 |
+| --- | --- | --- |
+| `/course` | POST | 创建课程 |
+| `/course/full` | POST | 创建完整课程结构（含章节和课时） |
+| `/course/{id}` | GET | 获取课程详情 |
+| `/course` | GET | 获取课程列表（分页，可按分类筛选） |
+| `/course/{id}` | PATCH | 更新课程 |
+| `/course/{id}` | DELETE | 删除课程 |
 
 #### 3. 章节管理 (Chapter)
 
@@ -105,13 +183,6 @@
 | `/chapter/{id}` | PATCH  | 更新章节                           |
 | `/chapter/{id}` | DELETE | 删除章节                           |
 
-**章节字段**:
-
-- `course_id`: 所属课程ID（必填）
-- `title`: 章节标题（必填，最大255字符）
-- `description`: 章节描述（最大1000字符）
-- `order`: 排序顺序
-
 #### 4. 课时管理 (Lesson)
 
 课时是章节下的具体学习单元。
@@ -124,52 +195,34 @@
 | `/lesson/{id}` | PATCH  | 更新课时                           |
 | `/lesson/{id}` | DELETE | 删除课时                           |
 
-**课时字段**:
-
-- `chapter_id`: 所属章节ID（必填）
-- `title`: 课时标题（必填，最大255字符）
-- `description`: 课时描述（最大1000字符）
-- `order`: 排序顺序
-
 #### 5. 资源管理 (Resource)
 
-资源是课时下的学习素材，目前支持视频类型，使用阿里云VOD存储。
+资源是课时下的学习素材，支持视频和图片类型，使用阿里云VOD存储。
 
-| 接口               | 方法   | 说明                               |
-| ------------------ | ------ | ---------------------------------- |
-| `/resource`      | POST   | 创建资源（返回上传凭证）           |
-| `/resource/{id}` | GET    | 获取资源详情                       |
-| `/resource`      | GET    | 获取资源列表（分页，可按课时筛选） |
-| `/resource/{id}` | PATCH  | 更新资源                           |
-| `/resource/{id}` | DELETE | 删除资源                           |
+| 接口                                      | 方法   | 说明                                       |
+| ----------------------------------------- | ------ | ------------------------------------------ |
+| `/resource`                             | POST   | 创建资源（返回上传凭证）                   |
+| `/resource/{id}`                        | GET    | 获取资源详情                               |
+| `/resource`                             | GET    | 获取资源列表（分页，可按关联类型/ID筛选） |
+| `/resource/{id}`                        | PATCH  | 更新资源                                   |
+| `/resource/{id}`                        | DELETE | 删除资源                                   |
+| `/resource/refresh-upload/{source_id}`  | POST   | 刷新资源上传凭证                           |
+| `/resource/video-play-auth/{source_id}` | GET    | 获取视频播放凭证                           |
 
-**资源字段**:
+**资源类型说明：**
 
-- `title`: 资源标题（必填，最大255字符）
-- `description`: 资源描述
-- `lesson_id`: 所属课时ID（必填）
-- `type`: 资源类型（1=视频）
-- `source`: 资源来源（vod=阿里云VOD）
+- 类型 (type): `1` 视频、`2` 图片
+- 来源 (source): `vod` 阿里云VOD
+- 关联类型 (related_type): `course` 课程、`chapter` 章节、`lesson` 课时
 
-**创建资源返回**:
+**资源与课程结构的关联：**
 
-- `source_id`: 阿里云VOD的VideoId
-- `upload_address`: 上传地址
-- `upload_auth`: 上传凭证
-
-**资源状态** (`source_status`):
-
-- `Uploading`: 上传中
-- `UploadFail`: 上传失败
-- `UploadSucc`: 上传完成
-- `Transcoding`: 转码中
-- `TranscodeFail`: 转码失败
-- `Normal`: 正常可用
-- `Blocked`: 被屏蔽
+- **课程封面**：课程的 `cover_id` 字段引用资源表中**图片类型** (`type=2`) 的资源ID，用于展示课程封面图
+- **课时视频**：课时的学习视频通过创建**视频类型** (`type=1`) 的资源并设置 `related_type=lesson`、`related_id=课时ID` 来关联
 
 ### 课程管理流程
 
-```
+```plaintext
 1. 创建分类 (可选)
    └── POST /category
    
@@ -185,7 +238,155 @@
 5. 创建资源并上传视频
    ├── POST /resource (获取上传凭证)
    └── 前端使用凭证上传视频到阿里云VOD（文档可参考: https://help.aliyun.com/zh/vod/developer-reference/upload-sdk-for-javascript）
+
+6. 上传大文件时刷新凭证 (可选)
+   └── POST /resource/refresh-upload/{source_id} (上传凭证过期时刷新)
+
+7. 播放视频
+   ├── GET /resource/video-play-auth/{source_id} (获取播放凭证)
+   └── 前端使用阿里云播放器SDK播放视频（文档可参考: https://help.aliyun.com/zh/vod/developer-reference/video-player-sdk-for-web-overview）
 ```
+
+---
+
+## 学习记录模块
+
+学习记录模块用于追踪用户的课程学习进度，支持视频播放进度实时同步、学习状态管理和防作弊验证。系统通过心跳机制持续记录学习进度，确保学习数据的真实性和准确性。
+
+| 接口 | 方法 | 说明 |
+| --- | --- | --- |
+| `/learning-record/start` | POST | 开始学习（创建学习记录） |
+| `/learning-record/heartbeat` | POST | 心跳上报（定期更新学习进度） |
+| `/learning-record/complete` | POST | 完成学习（标记完成状态） |
+| `/learning-record` | GET | 获取学习记录列表（可按用户/课时/章节/课程筛选） |
+
+### 实际示例
+
+以「钓鱼邮件防范」章节的视频课程学习为例：
+
+```plaintext
+员工张三学习「钓鱼邮件案例分析」视频（时长: 600秒）
+
+1. 开始学习 (10:00:00)
+   ├── 创建学习记录
+   ├── current_position: 0秒
+   ├── max_position: 0秒
+   └── started_at: 2026-01-15 10:00:00
+
+2. 心跳上报 (每30秒自动发送)
+   ├── 10:00:30 → current_position: 30秒, max_position: 30秒 ✓
+   ├── 10:01:00 → current_position: 60秒, max_position: 60秒 ✓
+   ├── 10:01:30 → current_position: 85秒, max_position: 90秒 ✓ (允许5秒误差)
+   ├── 10:02:00 → current_position: 200秒 ✗ 被限制为120秒 (防快进)
+   └── ...
+
+3. 暂停学习 (10:05:00)
+   └── current_position: 250秒, max_position: 250秒
+
+4. 恢复学习 (10:10:00, 暂停5分钟)
+   └── 10:10:30 → current_position: 280秒 ✓ (允许合理的暂停)
+
+5. 完成学习 (10:15:00)
+   ├── current_position: 598秒
+   ├── max_position: 598秒
+   ├── 验证: 598秒 ≥ 600秒-5秒 ✓ (允许5秒偏差)
+   └── completed_at: 2026-01-15 10:15:00
+```
+
+### 防作弊机制
+
+学习记录模块内置了防作弊机制，通过基于物理时间的进度验证来防止用户通过技术手段作弊。
+
+#### 核心原理
+
+视频进度的增长速度不应超过实际时间的流逝速度（允许合理的网络延迟和误差）。
+
+#### 防作弊算法
+
+1. **心跳间隔验证**: 记录每次心跳的服务端时间戳
+2. **进度增长限制**: 允许的最大进度增长 = 实际时间间隔 + 宽容值（5秒）
+3. **超范围拦截**: 如果上报的进度超过允许范围，将被强制限制在允许的最大值
+4. **完成条件验证**:
+   - 心跳间隔不能超过60秒（防止心跳过期后直接完成）
+   - 学习进度必须达到资源总时长（允许±5秒偏差）
+
+#### 防作弊示例
+
+| 作弊方式 | 检测结果 |
+| --- | --- |
+| **快进视频** | 上次心跳100秒，10秒后上报200秒 → 被限制为115秒（100+10+5） |
+| **2倍速播放** | 上次心跳100秒，30秒后上报160秒 → 被限制为135秒（100+30+5） |
+| **直接跳转结尾** | 上次心跳50秒，5秒后上报3600秒 → 被限制为60秒（50+5+5） |
+| **修改客户端时间** | 服务端使用服务器时间计算，客户端时间无效 |
+| **心跳过期后完成** | 心跳间隔超过60秒 → 拒绝完成，需重新发送心跳 |
+| **未达总时长完成** | max_position < 总时长-5秒 → 拒绝完成 |
+
+### 完整学习流程
+
+```plaintext
+【前端实现建议】
+
+1. 播放器加载视频
+   ├── GET /resource/video-play-auth/{source_id} (获取播放凭证)
+   └── 使用阿里云播放器SDK播放视频
+
+2. 用户点击播放视频
+   └── POST /learning-record/start
+       ├── 请求: { lesson_id: "xxx", resource_id: "xxx" }
+       └── 响应: { started_at: "2026-01-15 10:00:00" }
+
+3. 启动心跳定时器（每30秒发送一次）
+   └── POST /learning-record/heartbeat
+       ├── 请求: { 
+       │     lesson_id: "xxx", 
+       │     resource_id: "xxx", 
+       │     current_position: 30 
+       │   }
+       └── 响应: { 
+             heartbeat_at: "2026-01-15 10:00:30",
+             current_position: 30,
+             max_position: 30
+           }
+
+4. 视频播放到结尾
+   └── POST /learning-record/complete
+       ├── 请求: { 
+       │     lesson_id: "xxx", 
+       │     resource_id: "xxx", 
+       │     current_position: 598 
+       │   }
+       └── 响应: { 
+             completed_at: "2026-01-15 10:15:00",
+             current_position: 598,
+             max_position: 598
+           }
+
+---
+
+【学习记录查询】
+
+1. 查看某个课程的学习记录
+   └── GET /learning-record?course_id=xxx
+
+2. 查看某个用户的学习记录
+   └── GET /learning-record?user_name=xxx
+
+3. 查看某个课时的学习记录
+   └── GET /learning-record?lesson_id=xxx
+```
+
+### 权限控制
+
+- **超级管理员**: 可查看所有学习记录
+- **企业管理员**: 只能查看本组织内用户的学习记录
+- **普通用户**: 只能查看自己的学习记录
+
+### 技术说明
+
+1. **心跳间隔建议**: 前端建议设置30秒的心跳间隔，既能保证进度实时同步，又不会对服务器造成过大压力
+2. **网络异常处理**: 如果心跳失败，前端应暂停播放并提示用户，避免进度丢失
+3. **页面刷新恢复**: 前端可通过查询学习记录接口恢复上次的播放进度，建议结合localStorage缓存本地进度
+4. **完成条件**: 建议在视频播放结束后调用结束学习接口，显示“学习完成”的提示
 
 ---
 
@@ -196,17 +397,20 @@
 ### 数据模型
 
 ```
-题目 (Question) ──┬── 考试题目关联 (ExamQuestion) ──── 考试 (Exam)
-                  │                                        │
-                  │                                        ↓
-                  └─────────── 考试答案 (ExamAnswer) ←── 考试记录 (ExamRecord)
+标签 (Tag) ←─[多对多]─→ 题目 (Question)
+                              │
+                              ↓ [多对多]
+                        考试 (Exam) ─── 考试题目关联 (包含分值、顺序)
+                              │
+                              ↓ [一对多]
+                        考试记录 (ExamRecord) ─── 试卷快照 (包含题目和答案)
 ```
 
 ### 实际示例
 
 以「钓鱼邮件防范」章节的考试为例：
 
-**1. 题库中的题目示例**
+1. 题库中的题目示例
 
 ```json
 // 单选题
@@ -214,10 +418,10 @@
   "type": 1,
   "content": "收到一封来自 'IT-Support@g00gle.com' 的邮件，要求您点击链接重置密码，您应该怎么做？",
   "options": [
-    { "label": "A", "value": "立即点击链接重置密码" },
-    { "label": "B", "value": "回复邮件询问详情" },
-    { "label": "C", "value": "不点击链接，向IT部门核实" },
-    { "label": "D", "value": "转发给同事帮忙判断" }
+    { "label": "立即点击链接重置密码", "value": "A" },
+    { "label": "回复邮件询问详情", "value": "B" },
+    { "label": "不点击链接，向IT部门核实", "value": "C" },
+    { "label": "转发给同事帮忙判断", "value": "D" }
   ],
   "correct_answer": "C",
   "explanation": "发件人域名 'g00gle.com' 使用数字0伪装字母o，是典型的钓鱼邮件特征。应直接联系IT部门核实，切勿点击可疑链接。"
@@ -228,10 +432,10 @@
   "type": 2,
   "content": "以下哪些是钓鱼邮件的常见特征？（多选）",
   "options": [
-    { "label": "A", "value": "发件人地址与官方域名不符" },
-    { "label": "B", "value": "邮件内容包含紧急威胁性语言" },
-    { "label": "C", "value": "要求提供密码或银行信息" },
-    { "label": "D", "value": "邮件来自公司内部同事" }
+    { "label": "发件人地址与官方域名不符", "value": "A" },
+    { "label": "邮件内容包含紧急威胁性语言", "value": "B" },
+    { "label": "要求提供密码或银行信息", "value": "C" },
+    { "label": "邮件来自公司内部同事", "value": "D" }
   ],
   "correct_answer": ["A", "B", "C"],
   "explanation": "钓鱼邮件通常伪造发件人、制造紧迫感、索要敏感信息。注意：公司内部邮件也可能被伪造。"
@@ -250,7 +454,7 @@
 }
 ```
 
-**2. 考试配置示例**
+1. 考试配置示例
 
 ```json
 {
@@ -267,7 +471,7 @@
 }
 ```
 
-**3. 用户考试流程**
+1. 用户考试流程
 
 ```
 员工张三 → 完成「钓鱼邮件防范」章节学习 → 开始考试
@@ -284,147 +488,95 @@
 
 #### 1. 题库管理 (Question)
 
-题目是考试的基础元素，支持多种题型。
+题目是考试的基础元素，支持多种题型（单选题、多选题、判断题），可通过标签进行分类管理。
 
-| 接口               | 方法   | 说明                               |
-| ------------------ | ------ | ---------------------------------- |
-| `/question`      | POST   | 创建题目                           |
-| `/question/{id}` | GET    | 获取题目详情                       |
-| `/question`      | GET    | 获取题目列表（分页，可按类型筛选） |
-| `/question/{id}` | PATCH  | 更新题目                           |
-| `/question/{id}` | DELETE | 删除题目                           |
+| 接口 | 方法 | 说明 |
+| --- | --- | --- |
+| `/question` | POST | 创建题目 |
+| `/question/batch` | POST | 批量创建题目 |
+| `/question/{id}` | GET | 获取题目详情 |
+| `/question` | GET | 获取题目列表（分页，可按类型/标签筛选） |
+| `/question/{id}` | PATCH | 更新题目 |
+| `/question/batch` | PATCH | 批量更新题目（批量设置标签） |
+| `/question/{id}` | DELETE | 删除题目 |
 
-**题目类型** (`type`):
+#### 2. 标签管理 (Tag)
 
-- `1`: 单选题
-- `2`: 多选题
-- `3`: 判断题
+标签用于对题目进行分类，便于筛选和组织题库。
 
-**题目字段**:
+| 接口 | 方法 | 说明 |
+| --- | --- | --- |
+| `/tag` | POST | 创建标签 |
+| `/tag/{id}` | GET | 获取标签详情 |
+| `/tag` | GET | 获取标签列表（分页） |
+| `/tag/{id}` | PATCH | 更新标签 |
+| `/tag/{id}` | DELETE | 删除标签 |
 
-- `type`: 题目类型（必填）
-- `content`: 题目内容（必填，最大1000字符）
-- `options`: 选项列表（包含label和value）
-- `correct_answer`: 正确答案（JSON格式）
-- `explanation`: 答案解析
+#### 3. 考试管理 (Exam)
 
-#### 2. 考试管理 (Exam)
+考试定义了考试的基本配置和规则，可关联到课程、章节或课时。创建考试时可直接指定题目列表，包括每道题的分值和顺序。
 
-考试定义了考试的基本配置和规则。
+| 接口 | 方法 | 说明 |
+| --- | --- | --- |
+| `/exam` | POST | 创建考试（可同时指定题目列表） |
+| `/exam/{id}` | GET | 获取考试详情 |
+| `/exam` | GET | 获取考试列表（分页） |
+| `/exam/{id}/questions` | GET | 获取考试题目列表（含题目详情） |
+| `/exam/{id}` | PATCH | 更新考试（可更新题目列表） |
+| `/exam/{id}` | DELETE | 删除考试 |
 
-| 接口           | 方法   | 说明                 |
-| -------------- | ------ | -------------------- |
-| `/exam`      | POST   | 创建考试             |
-| `/exam/{id}` | GET    | 获取考试详情         |
-| `/exam`      | GET    | 获取考试列表（分页） |
-| `/exam/{id}` | PATCH  | 更新考试             |
-| `/exam/{id}` | DELETE | 删除考试             |
+**考试题目配置：**
 
-**考试字段**:
+创建或更新考试时，可通过 `questions` 字段指定题目：
 
-- `title`: 考试标题（必填，最大255字符）
-- `description`: 考试描述
-- `total_score`: 总分（默认100）
-- `pass_score`: 及格分数（默认60）
-- `duration_minutes`: 考试时长/分钟（默认60）
-- `max_attempts`: 最大尝试次数（默认1）
-- `is_question_random`: 是否随机题目顺序
-- `is_option_random`: 是否随机选项顺序
-- `related_type`: 关联类型（course/chapter/lesson）
-- `related_id`: 关联ID
-
-**关联类型说明**:
-考试可以关联到课程的不同层级：
-
-- `course`: 关联到整个课程
-- `chapter`: 关联到某个章节
-- `lesson`: 关联到某个课时
-
-#### 3. 考试题目关联 (ExamQuestion)
-
-管理考试与题目的关联关系，包括分值和顺序设置。
-
-| 接口                     | 方法   | 说明                      |
-| ------------------------ | ------ | ------------------------- |
-| `/exam-question`       | POST   | 添加考试题目              |
-| `/exam-question/batch` | POST   | 批量添加考试题目          |
-| `/exam-question`       | GET    | 获取考试题目列表          |
-| `/exam-question/{id}`  | PATCH  | 更新考试题目（分值/顺序） |
-| `/exam-question/{id}`  | DELETE | 移除考试题目              |
-
-**关联字段**:
-
-- `exam_id`: 考试ID（必填）
-- `question_id`: 题目ID（必填）
-- `points`: 题目分值（默认0）
-- `order`: 排序顺序（默认0）
+```json
+{
+  "questions": [
+    { "question_id": "uuid", "points": 10, "order": 1 },
+    { "question_id": "uuid", "points": 5, "order": 2 }
+  ]
+}
+```
 
 #### 4. 考试记录 (ExamRecord)
 
-记录用户的考试过程和结果。
+记录用户的考试过程和结果。状态说明：`0` 进行中、`1` 已提交、`2` 已批阅。
 
-| 接口                         | 方法 | 说明                     |
-| ---------------------------- | ---- | ------------------------ |
-| `/exam-record/start`       | POST | 开始考试                 |
-| `/exam-record/{id}/submit` | POST | 提交考试                 |
-| `/exam-record/{id}`        | GET  | 获取考试记录详情         |
-| `/exam-record`             | GET  | 获取考试记录列表（管理） |
-| `/exam-record/my`          | GET  | 获取我的考试记录         |
+| 接口 | 方法 | 说明 |
+| --- | --- | --- |
+| `/exam-record/start` | POST | 开始考试（返回试卷快照） |
+| `/exam-record/{id}/submit` | POST | 提交考试（自动评分） |
+| `/exam-record/{id}` | GET | 获取考试记录详情（含试卷快照和答案） |
+| `/exam-record` | GET | 获取考试记录列表（可按考试/用户/状态筛选） |
 
-**考试记录状态** (`status`):
+**试卷快照说明：**
 
-- `0`: 进行中
-- `1`: 已提交
-- `2`: 已批阅
+开始考试时，系统会生成试卷快照保存在考试记录中，包含：
 
-**开始考试返回**:
-
-- `id`: 考试记录ID
-- `paper_snapshot`: 试卷快照（包含题目信息，不含正确答案）
-- `started_at`: 开始时间
-- `duration_minutes`: 考试时长
-
-**提交考试返回**:
-
-- `score`: 得分
-- `total_score`: 总分
-- `is_passed`: 是否通过
-- `submitted_at`: 提交时间
-
-#### 5. 考试答案 (ExamAnswer)
-
-存储用户的答题详情，用于查看和分析。
-
-| 接口                  | 方法 | 说明                         |
-| --------------------- | ---- | ---------------------------- |
-| `/exam-answer`      | GET  | 获取考试答案列表（按记录ID） |
-| `/exam-answer/{id}` | GET  | 获取答案详情                 |
-
-**答案字段**:
-
-- `record_id`: 考试记录ID
-- `question_id`: 题目ID
-- `answer`: 用户答案
-- `is_correct`: 是否正确
-- `score`: 得分
+- 考试配置信息（标题、总分、及格分、时长等）
+- 题目快照（根据配置可能随机排序题目和选项）
+- 答案记录（提交后包含用户答案、是否正确、得分）
 
 ### 考试完整流程
 
-```
+```plaintext
 【管理员操作】
 
-1. 创建题库
-   └── POST /question (创建多个题目)
+1. 创建标签 (可选)
+   └── POST /tag (用于题目分类)
 
-2. 创建考试
-   └── POST /exam (设置考试规则)
+2. 创建题库
+   ├── POST /question (创建单个题目)
+   └── POST /question/batch (批量创建题目)
 
-3. 组装试卷
-   ├── POST /exam-question (逐个添加)
-   └── POST /exam-question/batch (批量添加)
+3. 创建考试（含题目配置）
+   └── POST /exam (设置考试规则，同时指定题目列表和分值)
 
-4. 设置分值
-   └── PATCH /exam-question/{id} (调整每题分值)
+4. 调整考试题目 (可选)
+   └── PATCH /exam/{id} (更新题目列表、分值、顺序)
+
+5. 查看考试题目
+   └── GET /exam/{id}/questions (获取考试题目详情)
 
 ---
 
@@ -432,28 +584,24 @@
 
 1. 开始考试
    ├── POST /exam-record/start
-   └── 返回试卷快照（题目内容、选项，不含答案）
+   └── 返回试卷快照（题目内容、选项，不含正确答案）
 
 2. 答题
    └── 前端本地记录答案
 
 3. 提交考试
    ├── POST /exam-record/{id}/submit (提交所有答案)
-   └── 系统自动评分，返回成绩
+   └── 系统自动评分，返回成绩和是否通过
 
 4. 查看结果
-   ├── GET /exam-record/{id} (查看考试记录详情)
-   └── GET /exam-answer?record_id=xxx (查看答题详情)
+   └── GET /exam-record/{id} (查看考试记录详情，含试卷快照和答题详情)
 
 ---
 
 【管理员查看】
 
 1. 查看所有考试记录
-   └── GET /exam-record (可按考试/用户/状态筛选)
-
-2. 查看具体答题情况
-   └── GET /exam-answer?record_id=xxx
+   └── GET /exam-record (可按考试ID/用户名/状态筛选)
 ```
 
 ### 考试评分逻辑
