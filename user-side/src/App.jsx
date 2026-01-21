@@ -11,6 +11,7 @@ import CourseDetail from './pages/CourseDetail';
 import VideoPlayer from './pages/VideoPlayer';
 import ExamTaking from './pages/ExamTaking';
 import UserManagement from './pages/UserManagement';
+import LearningRecord from './pages/LearningRecord';
 
 function App() {
   return (
@@ -55,8 +56,7 @@ function App() {
                   <Route path='/category/:categoryId' element={<CategoryDetail />} />
                   <Route path='/course/:courseId' element={<CourseDetail />} />
                   <Route path='/player/resource/:resourceId' element={<VideoPlayer />} />
-                  <Route path='/my-learning' element={<div>我的学习页面（待开发）</div>} />
-                  <Route path='/learning-record' element={<div>学习记录页面（待开发）</div>} />
+                  <Route path='/learning-record' element={<LearningRecord />} />
                   <Route path='/user-management' element={<UserManagement />} />
                 </Routes>
               </MainLayout>

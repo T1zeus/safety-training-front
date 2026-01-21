@@ -233,7 +233,7 @@ function CourseDetail() {
           ) : (
             <Collapse
               defaultActiveKey={[chapters[0]?.id]}
-              expandIconPosition="end"
+              expandIconPlacement="end"
               className="course-structure"
             >
               {chapters.map(chapter => {

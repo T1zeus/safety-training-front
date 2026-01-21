@@ -31,6 +31,7 @@ function Questions() {
   const [modalVisible, setModalVisible] = useState(false);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState(null);
+  const [originalCorrectAnswerFormat, setOriginalCorrectAnswerFormat] = useState(null); // 保存原始答案格式：'value' 或 'label'
   const [viewingQuestion, setViewingQuestion] = useState(null);
   const [form] = Form.useForm();
   const [pagination, setPagination] = useState({
@@ -104,10 +105,13 @@ function Questions() {
         sort: '-created_at',
       };
       
-      const type = typeFilter !== null ? typeFilter : selectedType;
-      const tags = tagFilter !== null ? tagFilter : selectedTags;
+      // 如果明确传入了参数（包括 null），使用传入的值；否则使用 state
+      // 使用 undefined 来区分"没有传入"和"明确传入 null"
+      const type = typeFilter !== undefined ? typeFilter : selectedType;
+      const tags = tagFilter !== undefined ? tagFilter : selectedTags;
       
-      if (type) {
+      // 只有当 type 不为 null 时才添加到参数中
+      if (type !== null && type !== undefined) {
         params.type = type;
       }
       
@@ -211,6 +215,7 @@ function Questions() {
         { label: 'C', value: '' },
         { label: 'D', value: '' },
       ],
+      correct_answer: [], // 单选题也使用数组格式
       tag_ids: [],
     });
     setModalVisible(true);
@@ -235,11 +240,139 @@ function Questions() {
       }
     }
     
+    // 处理单选题和多选题答案：如果后端的 correct_answer 是 value，需要转换为 label
+    // 当多个选项的 value 相同时，需要按顺序匹配，确保每个 value 对应正确的 label
+    let correctAnswerForForm = record.correctAnswer;
+    const options = record.options || [];
+    
+    if (record.type === 1 || record.type === 2) {
+      // 单选题和多选题：统一使用数组格式处理
+      // 单选题的 correct_answer 也转换为数组格式（只有一个元素）
+      let answerArray = record.correctAnswer;
+      
+      // 处理可能的 JSON 字符串化格式（如 '"D"'）
+      if (typeof answerArray === 'string') {
+        let answerStr = answerArray.trim();
+        if (answerStr.startsWith('"') && answerStr.endsWith('"')) {
+          try {
+            answerStr = JSON.parse(answerStr);
+          } catch (e) {
+            // 解析失败，使用原值
+          }
+        }
+        // 单选题转换为数组
+        answerArray = [answerStr];
+      } else if (!Array.isArray(answerArray)) {
+        // 如果不是数组，转换为数组
+        answerArray = [answerArray];
+      }
+      
+      // 单选题限制只能有一个答案
+      if (record.type === 1 && answerArray.length > 1) {
+        answerArray = [answerArray[0]];
+      }
+      
+      // 创建一个映射，记录每个 value 对应的所有选项索引（按顺序）
+      const valueToIndicesMap = new Map();
+      options.forEach((opt, index) => {
+        const optValue = String(opt.value || '').trim();
+        if (!valueToIndicesMap.has(optValue)) {
+          valueToIndicesMap.set(optValue, []);
+        }
+        valueToIndicesMap.get(optValue).push(index);
+      });
+      
+      // 用于跟踪每个 value 已使用的索引（按顺序使用）
+      const usedIndicesMap = new Map();
+      valueToIndicesMap.forEach((indices, value) => {
+        usedIndicesMap.set(value, 0);
+      });
+      
+      correctAnswerForForm = answerArray.map(ans => {
+        const ansStr = String(ans || '').trim();
+        
+        // 先尝试匹配 label（label 是唯一的，可以直接匹配）
+        const labelMatch = options.find(opt => String(opt.label || '').trim() === ansStr);
+        if (labelMatch) {
+          return labelMatch.label;
+        }
+        
+        // 再尝试匹配 value（如果多个选项的 value 相同，需要按顺序匹配）
+        if (valueToIndicesMap.has(ansStr)) {
+          const indices = valueToIndicesMap.get(ansStr);
+          const usedIndex = usedIndicesMap.get(ansStr);
+          
+          // 如果还有未使用的索引，使用下一个索引（按顺序）
+          if (usedIndex < indices.length) {
+            const optionIndex = indices[usedIndex];
+            usedIndicesMap.set(ansStr, usedIndex + 1);
+            return options[optionIndex].label;
+          } else {
+            // 如果所有索引都用完了，使用最后一个索引（兜底）
+            const optionIndex = indices[indices.length - 1];
+            return options[optionIndex].label;
+          }
+        }
+        
+        // 如果都找不到，返回原值
+        return ansStr;
+      });
+    } else if (record.type === 2 && Array.isArray(record.correctAnswer)) {
+      // 多选题：将后端的 value 数组转换为 label 数组
+      const answerArray = record.correctAnswer;
+      
+      // 创建一个映射，记录每个 value 对应的所有选项索引（按顺序）
+      const valueToIndicesMap = new Map();
+      options.forEach((opt, index) => {
+        const optValue = String(opt.value || '').trim();
+        if (!valueToIndicesMap.has(optValue)) {
+          valueToIndicesMap.set(optValue, []);
+        }
+        valueToIndicesMap.get(optValue).push(index);
+      });
+      
+      // 用于跟踪每个 value 已使用的索引（按顺序使用）
+      const usedIndicesMap = new Map();
+      valueToIndicesMap.forEach((indices, value) => {
+        usedIndicesMap.set(value, 0);
+      });
+      
+      correctAnswerForForm = answerArray.map(ans => {
+        const ansStr = String(ans || '').trim();
+        
+        // 先尝试匹配 label（label 是唯一的，可以直接匹配）
+        const labelMatch = options.find(opt => String(opt.label || '').trim() === ansStr);
+        if (labelMatch) {
+          return labelMatch.label;
+        }
+        
+        // 再尝试匹配 value（如果多个选项的 value 相同，需要按顺序匹配）
+        if (valueToIndicesMap.has(ansStr)) {
+          const indices = valueToIndicesMap.get(ansStr);
+          const usedIndex = usedIndicesMap.get(ansStr);
+          
+          // 如果还有未使用的索引，使用下一个索引（按顺序）
+          if (usedIndex < indices.length) {
+            const optionIndex = indices[usedIndex];
+            usedIndicesMap.set(ansStr, usedIndex + 1);
+            return options[optionIndex].label;
+          } else {
+            // 如果所有索引都用完了，使用最后一个索引（兜底）
+            const optionIndex = indices[indices.length - 1];
+            return options[optionIndex].label;
+          }
+        }
+        
+        // 如果都找不到，返回原值
+        return ansStr;
+      });
+    }
+    
     form.setFieldsValue({
       type: record.type,
       content: record.content,
       options: record.options || [],
-      correct_answer: record.correctAnswer,
+      correct_answer: correctAnswerForForm,
       explanation: record.explanation,
       tag_ids: tagIds,
     });
@@ -328,23 +461,15 @@ function Questions() {
       // 处理正确答案格式
       let correctAnswer = values.correct_answer;
       
-      if (values.type === 1) {
-        // 单选题：正确答案始终保存为 label（A、B、C、D），而不是 value（选项内容）
-        const correctAnswerLabel = String(correctAnswer);
-        
-        // 查找对应的选项
-        const matchedOption = options.find(opt => String(opt.label) === correctAnswerLabel);
-        
-        if (matchedOption) {
-          // 单选题始终使用 label 作为正确答案
-          correctAnswer = matchedOption.label;
-        } else {
-          // 如果找不到匹配的选项，直接使用原值
-          correctAnswer = correctAnswerLabel;
-        }
-      } else if (values.type === 2) {
-        // 多选题：需要将 label 数组转换为 value 数组，并按字母顺序排序
+      if (values.type === 1 || values.type === 2) {
+        // 单选题和多选题：统一使用数组格式处理
+        // 单选题的 correct_answer 也转换为数组（只有一个元素）
         let answerArray = Array.isArray(correctAnswer) ? correctAnswer : [correctAnswer];
+        
+        // 单选题限制只能选一个
+        if (values.type === 1 && answerArray.length > 1) {
+          answerArray = [answerArray[0]]; // 只取第一个
+        }
         
         correctAnswer = answerArray.map(ans => {
           const ansLabel = String(ans);
@@ -381,6 +506,24 @@ function Questions() {
         params.tag_ids = values.tag_ids;
       }
       
+      // 调试日志：打印发送的数据
+      if (values.type === 1) {
+        console.log('单选题提交数据:', {
+          correct_answer: correctAnswer,
+          correct_answer_type: typeof correctAnswer,
+          original_format: originalCorrectAnswerFormat,
+          options: options,
+          selected_label: String(values.correct_answer),
+          matched_option: options.find(opt => String(opt.label) === String(values.correct_answer)),
+          editingQuestion: editingQuestion ? {
+            id: editingQuestion.id,
+            original_correct_answer: editingQuestion.correctAnswer,
+            original_options: editingQuestion.options
+          } : null,
+          full_params: JSON.parse(JSON.stringify(params)) // 深拷贝避免引用问题
+        });
+      }
+      
       if (editingQuestion) {
         await questionService.updateQuestion(editingQuestion.id, params);
         message.success('更新成功');
@@ -391,6 +534,7 @@ function Questions() {
       
       setModalVisible(false);
       form.resetFields();
+      setOriginalCorrectAnswerFormat(null); // 重置原始格式
       loadQuestions(pagination.current, pagination.pageSize);
     } catch (error) {
       console.error('操作失败:', error);
@@ -399,15 +543,19 @@ function Questions() {
   };
 
   const handleTypeFilter = (type) => {
-    setSelectedType(type || null);
+    const newType = type || null;
+    setSelectedType(newType);
     setPagination(prev => ({ ...prev, current: 1 }));
-    loadQuestions(1, pagination.pageSize, type || null, selectedTags);
+    // 直接使用新值，不依赖 state（因为 setState 是异步的）
+    loadQuestions(1, pagination.pageSize, newType, selectedTags);
   };
 
   const handleTagFilter = (tagIds) => {
-    setSelectedTags(tagIds || []);
+    const newTagIds = tagIds || [];
+    setSelectedTags(newTagIds);
     setPagination(prev => ({ ...prev, current: 1 }));
-    loadQuestions(1, pagination.pageSize, selectedType, tagIds || []);
+    // 直接使用新值，不依赖 state（因为 setState 是异步的）
+    loadQuestions(1, pagination.pageSize, selectedType, newTagIds);
   };
 
   const handleClearFilters = () => {
@@ -603,26 +751,33 @@ function Questions() {
         // 如果 value 为空，则使用 label 作为 correct_answer
         let correctAnswer = q.correct_answer;
         
-        if (q.type === 1) {
-          // 单选题：正确答案始终保存为 label（A、B、C、D），而不是 value（选项内容）
-          if (correctAnswer === undefined || correctAnswer === null || correctAnswer === '') {
-            throw new Error(`题目 ${originalIndex} 缺少正确答案`);
+        if (q.type === 1 || q.type === 2) {
+          // 单选题和多选题：统一使用数组格式处理
+          // 单选题的 correct_answer 也转换为数组格式（只有一个元素）
+          let answerArray = correctAnswer;
+          
+          // 处理字符串格式
+          if (typeof answerArray === 'string') {
+            answerArray = [answerArray];
+          } else if (!Array.isArray(answerArray)) {
+            answerArray = [answerArray];
           }
-          const correctAnswerStr = String(correctAnswer);
-          const matchedOption = options.find(opt => String(opt.label) === correctAnswerStr);
-          if (matchedOption) {
-            // 单选题始终使用 label 作为正确答案
-            correctAnswer = matchedOption.label;
-          } else {
-            // 如果找不到匹配的选项，直接使用原值
-            correctAnswer = correctAnswerStr;
+          
+          // 单选题限制只能有一个答案
+          if (q.type === 1) {
+            if (answerArray.length === 0) {
+              throw new Error(`题目 ${originalIndex} 缺少正确答案`);
+            }
+            if (answerArray.length > 1) {
+              answerArray = [answerArray[0]]; // 只取第一个
+            }
+          } else if (q.type === 2) {
+            if (answerArray.length === 0) {
+              throw new Error(`题目 ${originalIndex} 缺少正确答案`);
+            }
           }
-        } else if (q.type === 2) {
-          // 多选题：需要将 label 数组转换为 value 数组，并按字母顺序排序
-          if (!Array.isArray(correctAnswer) || correctAnswer.length === 0) {
-            throw new Error(`题目 ${originalIndex} 缺少正确答案`);
-          }
-          correctAnswer = correctAnswer.map(ans => {
+          
+          correctAnswer = answerArray.map(ans => {
             const ansStr = String(ans);
             const matchedOption = options.find(opt => String(opt.label) === ansStr);
             if (matchedOption) {
@@ -692,26 +847,8 @@ function Questions() {
   };
 
   const formatCorrectAnswer = (correctAnswer, type, options = []) => {
-    if (type === 1) {
-      // 单选题：根据 value 或 label 查找对应的 label
-      const correctAnswerStr = String(correctAnswer).trim();
-      
-      // 先尝试直接匹配 label（如果已经是 label，直接返回）
-      const labelMatch = options.find(opt => String(opt.label || '').trim() === correctAnswerStr);
-      if (labelMatch) {
-        return labelMatch.label;
-      }
-      
-      // 再尝试匹配 value（如果是 value，查找对应的 label）
-      const valueMatch = options.find(opt => String(opt.value || '').trim() === correctAnswerStr);
-      if (valueMatch) {
-        return valueMatch.label;
-      }
-      
-      // 如果都找不到，返回原值
-      return correctAnswerStr;
-    } else if (type === 2) {
-      // 多选题：根据 value 数组或 label 数组查找对应的 label 数组，并按字母顺序排序
+    if (type === 1 || type === 2) {
+      // 单选题和多选题：统一使用数组格式处理
       let answerArray = correctAnswer;
       
       // 处理字符串格式的数组（如 "[\"F\", \"A\", \"B\"]"）
@@ -732,24 +869,55 @@ function Questions() {
             answerArray = [correctAnswer];
           }
         } else {
+          // 单选题：如果不是数组格式，转换为数组
           answerArray = [correctAnswer];
         }
+      } else if (!Array.isArray(answerArray)) {
+        // 如果不是数组，转换为数组
+        answerArray = [answerArray];
       }
       
       if (Array.isArray(answerArray)) {
+        // 创建一个映射，记录每个 value 对应的所有选项索引（按顺序）
+        const valueToIndicesMap = new Map();
+        options.forEach((opt, index) => {
+          const optValue = String(opt.value || '').trim();
+          if (!valueToIndicesMap.has(optValue)) {
+            valueToIndicesMap.set(optValue, []);
+          }
+          valueToIndicesMap.get(optValue).push(index);
+        });
+        
+        // 用于跟踪每个 value 已使用的索引（按顺序使用）
+        const usedIndicesMap = new Map();
+        valueToIndicesMap.forEach((indices, value) => {
+          usedIndicesMap.set(value, 0);
+        });
+        
         const labels = answerArray.map(ans => {
           const ansStr = String(ans).trim();
           
-          // 先尝试匹配 label
+          // 先尝试匹配 label（label 是唯一的，可以直接匹配）
           const labelMatch = options.find(opt => String(opt.label || '').trim() === ansStr);
           if (labelMatch) {
             return labelMatch.label;
           }
           
-          // 再尝试匹配 value
-          const valueMatch = options.find(opt => String(opt.value || '').trim() === ansStr);
-          if (valueMatch) {
-            return valueMatch.label;
+          // 再尝试匹配 value（如果多个选项的 value 相同，需要按顺序匹配）
+          if (valueToIndicesMap.has(ansStr)) {
+            const indices = valueToIndicesMap.get(ansStr);
+            const usedIndex = usedIndicesMap.get(ansStr);
+            
+            // 如果还有未使用的索引，使用下一个索引（按顺序）
+            if (usedIndex < indices.length) {
+              const optionIndex = indices[usedIndex];
+              usedIndicesMap.set(ansStr, usedIndex + 1);
+              return options[optionIndex].label;
+            } else {
+              // 如果所有索引都用完了，使用最后一个索引（兜底）
+              const optionIndex = indices[indices.length - 1];
+              return options[optionIndex].label;
+            }
           }
           
           // 如果都找不到，返回原值
@@ -760,6 +928,11 @@ function Questions() {
           const bLabel = String(b).toUpperCase();
           return aLabel.localeCompare(bLabel);
         });
+        
+        // 单选题只返回第一个答案的标签，多选题返回所有答案的标签（用顿号分隔）
+        if (type === 1) {
+          return labels[0] || String(correctAnswer);
+        }
         return labels.join('、');
       }
       return String(correctAnswer);
@@ -1056,6 +1229,7 @@ function Questions() {
         onCancel={() => {
           setModalVisible(false);
           form.resetFields();
+          setOriginalCorrectAnswerFormat(null); // 重置原始格式
         }}
         onOk={() => form.submit()}
         okText="确定"
@@ -1093,7 +1267,7 @@ function Questions() {
                       { label: 'C', value: '' },
                       { label: 'D', value: '' },
                     ],
-                    correct_answer: undefined,
+                    correct_answer: [], // 单选题也使用数组格式
                   });
                 }
               }
@@ -1231,13 +1405,23 @@ function Questions() {
                     rules={[{ required: true, message: '请选择正确答案' }]}
                   >
                     {questionType === 1 ? (
-                      <Radio.Group>
-                              {options.map((opt, index) => (
-                                <Radio key={index} value={opt?.label || String.fromCharCode(65 + index)}>
-                                  {opt?.label || String.fromCharCode(65 + index)}
-                          </Radio>
+                      // 单选题：使用 Checkbox.Group 但限制只能选一个
+                      <Checkbox.Group
+                        onChange={(checkedValues) => {
+                          // 限制只能选一个
+                          if (checkedValues.length > 1) {
+                            // 只保留最后一个选中的
+                            const lastValue = checkedValues[checkedValues.length - 1];
+                            form.setFieldsValue({ correct_answer: [lastValue] });
+                          }
+                        }}
+                      >
+                        {options.map((opt, index) => (
+                          <Checkbox key={index} value={opt?.label || String.fromCharCode(65 + index)}>
+                            {opt?.label || String.fromCharCode(65 + index)}
+                          </Checkbox>
                         ))}
-                      </Radio.Group>
+                      </Checkbox.Group>
                     ) : (
                       <Checkbox.Group>
                               {options.map((opt, index) => (
@@ -1905,13 +2089,25 @@ function Questions() {
                                         rules={[{ required: true, message: '请选择正确答案' }]}
                                       >
                                         {questionType === 1 ? (
-                                          <Radio.Group>
+                                          // 单选题：使用 Checkbox.Group 但限制只能选一个
+                                          <Checkbox.Group
+                                            onChange={(checkedValues) => {
+                                              // 限制只能选一个
+                                              if (checkedValues.length > 1) {
+                                                // 只保留最后一个选中的
+                                                const lastValue = checkedValues[checkedValues.length - 1];
+                                                batchCreateForm.setFieldsValue({
+                                                  [`questions.${currentQuestionIndex}.correct_answer`]: [lastValue]
+                                                });
+                                              }
+                                            }}
+                                          >
                                             {options.map((opt, index) => (
-                                              <Radio key={index} value={opt?.label || String.fromCharCode(65 + index)}>
+                                              <Checkbox key={index} value={opt?.label || String.fromCharCode(65 + index)}>
                                                 {opt?.label || String.fromCharCode(65 + index)}
-                                              </Radio>
+                                              </Checkbox>
                                             ))}
-                                          </Radio.Group>
+                                          </Checkbox.Group>
                                         ) : (
                                           <Checkbox.Group>
                                             {options.map((opt, index) => (

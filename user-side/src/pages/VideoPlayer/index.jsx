@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Breadcrumb, Checkbox, Button, Select, Spin, message } from 'antd';
+import { Button, Spin, message } from 'antd';
 import {
   ArrowLeftOutlined,
 } from '@ant-design/icons';
@@ -10,6 +10,7 @@ import { resourceService } from '../../services/resource';
 import { courseService } from '../../services/course';
 import { chapterService } from '../../services/chapter';
 import { lessonService } from '../../services/lesson';
+import { learningRecordService } from '../../services/learningRecord';
 
 const VideoPlayer = () => {
   const { resourceId } = useParams();
@@ -17,6 +18,9 @@ const VideoPlayer = () => {
   const playerRef = useRef(null);
   const playerInstance = useRef(null);
   const progressTimer = useRef(null);
+  const heartbeatTimer = useRef(null);
+  const hasStartedLearning = useRef(false);
+  const hasRestoredPosition = useRef(false);
 
   const [courseInfo, setCourseInfo] = useState(null);
   const [chapters, setChapters] = useState([]);
@@ -27,7 +31,6 @@ const VideoPlayer = () => {
   const [currentLesson, setCurrentLesson] = useState(null);
   const [currentCourseId, setCurrentCourseId] = useState(null);
   const [lastProgress, setLastProgress] = useState(0);
-  const [autoPlayNext, setAutoPlayNext] = useState(true);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -38,6 +41,9 @@ const VideoPlayer = () => {
 
   useEffect(() => {
     if (currentResource && currentResource.type === 1) {
+      // 重置恢复位置标志，允许新资源恢复位置
+      hasRestoredPosition.current = false;
+      
       if (playerInstance.current) {
         try {
           playerInstance.current.dispose();
@@ -65,6 +71,12 @@ const VideoPlayer = () => {
         clearInterval(progressTimer.current);
         progressTimer.current = null;
       }
+      if (heartbeatTimer.current) {
+        clearInterval(heartbeatTimer.current);
+        heartbeatTimer.current = null;
+      }
+      hasStartedLearning.current = false;
+      hasRestoredPosition.current = false;
     };
   }, [currentResource]);
 
@@ -86,13 +98,28 @@ const VideoPlayer = () => {
       if (resourceData.source_id && resourceData.type === 1) {
         try {
           const playAuthResponse = await resourceService.getVideoPlayAuth(resourceData.source_id);
-          if (playAuthResponse.data) {
+          console.log('播放凭证响应:', playAuthResponse);
+          
+          // 根据 API 文档，返回格式：{ code, message, data: { play_auth } }
+          if (playAuthResponse.data && playAuthResponse.data.play_auth) {
             // 将播放凭证保存到资源数据中
-            resourceData.playAuth = playAuthResponse.data;
+            resourceData.playAuth = playAuthResponse.data.play_auth;
+            console.log('播放凭证已保存');
+          } else if (playAuthResponse.data) {
+            // 兼容其他可能的返回格式
+            resourceData.playAuth = playAuthResponse.data.playAuth || playAuthResponse.data.play_auth || playAuthResponse.data;
+            console.log('播放凭证已保存（兼容格式）');
+          } else {
+            console.warn('播放凭证响应中没有 data 字段');
           }
+          
+          // 更新状态以触发播放器初始化
+          setCurrentResource({ ...resourceData });
         } catch (error) {
           console.error('获取视频播放凭证失败:', error);
-          message.warning('获取视频播放凭证失败，可能无法正常播放');
+          console.error('错误详情:', error.data);
+          const errorMessage = error.data?.message || '获取视频播放凭证失败';
+          message.warning(`获取视频播放凭证失败: ${errorMessage}。视频可能尚未完成处理，请稍后再试。`);
         }
       }
       
@@ -262,9 +289,18 @@ const VideoPlayer = () => {
     const savedProgress = localStorage.getItem(progressKey);
     if (savedProgress) {
       try {
-        const progress = JSON.parse(savedProgress);
-        setLastProgress(progress.progress || 0);
+        const progressData = JSON.parse(savedProgress);
+        // 优先使用 currentTime，如果没有则使用 progress 计算
+        if (progressData.currentTime && progressData.currentTime > 0) {
+          setLastProgress(progressData.currentTime);
+        } else if (progressData.progress && progressData.progress > 0) {
+          // 如果没有 currentTime，先保存 progress，等视频加载完成后再计算
+          setLastProgress(progressData.progress);
+        } else {
+          setLastProgress(0);
+        }
       } catch (error) {
+        console.error('解析进度数据失败:', error);
         setLastProgress(0);
       }
     } else {
@@ -353,24 +389,29 @@ const VideoPlayer = () => {
     }
 
     // 获取视频播放地址或播放凭证
-    // 如果资源有播放凭证（playAuth），使用播放凭证；否则使用 source_id 或默认地址
-    let videoSource = 'https://www.bugbank.cn/video/blockchain.mp4'; // 默认地址
-    if (currentResource.playAuth) {
-      // 如果有播放凭证，使用播放凭证（具体格式取决于后端返回的数据结构）
-      // 例如：playAuth 可能包含 playAuth 字段或 play_url 字段
-      videoSource = currentResource.playAuth.playAuth || currentResource.playAuth.play_url || videoSource;
+    // 根据阿里云 VOD 播放器 SDK，需要使用 vid 和 playauth
+    let videoVid = null;
+    let videoPlayAuth = null;
+    
+    if (currentResource.source_id && currentResource.playAuth) {
+      // 如果有 source_id 和播放凭证，使用阿里云 VOD 播放方式
+      videoVid = currentResource.source_id;
+      videoPlayAuth = currentResource.playAuth; // playAuth 是字符串
+      console.log('使用阿里云 VOD 播放，vid:', videoVid);
     } else if (currentResource.source_id) {
-      // 如果没有播放凭证但有 source_id，使用 source_id
-      // 注意：如果需要播放凭证，应该在 loadResourceDetail 中获取
-      videoSource = currentResource.source_id;
+      // 如果没有播放凭证但有 source_id，说明获取播放凭证失败了
+      console.warn('有 source_id 但没有播放凭证，无法播放视频');
+      message.warning('无法获取视频播放凭证，视频可能尚未完成处理，请稍后再试');
+      return; // 不初始化播放器
+    } else {
+      // 默认地址（用于测试）
+      console.warn('使用默认测试视频地址');
     }
 
-    const startTime = lastProgress > 0 ? (lastProgress / 100) * 180 : 0; // 假设视频时长180秒
-
     try {
-      playerInstance.current = new window.Aliplayer({
+      // 构建播放器配置
+      const playerConfig = {
         id: 'player-container',
-        source: videoSource,
         height: '600px',
         width: '100%',
         autoplay: false,
@@ -378,20 +419,30 @@ const VideoPlayer = () => {
         controlBarVisibility: 'hover',
         useH5Prism: true,
         skinLayout: getSkinLayout(),
-      }, () => {
+      };
+      
+      // 根据是否有 vid 和 playAuth 来决定使用哪种播放方式
+      if (videoVid && videoPlayAuth) {
+        // 使用阿里云 VOD 播放方式（需要 vid 和 playauth）
+        playerConfig.vid = videoVid;
+        playerConfig.playauth = videoPlayAuth;
+        // 设置加密类型为1，用于播放私有加密视频
+        playerConfig.encryptType = 1;
+        console.log('使用阿里云 VOD 播放配置，encryptType=1');
+      } else {
+        // 使用普通视频地址播放（测试用）
+        playerConfig.source = 'https://www.bugbank.cn/video/blockchain.mp4';
+        console.log('使用默认测试视频地址');
+      }
+      
+      playerInstance.current = new window.Aliplayer(playerConfig, () => {
         console.log('播放器初始化成功');
-        if (startTime > 0 && playerInstance.current) {
-          setTimeout(() => {
-            try {
-              playerInstance.current.seek(startTime);
-            } catch (e) {
-              console.error('跳转到指定时间失败:', e);
-            }
-          }, 500);
-        }
         disableProgressBar();
         setupPlayerEvents();
         startProgressTracking();
+        startLearningRecord();
+        // 恢复播放位置
+        restorePlaybackPosition();
       });
     } catch (error) {
       console.error('初始化播放器失败:', error);
@@ -432,6 +483,20 @@ const VideoPlayer = () => {
   const setupPlayerEvents = () => {
     if (!playerInstance.current) return;
 
+    // 监听视频准备就绪事件
+    playerInstance.current.on('ready', () => {
+      console.log('视频准备就绪');
+      // 视频元数据加载完成后，恢复播放位置
+      restorePlaybackPosition();
+    });
+
+    // 监听视频加载完成事件
+    playerInstance.current.on('loadedmetadata', () => {
+      console.log('视频元数据加载完成');
+      // 再次尝试恢复播放位置
+      restorePlaybackPosition();
+    });
+
     playerInstance.current.on('seek', () => {
       if (playerInstance.current) {
         const currentTime = playerInstance.current.getCurrentTime();
@@ -442,6 +507,74 @@ const VideoPlayer = () => {
     playerInstance.current.on('ended', () => {
       handleVideoEnded();
     });
+  };
+
+  // 恢复播放位置
+  const restorePlaybackPosition = () => {
+    // 如果已经恢复过位置，不再重复恢复
+    if (hasRestoredPosition.current) {
+      return;
+    }
+
+    if (!playerInstance.current || !currentResource || lastProgress <= 0) {
+      return;
+    }
+
+    try {
+      const duration = playerInstance.current.getDuration();
+      if (!duration || duration <= 0) {
+        console.log('视频时长未加载，延迟恢复播放位置');
+        // 如果视频时长还没加载，延迟重试（最多重试10次）
+        let retryCount = 0;
+        const maxRetries = 10;
+        const retryInterval = setInterval(() => {
+          retryCount++;
+          const currentDuration = playerInstance.current?.getDuration();
+          if (currentDuration && currentDuration > 0) {
+            clearInterval(retryInterval);
+            restorePlaybackPosition();
+          } else if (retryCount >= maxRetries) {
+            clearInterval(retryInterval);
+            console.warn('视频时长加载超时，放弃恢复播放位置');
+          }
+        }, 500);
+        return;
+      }
+
+      let seekTime = 0;
+      
+      // 如果 lastProgress 是秒数（大于100），直接使用
+      if (lastProgress > 100) {
+        seekTime = Math.min(lastProgress, duration - 1); // 确保不超过视频时长
+      } else {
+        // 如果 lastProgress 是百分比（0-100），转换为秒数
+        seekTime = Math.min((lastProgress / 100) * duration, duration - 1);
+      }
+
+      // 如果进度小于5秒，不跳转（可能是新视频或刚看完）
+      if (seekTime < 5) {
+        console.log('播放位置太靠前，不恢复:', seekTime);
+        hasRestoredPosition.current = true; // 标记为已处理，避免重复尝试
+        return;
+      }
+
+      console.log(`恢复播放位置: ${seekTime.toFixed(2)}秒 (${((seekTime / duration) * 100).toFixed(1)}%)`);
+      
+      // 跳转到指定位置
+      setTimeout(() => {
+        try {
+          if (playerInstance.current) {
+            playerInstance.current.seek(seekTime);
+            console.log('已跳转到上次观看位置');
+            hasRestoredPosition.current = true; // 标记为已恢复
+          }
+        } catch (e) {
+          console.error('跳转到指定时间失败:', e);
+        }
+      }, 300);
+    } catch (error) {
+      console.error('恢复播放位置失败:', error);
+    }
   };
 
   const startProgressTracking = () => {
@@ -456,6 +589,11 @@ const VideoPlayer = () => {
         const progress = duration > 0 ? Math.round((currentTime / duration) * 100) : 0;
         
         updateVideoProgress(progress, currentTime);
+        
+        // 如果已经开始学习，更新心跳（心跳定时器会单独处理，这里只是确保进度同步）
+        if (hasStartedLearning.current && currentTime > 0) {
+          // 心跳由独立的定时器处理，这里不需要重复调用
+        }
       }
     }, 5000);
   };
@@ -478,78 +616,96 @@ const VideoPlayer = () => {
       updateTime: Date.now(),
     }));
 
-    // 如果开启了自动播放下一视频
-    if (autoPlayNext) {
-      playNextResource();
+    // 完成学习记录
+    completeLearningRecord();
+  };
+
+  // 开始学习记录
+  const startLearningRecord = async () => {
+    if (!currentResource || !currentLesson || hasStartedLearning.current) return;
+    
+    try {
+      await learningRecordService.startLearning({
+        lesson_id: currentLesson.id,
+        resource_id: currentResource.id,
+      });
+      hasStartedLearning.current = true;
+      console.log('学习记录已开始');
+      
+      // 开始心跳上报（每30秒一次）
+      startHeartbeat();
+    } catch (error) {
+      console.error('开始学习记录失败:', error);
+      // 不显示错误提示，避免影响用户体验
     }
   };
 
-  const playNextResource = () => {
-    // 找到当前资源的下一个资源
-    if (!currentResource || !currentCourseId) return;
+  // 开始心跳上报
+  const startHeartbeat = () => {
+    if (heartbeatTimer.current) {
+      clearInterval(heartbeatTimer.current);
+    }
 
-    let found = false;
-    for (const chapter of chapters) {
-      const chapterLessons = lessons[chapter.id] || [];
-      for (const lesson of chapterLessons) {
-        const lessonResources = resources[lesson.id] || [];
-        for (let i = 0; i < lessonResources.length; i++) {
-          if (lessonResources[i].id === currentResource.id && i < lessonResources.length - 1) {
-            // 找到下一个资源
-            navigate(`/player/resource/${lessonResources[i + 1].id}`);
-            found = true;
-            break;
-          }
-        }
-        if (found) break;
+    heartbeatTimer.current = setInterval(() => {
+      sendHeartbeat();
+    }, 30000); // 每30秒上报一次
+  };
+
+  // 发送心跳
+  const sendHeartbeat = async () => {
+    if (!currentResource || !currentLesson || !playerInstance.current) return;
+
+    try {
+      const currentTime = Math.floor(playerInstance.current.getCurrentTime() || 0);
+      
+      await learningRecordService.heartbeat({
+        lesson_id: currentLesson.id,
+        resource_id: currentResource.id,
+        current_position: currentTime,
+      });
+      console.log('心跳上报成功:', currentTime);
+    } catch (error) {
+      console.error('心跳上报失败:', error);
+      // 不显示错误提示，避免影响用户体验
+    }
+  };
+
+  // 完成学习记录
+  const completeLearningRecord = async () => {
+    if (!currentResource || !currentLesson) return;
+
+    try {
+      let currentTime = 0;
+      if (playerInstance.current) {
+        currentTime = Math.floor(playerInstance.current.getCurrentTime() || 0);
       }
-      if (found) break;
+
+      await learningRecordService.completeLearning({
+        lesson_id: currentLesson.id,
+        resource_id: currentResource.id,
+        current_position: currentTime,
+      });
+      console.log('学习记录已完成');
+      
+      // 停止心跳
+      if (heartbeatTimer.current) {
+        clearInterval(heartbeatTimer.current);
+        heartbeatTimer.current = null;
+      }
+      hasStartedLearning.current = false;
+    } catch (error) {
+      console.error('完成学习记录失败:', error);
+      // 不显示错误提示，避免影响用户体验
     }
   };
+
 
   const handleResourceClick = (resourceId) => {
     navigate(`/player/resource/${resourceId}`);
   };
 
-  const handleChapterChange = (chapterId) => {
-    const chapter = chapters.find(c => c.id === chapterId);
-    if (chapter) {
-      setCurrentChapter(chapter);
-      // 切换到该章节的第一个课时
-      const chapterLessons = lessons[chapterId] || [];
-      if (chapterLessons.length > 0) {
-        const firstLesson = chapterLessons[0];
-        setCurrentLesson(firstLesson);
-        // 切换到该课时的第一个资源
-        const lessonResources = resources[firstLesson.id] || [];
-        if (lessonResources.length > 0) {
-          const firstResource = lessonResources.find(r => r.type === 1) || lessonResources[0];
-          if (firstResource) {
-            navigate(`/player/resource/${firstResource.id}`);
-          }
-        }
-      }
-    }
-  };
-
-  const handleLessonChange = (lessonId) => {
-    const lesson = Object.values(lessons).flat().find(l => l.id === lessonId);
-    if (lesson) {
-      setCurrentLesson(lesson);
-      // 找到该课时所属的章节
-      const chapter = chapters.find(c => lessons[c.id]?.some(l => l.id === lessonId));
-      if (chapter) {
-        setCurrentChapter(chapter);
-      }
-      // 切换到该课时的第一个资源
-      const lessonResources = resources[lessonId] || [];
-      if (lessonResources.length > 0) {
-        const firstResource = lessonResources.find(r => r.type === 1) || lessonResources[0];
-        if (firstResource) {
-          navigate(`/player/resource/${firstResource.id}`);
-        }
-      }
-    }
+  const handleGoBack = () => {
+    navigate(-1);
   };
 
   if (loading) {
@@ -585,48 +741,15 @@ const VideoPlayer = () => {
   return (
     <div className="video-player-page">
       <div className="player-layout">
-        {/* 顶部面包屑导航 */}
+        {/* 顶部返回按钮 */}
         <div className="player-header">
-          <Breadcrumb
-            items={[
-              { title: '课件' },
-              {
-                title: (
-                  <Select
-                    value={currentChapter?.id}
-                    onChange={handleChapterChange}
-                    style={{ width: 200 }}
-                    dropdownMatchSelectWidth={false}
-                    dropdownStyle={{ maxHeight: 400, overflow: 'auto' }}
-                  >
-                    {chapters.map(chapter => (
-                      <Select.Option key={chapter.id} value={chapter.id}>
-                        {chapter.title}
-                      </Select.Option>
-                    ))}
-                  </Select>
-                ),
-              },
-              {
-                title: (
-                  <Select
-                    value={currentLesson?.id}
-                    onChange={handleLessonChange}
-                    style={{ width: 200 }}
-                    dropdownMatchSelectWidth={false}
-                    dropdownStyle={{ maxHeight: 400, overflow: 'auto' }}
-                  >
-                    {currentChapter && (lessons[currentChapter.id] || []).map(lesson => (
-                      <Select.Option key={lesson.id} value={lesson.id}>
-                        {lesson.title}
-                      </Select.Option>
-                    ))}
-                  </Select>
-                ),
-              },
-            ]}
-            separator=">"
-          />
+          <Button 
+            icon={<ArrowLeftOutlined />} 
+            onClick={handleGoBack}
+            type="text"
+          >
+            返回
+          </Button>
         </div>
 
         {/* 右侧播放器 */}
@@ -637,15 +760,6 @@ const VideoPlayer = () => {
               id="player-container"
               className="player-container"
             />
-          </div>
-          <div className="player-controls">
-            <Checkbox
-              checked={autoPlayNext}
-              onChange={(e) => setAutoPlayNext(e.target.checked)}
-            >
-              自动播放下一视频
-            </Checkbox>
-            <a href="#" style={{ marginLeft: 'auto' }}>报告故障 &gt;</a>
           </div>
         </div>
       </div>

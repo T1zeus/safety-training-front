@@ -13,7 +13,23 @@ function Login() {
   const code = searchParams.get('code');
   const state = searchParams.get('state');
   const error = searchParams.get('error');
+  const forceLogin = searchParams.get('force') === '1';
   const isProcessingRef = useRef(false); // 防止重复执行
+
+  // 页面加载时，确保清除所有残留的认证信息
+  useEffect(() => {
+    // 如果没有 code 参数（不是 OAuth 回调），检查是否有残留的认证信息
+    if (!code) {
+      // 检查是否有 token，如果有但已过期，清除它
+      const token = authService.getToken();
+      const isExpired = authService.isTokenExpired();
+      
+      if (token && isExpired) {
+        // Token 已过期，清除所有认证信息
+        authService.clearToken();
+      }
+    }
+  }, [code]);
 
   // 处理 OAuth2 回调
   useEffect(() => {
@@ -277,6 +293,8 @@ function Login() {
       // client_id: 'your_client_id',
       // 确保 redirect_uri 是完整的 URL
       redirect_uri: redirectUri,
+      // 主动退出后强制重新登录（避免“使用以下账号继续”直接一键登录）
+      ...(forceLogin ? { prompt: 'login' } : {}),
     });
     
     console.log('生成的授权 URL:', authorizeUrl);

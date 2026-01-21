@@ -21,14 +21,11 @@ function ProtectedRoute({ children }) {
       if (token && !isExpired) {
         setIsAuthenticated(true);
       } else {
-        // 如果有 refresh token，尝试刷新
-        const refreshToken = authService.getRefreshToken();
-        if (refreshToken && !isExpired) {
-          // 这里可以尝试刷新 token，但为了简化，直接跳转登录
-          setIsAuthenticated(false);
-        } else {
-          setIsAuthenticated(false);
+        // Token 过期或不存在，清除所有认证信息（包括 cookie）
+        if (token || isExpired) {
+          authService.clearToken();
         }
+        setIsAuthenticated(false);
       }
       setIsChecking(false);
     };

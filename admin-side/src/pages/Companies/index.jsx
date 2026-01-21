@@ -51,26 +51,20 @@ function Companies() {
         sort: '-created_at', // 按创建时间降序
       });
       
-      // 处理响应数据 - 根据实际接口返回格式
+      // 处理响应数据 - 根据 API 文档，响应格式为 { page_info: {...}, rows: [...] }
       let responseData = [];
       let total = 0;
       
-      if (Array.isArray(response.data)) {
-        // 直接返回数组
-        responseData = response.data;
-        total = response.data.length;
-      } else if (response.data && typeof response.data === 'object') {
-        // 支持多种后端数据结构
-        // 1. {rows: [...], page_info: {total: ...}}
-        // 2. {data: [...], total: ...}
-        // 3. {items: [...], total: ...}
-        responseData = response.data.rows || response.data.data || response.data.items || [];
+      if (response.data && typeof response.data === 'object') {
+        // 根据 API 文档，响应结构为 { page_info: { page, page_size, total, page_count }, rows: [...] }
+        responseData = response.data.rows || [];
         
-        // 从 page_info 或直接获取总数
+        // 从 page_info 获取总数
         if (response.data.page_info && response.data.page_info.total !== undefined) {
           total = response.data.page_info.total;
         } else {
-          total = response.data.total || responseData.length || 0;
+          // 如果没有 page_info，使用 rows 的长度作为总数（兼容处理）
+          total = responseData.length || 0;
         }
       }
       
@@ -93,19 +87,22 @@ function Companies() {
             });
             
             // 解析用户列表响应获取总数
+            // 根据 API 文档，响应格式为 { page_info: {...}, rows: [...] }
             let userTotal = 0;
-            if (userResponse.data) {
-              if (Array.isArray(userResponse.data)) {
-                userTotal = userResponse.data.length;
-              } else if (typeof userResponse.data === 'object') {
-                // 支持多种数据结构
-                if (userResponse.data.page_info && userResponse.data.page_info.total !== undefined) {
-                  userTotal = userResponse.data.page_info.total;
-                } else if (userResponse.data.rows) {
-                  // 如果有 rows 字段，从 page_info 获取总数
-                  userTotal = userResponse.data.page_info?.total || userResponse.data.rows.length || 0;
+            if (userResponse.data && typeof userResponse.data === 'object') {
+              // 从 page_info 获取总数
+              if (userResponse.data.page_info && userResponse.data.page_info.total !== undefined) {
+                userTotal = userResponse.data.page_info.total;
+              } else if (userResponse.data.rows) {
+                // 如果没有 page_info，使用 rows 的长度（兼容处理）
+                // 注意：如果使用了 organization 参数筛选，可能需要在前端过滤 rows
+                const rows = userResponse.data.rows || [];
+                if (org.name) {
+                  // 如果后端不支持 organization 参数，在前端过滤
+                  const filteredRows = rows.filter(user => user.owner === org.name);
+                  userTotal = filteredRows.length;
                 } else {
-                  userTotal = userResponse.data.total || 0;
+                  userTotal = rows.length;
                 }
               }
             }
@@ -201,19 +198,23 @@ function Companies() {
           });
           
           // 解析用户列表响应获取总数
+          // 根据 API 文档，响应格式为 { page_info: {...}, rows: [...] }
           let userTotal = 0;
-          if (userResponse.data) {
-            if (Array.isArray(userResponse.data)) {
-              userTotal = userResponse.data.length;
-            } else if (typeof userResponse.data === 'object') {
-              // 支持多种数据结构
-              if (userResponse.data.page_info && userResponse.data.page_info.total !== undefined) {
-                userTotal = userResponse.data.page_info.total;
-              } else if (userResponse.data.rows) {
-                // 如果有 rows 字段，从 page_info 获取总数
-                userTotal = userResponse.data.page_info?.total || userResponse.data.rows.length || 0;
+          if (userResponse.data && typeof userResponse.data === 'object') {
+            // 从 page_info 获取总数
+            if (userResponse.data.page_info && userResponse.data.page_info.total !== undefined) {
+              userTotal = userResponse.data.page_info.total;
+            } else if (userResponse.data.rows) {
+              // 如果没有 page_info，使用 rows 的长度（兼容处理）
+              // 注意：如果使用了 organization 参数筛选，可能需要在前端过滤 rows
+              const rows = userResponse.data.rows || [];
+              if (orgData.name || record.code) {
+                // 如果后端不支持 organization 参数，在前端过滤
+                const orgName = orgData.name || record.code;
+                const filteredRows = rows.filter(user => user.owner === orgName);
+                userTotal = filteredRows.length;
               } else {
-                userTotal = userResponse.data.total || 0;
+                userTotal = rows.length;
               }
             }
           }

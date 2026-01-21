@@ -28,8 +28,8 @@ import {
 
 import './index.less';
 import { examService } from '../../services/exam';
-import { examQuestionService } from '../../services/examQuestion';
 import { questionService } from '../../services/question';
+import { tagService } from '../../services/tag';
 import { courseService } from '../../services/course';
 import { chapterService } from '../../services/chapter';
 import { lessonService } from '../../services/lesson';
@@ -48,6 +48,12 @@ function Exams() {
   
   const [loading, setLoading] = useState(false);
   const [questionLoading, setQuestionLoading] = useState(false);
+  
+  // 题目筛选相关状态
+  const [questionTypeFilter, setQuestionTypeFilter] = useState(null);
+  const [questionTagFilter, setQuestionTagFilter] = useState([]);
+  const [tags, setTags] = useState([]);
+  const [tagLoading, setTagLoading] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [questionModalVisible, setQuestionModalVisible] = useState(false);
@@ -55,9 +61,16 @@ function Exams() {
   const [editingExam, setEditingExam] = useState(null);
   const [viewingExam, setViewingExam] = useState(null);
   const [selectedExamId, setSelectedExamId] = useState(null);
+  const [selectedExamTotalScore, setSelectedExamTotalScore] = useState(100); // 当前管理的考试总分
+  
+  // 分值输入弹窗相关状态
+  const [pointsModalVisible, setPointsModalVisible] = useState(false);
+  const [pendingQuestionId, setPendingQuestionId] = useState(null); // 单个添加时待添加的题目ID
+  const [pendingQuestionIds, setPendingQuestionIds] = useState([]); // 批量添加时待添加的题目ID数组
   
   const [form] = Form.useForm();
   const [questionForm] = Form.useForm();
+  const [pointsForm] = Form.useForm();
   
   const [pagination, setPagination] = useState({
     current: 1,
@@ -149,12 +162,68 @@ function Exams() {
     }
   };
 
-  const loadQuestions = async () => {
+  const loadTags = async (searchName = '') => {
+    setTagLoading(true);
+    try {
+      const params = {
+        all: true,
+        sort: 'name',
+      };
+      
+      if (searchName) {
+        params.name = searchName;
+      }
+      
+      const response = await tagService.getTagList(params);
+      
+      console.log('标签接口返回数据:', response);
+      
+      let responseData = [];
+      if (Array.isArray(response.data)) {
+        responseData = response.data;
+      } else if (response.data && typeof response.data === 'object') {
+        responseData = response.data.rows || response.data.data || response.data.items || [];
+      }
+      
+      const tagsData = responseData.map(tag => ({
+        id: tag.id,
+        name: tag.name,
+      }));
+      
+      console.log('解析后的标签数据:', tagsData);
+      
+      setTags(tagsData);
+    } catch (error) {
+      console.error('加载标签列表失败:', error);
+      message.error(error.message || '加载标签列表失败');
+      setTags([]);
+    } finally {
+      setTagLoading(false);
+    }
+  };
+
+  const loadQuestions = async (typeFilter = null, tagFilter = null) => {
     setQuestionLoading(true);
     try {
-      const response = await questionService.getQuestionList({
+      const params = {
         all: true,
-      });
+        sort: '-created_at',
+      };
+      
+      // 使用传入的筛选参数，如果没有传入则使用 state
+      const type = typeFilter !== undefined ? typeFilter : questionTypeFilter;
+      const tags = tagFilter !== undefined ? tagFilter : questionTagFilter;
+      
+      if (type !== null && type !== undefined) {
+        params.type = type;
+      }
+      
+      // 支持多标签筛选
+      if (tags && Array.isArray(tags) && tags.length > 0) {
+        params.tag_ids = tags;
+      }
+      
+      const response = await questionService.getQuestionList(params);
       
       let responseData = [];
       if (Array.isArray(response.data)) {
@@ -162,6 +231,19 @@ function Exams() {
       } else if (response.data && typeof response.data === 'object') {
         // 支持多种后端数据结构
         responseData = response.data.rows || response.data.data || response.data.items || [];
+      }
+      
+      // 如果有多标签筛选，在前端进行子集匹配过滤
+      if (tags && Array.isArray(tags) && tags.length > 0) {
+        responseData = responseData.filter(question => {
+          let questionTagIds = [];
+          if (question.tags && Array.isArray(question.tags)) {
+            questionTagIds = question.tags.map(tag => tag.id || tag.tag_id).filter(Boolean);
+          } else if (question.tag_ids && Array.isArray(question.tag_ids)) {
+            questionTagIds = question.tag_ids;
+          }
+          return tags.every(filterTagId => questionTagIds.includes(filterTagId));
+        });
       }
       
       setQuestions(responseData);
@@ -174,20 +256,51 @@ function Exams() {
     }
   };
 
+  const handleQuestionTypeFilter = (type) => {
+    const newType = type || null;
+    setQuestionTypeFilter(newType);
+    loadQuestions(newType, questionTagFilter);
+  };
+
+  const handleQuestionTagFilter = (tagIds) => {
+    const newTagIds = tagIds || [];
+    setQuestionTagFilter(newTagIds);
+    loadQuestions(questionTypeFilter, newTagIds);
+  };
+
+  const handleClearQuestionFilters = () => {
+    setQuestionTypeFilter(null);
+    setQuestionTagFilter([]);
+    loadQuestions(null, []);
+  };
+
   const loadExamQuestions = async (examId) => {
     try {
-      const response = await examQuestionService.getExamQuestionList({
-        exam_id: examId,
-        all: true,
-      });
+      // 根据后端文档，使用 GET /exam/{id}/questions 获取考试题目列表
+      const response = await examService.getExamQuestions(examId);
+      
+      console.log('考试题目接口返回数据:', response);
       
       let responseData = [];
       if (Array.isArray(response.data)) {
         responseData = response.data;
       } else if (response.data && typeof response.data === 'object') {
         // 支持多种后端数据结构
-        responseData = response.data.rows || response.data.data || response.data.items || [];
+        // 根据后端文档，可能返回的是包含题目详情的数组
+        responseData = response.data.rows || response.data.data || response.data.items || response.data.questions || [];
       }
+      
+      // 确保每个题目都有 id 字段（用于表格的 rowKey）
+      // 如果没有 id，使用 question_id 或生成一个唯一标识
+      responseData = responseData.map((item, index) => ({
+        ...item,
+        id: item.id || item.question_id || `exam-question-${index}`,
+        question_id: item.question_id || item.question?.id || item.id,
+        points: item.points || item.score || 10,
+        order: item.order || index + 1,
+      }));
+      
+      console.log('解析后的考试题目数据:', responseData);
       
       setExamQuestions(prev => ({
         ...prev,
@@ -418,6 +531,17 @@ function Exams() {
 
   const handleManageQuestions = async (examId) => {
     setSelectedExamId(examId);
+    // 加载考试详情获取总分
+    try {
+      const examDetail = await examService.getExamDetail(examId);
+      const totalScore = examDetail.data?.total_score || 100;
+      setSelectedExamTotalScore(totalScore);
+    } catch (error) {
+      console.error('加载考试详情失败:', error);
+      setSelectedExamTotalScore(100); // 默认值
+    }
+    // 加载标签列表和题目列表
+    await loadTags();
     await loadQuestions();
     await loadExamQuestions(examId);
     setQuestionModalVisible(true);
@@ -425,11 +549,41 @@ function Exams() {
 
   const handleAddQuestion = async (questionId, points) => {
     try {
-      await examQuestionService.addExamQuestion({
-        exam_id: selectedExamId,
-        question_id: questionId,
-        points: points || 10,
-        order: (examQuestions[selectedExamId]?.length || 0) + 1,
+      // 根据后端文档，使用 PATCH /exam/{id} 更新考试的题目列表
+      const currentQuestions = examQuestions[selectedExamId] || [];
+      
+      // 检查题目是否已存在
+      if (currentQuestions.some(eq => eq.question_id === questionId)) {
+        message.warning('该题目已添加到考试中');
+        return;
+      }
+      
+      // 计算当前总分
+      const currentTotalPoints = currentQuestions.reduce((sum, eq) => sum + (eq.points || 0), 0);
+      const newTotalPoints = currentTotalPoints + (points || 10);
+      
+      // 验证总分是否超过考试总分
+      if (newTotalPoints > selectedExamTotalScore) {
+        message.error(`添加失败：题目总分 ${newTotalPoints} 分超过考试总分 ${selectedExamTotalScore} 分（当前已用 ${currentTotalPoints} 分，剩余 ${selectedExamTotalScore - currentTotalPoints} 分）`);
+        return;
+      }
+      
+      // 构建新的题目列表
+      const newQuestions = [
+        ...currentQuestions.map(eq => ({
+          question_id: eq.question_id,
+          points: eq.points,
+          order: eq.order,
+        })),
+        {
+          question_id: questionId,
+          points: points || 10,
+          order: currentQuestions.length + 1,
+        },
+      ];
+      
+      await examService.updateExam(selectedExamId, {
+        questions: newQuestions,
       });
       message.success('添加成功');
       await loadExamQuestions(selectedExamId);
@@ -441,18 +595,48 @@ function Exams() {
 
   const handleBatchAddQuestions = async (questionIds, points) => {
     try {
-      // 根据API文档，批量添加需要使用 questions 数组
-      const questions = questionIds.map((questionId, index) => ({
-        question_id: questionId,
-        points: points || 10,
-        order: index + 1,
-      }));
+      // 根据后端文档，使用 PATCH /exam/{id} 更新考试的题目列表
+      const currentQuestions = examQuestions[selectedExamId] || [];
+      const existingQuestionIds = new Set(currentQuestions.map(eq => eq.question_id));
       
-      await examQuestionService.batchAddExamQuestion({
-        exam_id: selectedExamId,
-        questions,
+      // 过滤掉已存在的题目
+      const newQuestionIds = questionIds.filter(id => !existingQuestionIds.has(id));
+      
+      if (newQuestionIds.length === 0) {
+        message.warning('所选题目已全部添加到考试中');
+        return;
+      }
+      
+      // 计算当前总分
+      const currentTotalPoints = currentQuestions.reduce((sum, eq) => sum + (eq.points || 0), 0);
+      const newQuestionsCount = newQuestionIds.length;
+      const newTotalPoints = currentTotalPoints + (points || 10) * newQuestionsCount;
+      
+      // 验证总分是否超过考试总分
+      if (newTotalPoints > selectedExamTotalScore) {
+        const remainingPoints = selectedExamTotalScore - currentTotalPoints;
+        message.error(`批量添加失败：${newQuestionsCount} 道题目总分 ${(points || 10) * newQuestionsCount} 分超过剩余分数 ${remainingPoints} 分（考试总分 ${selectedExamTotalScore} 分，当前已用 ${currentTotalPoints} 分）`);
+        return;
+      }
+      
+      // 构建新的题目列表
+      const newQuestions = [
+        ...currentQuestions.map(eq => ({
+          question_id: eq.question_id,
+          points: eq.points,
+          order: eq.order,
+        })),
+        ...newQuestionIds.map((questionId, index) => ({
+          question_id: questionId,
+          points: points || 10,
+          order: currentQuestions.length + index + 1,
+        })),
+      ];
+      
+      await examService.updateExam(selectedExamId, {
+        questions: newQuestions,
       });
-      message.success('批量添加成功');
+      message.success(`成功添加 ${newQuestionIds.length} 道题目`);
       await loadExamQuestions(selectedExamId);
     } catch (error) {
       console.error('批量添加题目失败:', error);
@@ -462,20 +646,76 @@ function Exams() {
 
   const handleUpdateQuestionPoints = async (examQuestionId, points) => {
     try {
-      await examQuestionService.updateExamQuestion(examQuestionId, {
-        points,
+      // 根据后端文档，使用 PATCH /exam/{id} 更新考试的题目列表
+      const currentQuestions = examQuestions[selectedExamId] || [];
+      
+      // 找到要更新的题目
+      const questionToUpdate = currentQuestions.find(eq => eq.id === examQuestionId);
+      if (!questionToUpdate) {
+        message.error('未找到要更新的题目');
+        return;
+      }
+      
+      // 计算更新后的总分
+      const currentTotalPoints = currentQuestions.reduce((sum, eq) => sum + (eq.points || 0), 0);
+      const oldPoints = questionToUpdate.points || 0;
+      const newTotalPoints = currentTotalPoints - oldPoints + (points || 0);
+      
+      // 验证总分是否超过考试总分
+      if (newTotalPoints > selectedExamTotalScore) {
+        const remainingPoints = selectedExamTotalScore - (currentTotalPoints - oldPoints);
+        message.error(`更新失败：题目总分 ${newTotalPoints} 分超过考试总分 ${selectedExamTotalScore} 分（剩余 ${remainingPoints} 分）`);
+        // 恢复原值
+        await loadExamQuestions(selectedExamId);
+        return;
+      }
+      
+      // 找到要更新的题目并更新分值
+      const updatedQuestions = currentQuestions.map(eq => {
+        if (eq.id === examQuestionId) {
+          return {
+            question_id: eq.question_id,
+            points: points,
+            order: eq.order,
+          };
+        }
+        return {
+          question_id: eq.question_id,
+          points: eq.points,
+          order: eq.order,
+        };
+      });
+      
+      await examService.updateExam(selectedExamId, {
+        questions: updatedQuestions,
       });
       message.success('更新成功');
       await loadExamQuestions(selectedExamId);
     } catch (error) {
       console.error('更新题目分值失败:', error);
       message.error(error.message || '更新失败');
+      // 恢复原值
+      await loadExamQuestions(selectedExamId);
     }
   };
 
   const handleRemoveQuestion = async (examQuestionId) => {
     try {
-      await examQuestionService.removeExamQuestion(examQuestionId);
+      // 根据后端文档，使用 PATCH /exam/{id} 更新考试的题目列表
+      const currentQuestions = examQuestions[selectedExamId] || [];
+      
+      // 移除指定的题目
+      const updatedQuestions = currentQuestions
+        .filter(eq => eq.id !== examQuestionId)
+        .map((eq, index) => ({
+          question_id: eq.question_id,
+          points: eq.points,
+          order: index + 1, // 重新排序
+        }));
+      
+      await examService.updateExam(selectedExamId, {
+        questions: updatedQuestions,
+      });
       message.success('移除成功');
       await loadExamQuestions(selectedExamId);
     } catch (error) {
@@ -950,10 +1190,34 @@ function Exams() {
           setQuestionModalVisible(false);
           setSelectedExamId(null);
           questionForm.resetFields();
+          // 重置筛选条件
+          setQuestionTypeFilter(null);
+          setQuestionTagFilter([]);
         }}
         footer={null}
         width={1000}
       >
+        {/* 显示总分信息 */}
+        {(() => {
+          const currentQuestions = examQuestions[selectedExamId] || [];
+          const currentTotalPoints = currentQuestions.reduce((sum, eq) => sum + (eq.points || 0), 0);
+          const remainingPoints = selectedExamTotalScore - currentTotalPoints;
+          return (
+            <div style={{ marginBottom: 16, padding: '12px 16px', background: '#f5f5f5', borderRadius: 4 }}>
+              <Space>
+                <span>考试总分：<strong>{selectedExamTotalScore}</strong> 分</span>
+                <span>已用分数：<strong style={{ color: currentTotalPoints > selectedExamTotalScore ? '#ff4d4f' : '#52c41a' }}>{currentTotalPoints}</strong> 分</span>
+                <span>剩余分数：<strong style={{ color: remainingPoints < 0 ? '#ff4d4f' : remainingPoints === 0 ? '#faad14' : '#1890ff' }}>{remainingPoints}</strong> 分</span>
+                {currentTotalPoints > selectedExamTotalScore && (
+                  <Tag color="red">总分已超限</Tag>
+                )}
+                {currentTotalPoints === selectedExamTotalScore && (
+                  <Tag color="orange">总分已满</Tag>
+                )}
+              </Space>
+            </div>
+          );
+        })()}
         <Tabs defaultActiveKey="questions">
           <TabPane tab="已添加的题目" key="added">
             {examQuestions[selectedExamId]?.length > 0 ? (
@@ -965,13 +1229,24 @@ function Exams() {
                     title: '题目内容',
                     key: 'question',
                     render: (_, record) => {
+                      // 如果返回的数据中包含题目详情，直接使用
+                      if (record.question && record.question.content) {
+                        return (
+                          <div>
+                            <div>{record.question.content}</div>
+                            <Tag>{getQuestionTypeName(record.question.type)}</Tag>
+                          </div>
+                        );
+                      }
+                      
+                      // 否则从题目列表中查找
                       const question = questions.find(q => q.id === record.question_id);
                       return question ? (
                         <div>
                           <div>{question.content}</div>
                           <Tag>{getQuestionTypeName(question.type)}</Tag>
                         </div>
-                      ) : record.question_id;
+                      ) : (record.question_id || '未知题目');
                     },
                   },
                   {
@@ -1015,6 +1290,89 @@ function Exams() {
             )}
           </TabPane>
           <TabPane tab="从题库选择" key="select">
+            {/* 筛选区域 */}
+            <div style={{ marginBottom: 16 }}>
+              <Space wrap>
+                <Space>
+                  <span style={{ fontWeight: 500 }}>题型筛选：</span>
+                  <Select
+                    placeholder="全部题型"
+                    allowClear
+                    style={{ width: 150 }}
+                    value={questionTypeFilter}
+                    onChange={handleQuestionTypeFilter}
+                  >
+                    <Option value={1}>单选题</Option>
+                    <Option value={2}>多选题</Option>
+                    <Option value={3}>判断题</Option>
+                  </Select>
+                </Space>
+                <Space>
+                  <span style={{ fontWeight: 500 }}>标签筛选：</span>
+                  <Select
+                    mode="multiple"
+                    placeholder="请选择标签（可多选）"
+                    allowClear
+                    showSearch
+                    style={{ width: 300 }}
+                    value={questionTagFilter}
+                    onChange={handleQuestionTagFilter}
+                    loading={tagLoading}
+                    filterOption={(input, option) => {
+                      const children = option?.children ?? option?.label ?? '';
+                      return String(children).toLowerCase().includes(input.toLowerCase());
+                    }}
+                    maxTagCount="responsive"
+                    notFoundContent={tagLoading ? <Spin size="small" /> : '暂无标签'}
+                  >
+                    {tags.map(tag => (
+                      <Option key={tag.id} value={tag.id} label={tag.name}>
+                        {tag.name}
+                      </Option>
+                    ))}
+                  </Select>
+                </Space>
+                {(questionTypeFilter || (questionTagFilter && questionTagFilter.length > 0)) && (
+                  <Button
+                    size="small"
+                    onClick={handleClearQuestionFilters}
+                    style={{ marginLeft: 8 }}
+                  >
+                    清除筛选
+                  </Button>
+                )}
+                {(questionTypeFilter || (questionTagFilter && questionTagFilter.length > 0)) && (
+                  <Space size={[0, 8]} wrap>
+                    {questionTypeFilter && (
+                      <Tag
+                        closable
+                        onClose={() => handleQuestionTypeFilter(null)}
+                        color="blue"
+                      >
+                        题型: {questionTypeFilter === 1 ? '单选题' : questionTypeFilter === 2 ? '多选题' : '判断题'}
+                      </Tag>
+                    )}
+                    {questionTagFilter && questionTagFilter.length > 0 && questionTagFilter.map(tagId => {
+                      const tag = tags.find(t => t.id === tagId);
+                      return tag ? (
+                        <Tag
+                          key={tagId}
+                          closable
+                          onClose={() => {
+                            const newTags = questionTagFilter.filter(id => id !== tagId);
+                            handleQuestionTagFilter(newTags);
+                          }}
+                          color="green"
+                        >
+                          标签: {tag.name}
+                        </Tag>
+                      ) : null;
+                    })}
+                  </Space>
+                )}
+              </Space>
+            </div>
+            
             <Spin spinning={questionLoading}>
               <Table
                 dataSource={questions}
@@ -1031,13 +1389,51 @@ function Exams() {
                     dataIndex: 'type',
                     key: 'type',
                     width: 100,
-                    render: (type) => <Tag>{getQuestionTypeName(type)}</Tag>,
+                    render: (type) => {
+                      const colorMap = {
+                        1: 'blue',
+                        2: 'green',
+                        3: 'orange',
+                      };
+                      return (
+                        <Tag color={colorMap[type] || 'default'}>
+                          {getQuestionTypeName(type)}
+                        </Tag>
+                      );
+                    },
                   },
                   {
                     title: '题目内容',
                     dataIndex: 'content',
                     key: 'content',
                     ellipsis: true,
+                  },
+                  {
+                    title: '标签',
+                    key: 'tags',
+                    width: 200,
+                    render: (_, record) => {
+                      let tagNames = [];
+                      if (record.tags && Array.isArray(record.tags)) {
+                        tagNames = record.tags.map(tag => tag.name).filter(Boolean);
+                      } else if (record.tag_ids && Array.isArray(record.tag_ids)) {
+                        tagNames = record.tag_ids.map(tagId => {
+                          const tag = tags.find(t => t.id === tagId);
+                          return tag ? tag.name : null;
+                        }).filter(Boolean);
+                      }
+                      
+                      if (tagNames.length > 0) {
+                        return (
+                          <Space size={[0, 8]} wrap>
+                            {tagNames.map((name, index) => (
+                              <Tag key={index} color="blue">{name}</Tag>
+                            ))}
+                          </Space>
+                        );
+                      }
+                      return <span style={{ color: '#999' }}>无标签</span>;
+                    },
                   },
                   {
                     title: '操作',
@@ -1049,10 +1445,10 @@ function Exams() {
                           type="link"
                           size="small"
                           onClick={() => {
-                            const points = prompt('请输入分值（默认10分）:', '10');
-                            if (points) {
-                              handleAddQuestion(record.id, parseInt(points) || 10);
-                            }
+                            setPendingQuestionId(record.id);
+                            setPendingQuestionIds([]);
+                            pointsForm.setFieldsValue({ points: 10 });
+                            setPointsModalVisible(true);
                           }}
                         >
                           添加
@@ -1080,10 +1476,10 @@ function Exams() {
                           message.warning('请先选择题目');
                           return;
                         }
-                        const points = prompt('请输入分值（默认10分）:', '10');
-                        if (points) {
-                          handleBatchAddQuestions(selected, parseInt(points) || 10);
-                        }
+                        setPendingQuestionId(null);
+                        setPendingQuestionIds(selected);
+                        pointsForm.setFieldsValue({ points: 10 });
+                        setPointsModalVisible(true);
                       }}
                     >
                       批量添加
@@ -1094,6 +1490,87 @@ function Exams() {
             </Spin>
           </TabPane>
         </Tabs>
+      </Modal>
+
+      {/* 分值输入弹窗 */}
+      <Modal
+        title={pendingQuestionIds.length > 0 ? '批量添加题目' : '添加题目'}
+        open={pointsModalVisible}
+        onOk={() => {
+          pointsForm.validateFields().then(values => {
+            const points = values.points || 10;
+            if (pendingQuestionIds.length > 0) {
+              // 批量添加
+              handleBatchAddQuestions(pendingQuestionIds, points);
+            } else if (pendingQuestionId) {
+              // 单个添加
+              handleAddQuestion(pendingQuestionId, points);
+            }
+            setPointsModalVisible(false);
+            pointsForm.resetFields();
+            setPendingQuestionId(null);
+            setPendingQuestionIds([]);
+          }).catch(() => {
+            // 表单验证失败
+          });
+        }}
+        onCancel={() => {
+          setPointsModalVisible(false);
+          pointsForm.resetFields();
+          setPendingQuestionId(null);
+          setPendingQuestionIds([]);
+        }}
+        okText="确定"
+        cancelText="取消"
+      >
+        <Form form={pointsForm} layout="vertical">
+          {(() => {
+            const currentQuestions = examQuestions[selectedExamId] || [];
+            const currentTotalPoints = currentQuestions.reduce((sum, eq) => sum + (eq.points || 0), 0);
+            const remainingPoints = selectedExamTotalScore - currentTotalPoints;
+            const questionCount = pendingQuestionIds.length > 0 ? pendingQuestionIds.length : 1;
+            
+            return (
+              <>
+                <Form.Item
+                  label={pendingQuestionIds.length > 0 ? `为 ${pendingQuestionIds.length} 道题目设置分值` : '设置分值'}
+                  name="points"
+                  rules={[
+                    { required: true, message: '请输入分值' },
+                    { type: 'number', min: 0, message: '分值不能小于0' },
+                    {
+                      validator: (_, value) => {
+                        if (value === undefined || value === null) {
+                          return Promise.resolve();
+                        }
+                        const newTotalPoints = currentTotalPoints + value * questionCount;
+                        if (newTotalPoints > selectedExamTotalScore) {
+                          return Promise.reject(new Error(`总分将超过考试总分 ${selectedExamTotalScore} 分（当前已用 ${currentTotalPoints} 分，剩余 ${remainingPoints} 分）`));
+                        }
+                        return Promise.resolve();
+                      },
+                    },
+                  ]}
+                  initialValue={10}
+                >
+                  <InputNumber
+                    min={0}
+                    max={remainingPoints > 0 ? Math.floor(remainingPoints / questionCount) : 0}
+                    style={{ width: '100%' }}
+                    placeholder="请输入分值（默认10分）"
+                  />
+                </Form.Item>
+                <div style={{ marginTop: -16, marginBottom: 8, fontSize: 12, color: '#999' }}>
+                  {remainingPoints > 0 ? (
+                    <span>剩余分数：<strong style={{ color: '#1890ff' }}>{remainingPoints}</strong> 分，最多可设置 <strong>{Math.floor(remainingPoints / questionCount)}</strong> 分/题</span>
+                  ) : (
+                    <span style={{ color: '#ff4d4f' }}>剩余分数不足，无法添加更多题目</span>
+                  )}
+                </div>
+              </>
+            );
+          })()}
+        </Form>
       </Modal>
     </div>
   );

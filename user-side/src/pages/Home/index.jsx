@@ -256,6 +256,25 @@ function Home() {
     });
   };
 
+  // 判断课程是否有章节和课时（有视频可看）
+  const hasValidContent = (courseId) => {
+    const stats = courseStats[courseId] || { chapters: 0, lessons: 0, resources: 0 };
+    // 只有当有章节且有课时时才认为有有效内容
+    return stats.chapters > 0 && stats.lessons > 0;
+  };
+
+  // 过滤出有有效内容的课程
+  const getValidCourses = (courses) => {
+    return courses.filter(course => hasValidContent(course.id));
+  };
+
+  // 判断分类是否有有效课程（有章节且有课时）
+  const hasValidCourses = (categoryId) => {
+    const courses = coursesByCategory[categoryId] || [];
+    const validCourses = getValidCourses(courses);
+    return validCourses.length > 0;
+  };
+
   if (loading) {
     return (
       <div className='home'>
@@ -273,100 +292,157 @@ function Home() {
           暂无分类数据
         </div>
       ) : (
-        categories.map(category => {
-          const courses = coursesByCategory[category.id] || [];
-          return (
-            <Card
-              key={category.id}
-              title={category.name}
-              extra={
-                courses.length > 0 && (
-                  <span
-                    className="view-all-link"
-                    onClick={() => handleViewAll(category.id, category.name)}
-                  >
-                    全部 &gt;
-                  </span>
-                )
-              }
-              className='course-card'
-            >
-              <div className='course-list'>
-                {courses.length > 0 ? (
-                  courses.map(course => {
-                    const progress = getCourseProgress(course.id);
-                    const stats = courseStats[course.id] || { chapters: 0, lessons: 0, resources: 0 };
-                    
-                    return (
-                      <Card
-                        key={course.id}
-                        className='course-item'
-                        hoverable
-                        onClick={() => handleCourseClick(course.id)}
-                        cover={
-                          <img
-                            draggable={false}
-                            alt={course.title}
-                            src={course.coverImage}
-                            style={{ 
-                              width: '100%', 
-                              height: '200px', 
-                              objectFit: 'cover' 
-                            }}
-                          />
-                        }
-                      >
-                        <Meta
-                          title={course.title}
-                          description={
-                            <div>
-                              <div style={{ 
-                                marginBottom: 12, 
-                                color: '#666',
-                                fontSize: '13px',
-                                lineHeight: '1.6',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                display: '-webkit-box',
-                                WebkitLineClamp: 2,
-                                WebkitBoxOrient: 'vertical',
-                                minHeight: '40px',
-                              }}>
-                                {course.description || '暂无描述'}
-                              </div>
-                              <div style={{ marginBottom: 8, fontSize: '12px' }}>
-                                <Tag color="blue" style={{ marginRight: 8 }}>
-                                  {stats.chapters} 个章节
-                                </Tag>
-                                <Tag color="green" style={{ marginRight: 8 }}>
-                                  {stats.lessons} 个课时
-                                </Tag>
-                                <Tag color="orange">
-                                  {stats.resources} 个资源
-                                </Tag>
-                              </div>
-                              {progress > 0 && (
-                                <div style={{ 
-                                  fontSize: '12px', 
-                                  color: '#1890ff',
-                                  marginTop: 8,
-                                }}>
-                                  学习进度：{progress}%
-                                </div>
-                              )}
+        categories
+          .filter(category => {
+            // 只显示有有效课程（有章节且有课时）的分类
+            return hasValidCourses(category.id);
+          })
+          .map(category => {
+            const courses = coursesByCategory[category.id] || [];
+            const validCourses = getValidCourses(courses);
+            
+            return (
+              <div key={category.id} className='category-section'>
+                <div className='category-header'>
+                  <h2 className='category-title'>{category.name}</h2>
+                  {validCourses.length > 0 && (
+                    <span
+                      className="view-all-link"
+                      onClick={() => handleViewAll(category.id, category.name)}
+                    >
+                      全部 &gt;
+                    </span>
+                  )}
+                </div>
+                <div className='course-list'>
+                  {validCourses.length > 0 ? (
+                    validCourses.map(course => {
+                      const progress = getCourseProgress(course.id);
+                      const stats = courseStats[course.id] || { chapters: 0, lessons: 0, resources: 0 };
+                      
+                      return (
+                        <Card
+                          key={course.id}
+                          className='course-item'
+                          hoverable
+                          onClick={() => handleCourseClick(course.id)}
+                          cover={
+                            <div style={{ 
+                              position: 'relative',
+                              width: '100%',
+                              height: '220px',
+                              overflow: 'hidden',
+                              background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)'
+                            }}>
+                              <img
+                                draggable={false}
+                                alt={course.title}
+                                src={course.coverImage}
+                                style={{ 
+                                  width: '100%', 
+                                  height: '100%', 
+                                  objectFit: 'cover',
+                                  display: 'block'
+                                }}
+                                onError={(e) => {
+                                  e.target.style.display = 'none';
+                                }}
+                              />
                             </div>
                           }
-                        />
-                      </Card>
-                    );
-                  })
-                ) : (
-                  <Empty description="该分类下暂无课程" />
-                )}
+                        >
+                          <Meta
+                            title={course.title}
+                            description={
+                              <div>
+                                <div style={{ 
+                                  marginBottom: 12, 
+                                  color: '#666',
+                                  fontSize: '13px',
+                                  lineHeight: '1.6',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  display: '-webkit-box',
+                                  WebkitLineClamp: 2,
+                                  WebkitBoxOrient: 'vertical',
+                                  minHeight: '40px',
+                                }}>
+                                  {course.description || '暂无描述'}
+                                </div>
+                                <div style={{ 
+                                  marginBottom: 12, 
+                                  fontSize: '12px',
+                                  display: 'flex',
+                                  gap: '8px',
+                                  flexWrap: 'wrap'
+                                }}>
+                                  <Tag 
+                                    color="blue" 
+                                    style={{ 
+                                      margin: 0,
+                                      borderRadius: '12px',
+                                      padding: '2px 10px',
+                                      border: 'none',
+                                      background: 'linear-gradient(135deg, #e6f7ff 0%, #bae7ff 100%)',
+                                      color: '#1890ff',
+                                      fontWeight: 500
+                                    }}
+                                  >
+                                    {stats.chapters} 个章节
+                                  </Tag>
+                                  <Tag 
+                                    color="green"
+                                    style={{ 
+                                      margin: 0,
+                                      borderRadius: '12px',
+                                      padding: '2px 10px',
+                                      border: 'none',
+                                      background: 'linear-gradient(135deg, #f6ffed 0%, #d9f7be 100%)',
+                                      color: '#52c41a',
+                                      fontWeight: 500
+                                    }}
+                                  >
+                                    {stats.lessons} 个课时
+                                  </Tag>
+                                </div>
+                                {progress > 0 && (
+                                  <div style={{ marginTop: 8 }}>
+                                    <div style={{ 
+                                      fontSize: '12px', 
+                                      color: '#595959',
+                                      marginBottom: 4,
+                                      fontWeight: 500
+                                    }}>
+                                      学习进度：{progress}%
+                                    </div>
+                                    <div style={{
+                                      width: '100%',
+                                      height: '6px',
+                                      background: '#f0f0f0',
+                                      borderRadius: '3px',
+                                      overflow: 'hidden'
+                                    }}>
+                                      <div style={{
+                                        width: `${progress}%`,
+                                        height: '100%',
+                                        background: 'linear-gradient(90deg, #1890ff 0%, #096dd9 100%)',
+                                        borderRadius: '3px',
+                                        transition: 'width 0.3s ease'
+                                      }} />
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            }
+                          />
+                        </Card>
+                      );
+                    })
+                  ) : null}
+                </div>
               </div>
-            </Card>
-          );
-        })
+            );
+          })
       )}
     </div>
   );

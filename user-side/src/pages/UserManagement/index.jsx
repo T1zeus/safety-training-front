@@ -1,46 +1,37 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { 
   Table, 
   Button, 
   Modal, 
   Form, 
   Input, 
-  Select, 
   message, 
   Space, 
-  Popconfirm,
   Tag,
   Card,
-  Descriptions
+  Switch,
 } from 'antd';
-import { PlusOutlined, EditOutlined, DeleteOutlined, KeyOutlined, UserOutlined, MailOutlined } from '@ant-design/icons';
+import { EditOutlined, UserOutlined } from '@ant-design/icons';
 
 import './index.less';
-
-const { Option } = Select;
+import { userService } from '../../services/user';
 
 function UserManagement() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
-  const [resetPasswordModalVisible, setResetPasswordModalVisible] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [form] = Form.useForm();
-  const [resetPasswordForm] = Form.useForm();
-  const hasLoadedRef = useRef(false); // 防止重复加载
+  const [pagination, setPagination] = useState({
+    current: 1,
+    pageSize: 10,
+    total: 0,
+  });
 
   useEffect(() => {
-    if (hasLoadedRef.current) {
-      return;
-    }
-    hasLoadedRef.current = true;
-    loadUsers();
-
-    // 清理函数
-    return () => {
-      hasLoadedRef.current = false;
-    };
+    loadUsers(pagination.current, pagination.pageSize);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 监听窗口大小变化
@@ -53,92 +44,111 @@ function UserManagement() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const loadUsers = () => {
+  const loadUsers = async (page = 1, pageSize = 10) => {
     setLoading(true);
     try {
-      const savedUsers = localStorage.getItem('user_list');
-      if (savedUsers) {
-        setUsers(JSON.parse(savedUsers));
-      } else {
-        setUsers([]);
+      // 根据 API 文档：GET /api/v1/user
+      const response = await userService.getUserList({
+        page,
+        page_size: pageSize,
+        sort: '-created_at',
+      });
+      
+      // 处理响应数据 - 根据 API 文档，响应格式为 { page_info: {...}, rows: [...] }
+      let responseData = [];
+      let total = 0;
+      
+      if (response.data && typeof response.data === 'object') {
+        // 根据 API 文档，响应结构为 { page_info: { page, page_size, total, page_count }, rows: [...] }
+        responseData = response.data.rows || [];
+        
+        // 从 page_info 获取总数
+        if (response.data.page_info && response.data.page_info.total !== undefined) {
+          total = response.data.page_info.total;
+        } else {
+          total = responseData.length || 0;
+        }
       }
+      
+      // 转换数据格式：后端格式 -> 前端格式
+      // 根据 API 文档，返回字段：id, name, display_name, owner, is_admin, blocked, created_at, updated_at
+      const usersData = responseData.map((user) => {
+        const isAdmin = user.is_admin === true || user.is_admin === 1 || user.is_admin === 'true' || user.is_admin === '1';
+        return {
+          id: user.id || user.name, // 用户ID或用户名作为唯一标识
+          username: user.name, // 用户名
+          name: user.display_name || user.name, // 显示名称（昵称）
+          owner: user.owner || '', // 所属组织
+          isAdmin: isAdmin, // 是否管理员
+          status: user.blocked ? 'inactive' : 'active', // 状态
+          createTime: user.created_at || '-', // 创建时间
+          updatedAt: user.updated_at || '-', // 更新时间
+        };
+      });
+
+      setUsers(usersData);
+      setPagination({
+        current: page,
+        pageSize,
+        total,
+      });
     } catch (error) {
-      message.error('加载用户列表失败');
+      message.error(error.message || '加载用户列表失败');
+      setUsers([]);
+      setPagination({
+        current: page,
+        pageSize,
+        total: 0,
+      });
     } finally {
       setLoading(false);
     }
   };
 
-  const handleAdd = () => {
-    setEditingUser(null);
-    form.resetFields();
-    setModalVisible(true);
-  };
-
-  const handleEdit = (record) => {
+  const handleEdit = async (record) => {
     setEditingUser(record);
-    form.setFieldsValue(record);
-    setModalVisible(true);
-  };
-
-  const handleDelete = (id) => {
     try {
-      const newUsers = users.filter(user => user.id !== id);
-      localStorage.setItem('user_list', JSON.stringify(newUsers));
-      setUsers(newUsers);
-      message.success('删除成功');
+      // 获取用户详情
+      // 根据 API 文档，返回字段：id, name, display_name, owner, is_admin, blocked, created_at, updated_at
+      const response = await userService.getUserDetail(record.username);
+      const userData = response.data || {};
+      
+      form.setFieldsValue({
+        username: userData.name || record.username,
+        name: userData.display_name || userData.name || record.name,
+        blocked: userData.blocked || record.status === 'inactive',
+      });
+      setModalVisible(true);
     } catch (error) {
-      message.error('删除失败');
+      // 如果获取详情失败，使用列表中的数据
+      form.setFieldsValue({
+        username: record.username,
+        name: record.name,
+        blocked: record.status === 'inactive',
+      });
+      setModalVisible(true);
     }
   };
 
-  const handleResetPassword = (record) => {
-    setEditingUser(record);
-    resetPasswordForm.resetFields();
-    setResetPasswordModalVisible(true);
-  };
-
-  const handleSubmit = (values) => {
+  const handleSubmit = async (values) => {
     try {
-      if (editingUser) {
-        const newUsers = users.map(user => 
-          user.id === editingUser.id ? { ...user, ...values } : user
-        );
-        localStorage.setItem('user_list', JSON.stringify(newUsers));
-        setUsers(newUsers);
-        message.success('更新成功');
-      } else {
-        // 检查用户名是否已存在
-        const existingUser = users.find(user => user.username === values.username);
-        if (existingUser) {
-          message.error('用户名已存在');
-          return;
-        }
-
-        const newUser = {
-          id: Date.now(),
-          ...values,
-          status: 'active',
-        };
-        const newUsers = [...users, newUser];
-        localStorage.setItem('user_list', JSON.stringify(newUsers));
-        setUsers(newUsers);
-        message.success('创建成功');
+      if (!editingUser) {
+        message.warning('用户创建功能暂不支持，用户将通过 OAuth2 登录时自动创建');
+        return;
       }
+      
+      // 根据 API 文档，只支持更新 blocked 字段
+      const updateParams = {
+        blocked: values.blocked || false,
+      };
+      
+      await userService.updateUser(editingUser.username, updateParams);
+      message.success('更新成功');
       setModalVisible(false);
       form.resetFields();
+      loadUsers(pagination.current, pagination.pageSize);
     } catch (error) {
-      message.error(editingUser ? '更新失败' : '创建失败');
-    }
-  };
-
-  const handleResetPasswordSubmit = (values) => {
-    try {
-      message.success('密码重置成功');
-      setResetPasswordModalVisible(false);
-      resetPasswordForm.resetFields();
-    } catch (error) {
-      message.error('密码重置失败');
+      message.error(error.message || '更新失败');
     }
   };
 
@@ -149,14 +159,14 @@ function UserManagement() {
       key: 'username',
     },
     {
-      title: '姓名',
+      title: '昵称',
       dataIndex: 'name',
       key: 'name',
     },
     {
-      title: '邮箱',
-      dataIndex: 'email',
-      key: 'email',
+      title: '所属组织',
+      dataIndex: 'owner',
+      key: 'owner',
     },
     {
       title: '角色',
@@ -179,6 +189,11 @@ function UserManagement() {
       ),
     },
     {
+      title: '创建时间',
+      dataIndex: 'createTime',
+      key: 'createTime',
+    },
+    {
       title: '操作',
       key: 'action',
       render: (_, record) => (
@@ -190,23 +205,6 @@ function UserManagement() {
           >
             编辑
           </Button>
-          <Button 
-            type="link" 
-            icon={<KeyOutlined />} 
-            onClick={() => handleResetPassword(record)}
-          >
-            重置密码
-          </Button>
-          <Popconfirm
-            title="确定要删除这个用户吗？"
-            onConfirm={() => handleDelete(record.id)}
-            okText="确定"
-            cancelText="取消"
-          >
-            <Button type="link" danger icon={<DeleteOutlined />}>
-              删除
-            </Button>
-          </Popconfirm>
         </Space>
       ),
     },
@@ -235,9 +233,8 @@ function UserManagement() {
             </div>
             <div className="user-card-body">
               <div className="user-detail-item">
-                <MailOutlined className="detail-icon" />
-                <span className="detail-label">邮箱：</span>
-                <span className="detail-value">{user.email}</span>
+                <span className="detail-label">所属组织：</span>
+                <span className="detail-value">{user.owner || '-'}</span>
               </div>
             </div>
             <div className="user-card-actions">
@@ -249,24 +246,6 @@ function UserManagement() {
               >
                 编辑
               </Button>
-              <Button 
-                type="link" 
-                icon={<KeyOutlined />} 
-                onClick={() => handleResetPassword(user)}
-                className="action-btn"
-              >
-                重置密码
-              </Button>
-              <Popconfirm
-                title="确定要删除这个用户吗？"
-                onConfirm={() => handleDelete(user.id)}
-                okText="确定"
-                cancelText="取消"
-              >
-                <Button type="link" danger icon={<DeleteOutlined />} className="action-btn">
-                  删除
-                </Button>
-              </Popconfirm>
             </div>
           </Card>
         ))}
@@ -278,9 +257,10 @@ function UserManagement() {
     <div className={`user-management ${isMobile ? 'mobile-view' : ''}`}>
       <div className="page-header">
         <h2>用户管理</h2>
-        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd} className="add-user-btn">
+        {/* 注意：根据 API 文档，没有创建用户接口，用户通过 OAuth2 登录时自动创建 */}
+        {/* <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd} className="add-user-btn">
           {isMobile ? '添加' : '添加用户'}
-        </Button>
+        </Button> */}
       </div>
 
       {isMobile ? (
@@ -300,16 +280,21 @@ function UserManagement() {
           rowKey="id"
           loading={loading}
           pagination={{
-            pageSize: 10,
+            current: pagination.current,
+            pageSize: pagination.pageSize,
+            total: pagination.total,
             showTotal: (total) => `共 ${total} 条记录`,
+            onChange: (page, pageSize) => {
+              loadUsers(page, pageSize);
+            },
           }}
           scroll={{ x: 'max-content' }}
         />
       )}
 
-      {/* 添加/编辑用户弹窗 */}
+      {/* 编辑用户弹窗 - 注意：根据 API 文档，没有创建用户接口，只支持编辑 */}
       <Modal
-        title={editingUser ? '编辑用户' : '添加用户'}
+        title="编辑用户"
         open={modalVisible}
         onCancel={() => {
           setModalVisible(false);
@@ -331,94 +316,27 @@ function UserManagement() {
             label="用户名"
             rules={[{ required: true, message: '请输入用户名' }]}
           >
-            <Input placeholder="请输入用户名" disabled={!!editingUser} />
+            <Input placeholder="请输入用户名" disabled={true} />
           </Form.Item>
           <Form.Item
             name="name"
-            label="姓名"
-            rules={[{ required: true, message: '请输入姓名' }]}
+            label="昵称（显示名称）"
+            rules={[{ required: true, message: '请输入昵称' }]}
           >
-            <Input placeholder="请输入姓名" />
+            <Input placeholder="请输入昵称" disabled={true} />
           </Form.Item>
           <Form.Item
-            name="email"
-            label="邮箱"
-            rules={[
-              { required: true, message: '请输入邮箱' },
-              { type: 'email', message: '请输入正确的邮箱格式' },
-            ]}
+            name="blocked"
+            label="状态"
+            valuePropName="checked"
           >
-            <Input placeholder="请输入邮箱" />
+            <Switch checkedChildren="禁用" unCheckedChildren="启用" />
           </Form.Item>
-          <Form.Item
-            name="isAdmin"
-            label="角色"
-            rules={[{ required: true, message: '请选择角色' }]}
-          >
-            <Select placeholder="请选择角色">
-              <Option value={false}>员工</Option>
-              <Option value={true}>管理员</Option>
-            </Select>
-          </Form.Item>
-          {!editingUser && (
-            <Form.Item
-              name="password"
-              label="密码"
-              rules={[{ required: true, message: '请输入密码' }]}
-            >
-              <Input.Password placeholder="请输入密码" />
-            </Form.Item>
-          )}
-        </Form>
-      </Modal>
-
-      {/* 重置密码弹窗 */}
-      <Modal
-        title="重置密码"
-        open={resetPasswordModalVisible}
-        onCancel={() => {
-          setResetPasswordModalVisible(false);
-          resetPasswordForm.resetFields();
-        }}
-        onOk={() => resetPasswordForm.submit()}
-        okText="确认"
-        cancelText="取消"
-        width={isMobile ? '90%' : 520}
-        className="user-modal"
-      >
-        <Form
-          form={resetPasswordForm}
-          layout="vertical"
-          onFinish={handleResetPasswordSubmit}
-        >
-          <Form.Item
-            name="password"
-            label="新密码"
-            rules={[
-              { required: true, message: '请输入新密码' },
-              { min: 6, message: '密码长度至少6位' },
-            ]}
-          >
-            <Input.Password placeholder="请输入新密码" />
-          </Form.Item>
-          <Form.Item
-            name="confirmPassword"
-            label="确认密码"
-            dependencies={['password']}
-            rules={[
-              { required: true, message: '请确认密码' },
-              ({ getFieldValue }) => ({
-                validator(_, value) {
-                  if (!value || getFieldValue('password') === value) {
-                    return Promise.resolve();
-                  }
-                  return Promise.reject(new Error('两次输入的密码不一致'));
-                },
-              }),
-            ]}
-          >
-            <Input.Password placeholder="请再次输入密码" />
-          </Form.Item>
+          <div style={{ padding: '12px', background: '#f5f5f5', borderRadius: 4, marginTop: 16 }}>
+            <p style={{ margin: 0, color: '#666', fontSize: '12px' }}>
+              注意：根据 API 文档，只能修改用户的禁用状态（blocked）。用户名和昵称不可修改。
+            </p>
+          </div>
         </Form>
       </Modal>
     </div>

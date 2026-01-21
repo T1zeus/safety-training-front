@@ -29,5 +29,10 @@ export const examService = {
     deleteExam: (id) => {
         return api.delete(`/exam/${id}`);
     },
+    
+    // 获取考试题目列表（含题目详情）
+    getExamQuestions: (id) => {
+        return api.get(`/exam/${id}/questions`);
+    },
 };
 

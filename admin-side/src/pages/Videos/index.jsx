@@ -29,6 +29,8 @@ import {
   FileOutlined,
   PlayCircleOutlined,
   InboxOutlined,
+  UploadOutlined,
+  PictureOutlined,
 } from '@ant-design/icons';
 
 import './index.less';
@@ -37,6 +39,7 @@ import { categoryService } from '../../services/category';
 import { chapterService } from '../../services/chapter';
 import { lessonService } from '../../services/lesson';
 import { resourceService } from '../../services/resource';
+import OSS from 'ali-oss';
 
 const { Option } = Select;
 const { TextArea } = Input;
@@ -85,29 +88,61 @@ function Courses() {
     total: 0,
   });
   const [selectedCategory, setSelectedCategory] = useState(null);
+  const [coverResources, setCoverResources] = useState([]); // 图片资源列表（用于封面选择）
+  const [coverResourcesLoading, setCoverResourcesLoading] = useState(false);
+  const [coverUploading, setCoverUploading] = useState(false); // 封面图片上传状态
+  const [coverFile, setCoverFile] = useState(null); // 待上传的封面图片文件
+  const [coverPreview, setCoverPreview] = useState(null); // 封面预览图URL
 
   useEffect(() => {
     // 只在组件挂载时加载一次
     loadCategories();
     loadCourses(pagination.current, pagination.pageSize);
+    loadCoverResources(); // 加载图片资源列表
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const loadCoverResources = async () => {
+    setCoverResourcesLoading(true);
+    try {
+      // 根据 API 文档：GET /api/v1/resource
+      // Query参数：related_type, related_id, all, page, page_size, sort, type
+      const response = await resourceService.getResourceList({
+        type: 2, // 图片类型：2=图片
+        all: true,
+      });
+      
+      // 根据 API 文档，响应格式为：{ code, message, data: { page_info: {...}, rows: [...] } }
+      let responseData = [];
+      if (response.data && typeof response.data === 'object') {
+        // 严格按照 API 文档格式解析
+        responseData = response.data.rows || [];
+      }
+      
+      setCoverResources(responseData);
+    } catch (error) {
+      console.error('加载图片资源列表失败:', error);
+      setCoverResources([]);
+    } finally {
+      setCoverResourcesLoading(false);
+    }
+  };
 
   const loadCategories = async () => {
     setCategoryLoading(true);
     try {
+      // 根据 API 文档：GET /api/v1/category
+      // Query参数：all=true 表示获取全部分类
       const response = await categoryService.getCategoryList({
         all: true,
         sort: 'order',
       });
       
+      // 根据 API 文档，响应格式为：{ code, message, data: { page_info: {...}, rows: [...] } }
       let responseData = [];
-      if (Array.isArray(response.data)) {
-        responseData = response.data;
-      } else if (response.data && typeof response.data === 'object') {
-        // 支持多种后端数据结构
-        // 根据API文档，可能是 { rows: [...], page_info: { total: ... } } 或其他格式
-        responseData = response.data.rows || response.data.data || response.data.items || [];
+      if (response.data && typeof response.data === 'object') {
+        // 严格按照 API 文档格式解析
+        responseData = response.data.rows || [];
       }
       
       const categoriesData = responseData.map(cat => {
@@ -133,6 +168,8 @@ function Courses() {
   const loadCourses = async (page = 1, pageSize = 10) => {
     setLoading(true);
     try {
+      // 根据 API 文档：GET /api/v1/course
+      // Query参数：page, page_size, sort, category_id, title（模糊查询）, all
       const params = {
         page,
         page_size: pageSize,
@@ -145,68 +182,45 @@ function Courses() {
 
       const response = await courseService.getCourseList(params);
       
+      // 根据 API 文档，响应格式为：{ code, message, data: { page_info: {...}, rows: [...] } }
       let responseData = [];
       let total = 0;
       
-      if (Array.isArray(response.data)) {
-        responseData = response.data;
-        total = response.data.length;
-      } else if (response.data && typeof response.data === 'object') {
-        // 支持多种后端数据结构
-        // 1. {rows: [...], page_info: {total: ...}}
-        // 2. {data: [...], total: ...}
-        // 3. {items: [...], total: ...}
-        responseData = response.data.rows || response.data.data || response.data.items || [];
+      if (response.data && typeof response.data === 'object') {
+        // 严格按照 API 文档格式解析
+        responseData = response.data.rows || [];
         
-        // 从 page_info 或直接获取总数
+        // 从 page_info 获取总数
         if (response.data.page_info && response.data.page_info.total !== undefined) {
           total = response.data.page_info.total;
         } else {
-          total = response.data.total || responseData.length || 0;
+          total = responseData.length || 0;
         }
       }
       
+      // 根据 API 文档，rows 中的字段：id, title, description, cover_id, cover_url, categories: [{ id, name }], created_at, updated_at, created_by, updated_by
       const coursesData = responseData.map(course => {
-        // 处理分类ID
-        // 后端可能返回 categories（对象数组）或 category_ids（ID数组）
+        // 处理分类ID - 根据 API 文档，categories 是对象数组，每个对象包含 id 和 name
         let categoryIds = [];
-        
-        // 优先处理 categories 字段（对象数组）
         if (course.categories && Array.isArray(course.categories)) {
           // 从 categories 对象数组中提取 id
           categoryIds = course.categories
-            .map(cat => cat.id || cat.category_id)
+            .map(cat => cat.id)
             .filter(id => id)
             .map(id => String(id));
-        } 
-        // 如果没有 categories，尝试使用 category_ids
-        else if (course.category_ids) {
-          if (Array.isArray(course.category_ids)) {
-            categoryIds = course.category_ids.map(id => String(id)).filter(id => id);
-          } else if (typeof course.category_ids === 'string') {
-            try {
-              const parsed = JSON.parse(course.category_ids);
-              categoryIds = Array.isArray(parsed) 
-                ? parsed.map(id => String(id)).filter(id => id)
-                : [String(course.category_ids)];
-            } catch (e) {
-              categoryIds = [String(course.category_ids)];
-            }
-          }
-        }
-        // 兼容 categoryIds（驼峰命名）
-        else if (course.categoryIds && Array.isArray(course.categoryIds)) {
-          categoryIds = course.categoryIds.map(id => String(id)).filter(id => id);
         }
         
         return {
-          id: course.id,
-          title: course.title,
-          description: course.description || '-',
-          coverImage: course.cover_image || course.cover_url || course.cover_id, // 兼容后端可能返回的字段名
-          coverId: course.cover_id || course.cover_image, // 保存资源ID
-          categoryIds: categoryIds, // 确保是字符串数组
-          createTime: course.created_at || course.create_time || '-',
+          id: course.id, // 课程ID
+          title: course.title, // 课程标题
+          description: course.description || '-', // 课程描述
+          coverImage: course.cover_url || null, // 封面图片URL（用于显示）
+          coverId: course.cover_id || null, // 封面图片资源ID（UUID格式）
+          categoryIds: categoryIds, // 分类ID列表（字符串数组）
+          createTime: course.created_at || '-', // 创建时间
+          updatedAt: course.updated_at || '-', // 更新时间
+          createdBy: course.created_by || '-', // 创建人
+          updatedBy: course.updated_by || '-', // 更新人
         };
       });
 
@@ -232,20 +246,22 @@ function Courses() {
 
   const loadChapters = async (courseId) => {
     try {
+      // 根据 API 文档：GET /api/v1/chapter
+      // Query参数：page, page_size, sort, course_id, title（模糊查询）, all
       const response = await chapterService.getChapterList({
         course_id: courseId,
         all: true,
         sort: 'order',
       });
       
+      // 根据 API 文档，响应格式为：{ code, message, data: { page_info: {...}, rows: [...] } }
       let responseData = [];
-      if (Array.isArray(response.data)) {
-        responseData = response.data;
-      } else if (response.data && typeof response.data === 'object') {
-        // 支持多种后端数据结构
-        responseData = response.data.rows || response.data.data || response.data.items || [];
+      if (response.data && typeof response.data === 'object') {
+        // 严格按照 API 文档格式解析
+        responseData = response.data.rows || [];
       }
       
+      // 根据 API 文档，rows 中的字段：id, course_id, title, description, order, created_at, updated_at, created_by, updated_by
       setChapters(responseData);
       
       // 加载每个章节的课时
@@ -261,20 +277,22 @@ function Courses() {
 
   const loadLessons = async (chapterId) => {
     try {
+      // 根据 API 文档：GET /api/v1/lesson
+      // Query参数：page, page_size, sort, chapter_id, title（模糊查询）, all
       const response = await lessonService.getLessonList({
         chapter_id: chapterId,
         all: true,
         sort: 'order',
       });
       
+      // 根据 API 文档，响应格式为：{ code, message, data: { page_info: {...}, rows: [...] } }
       let responseData = [];
-      if (Array.isArray(response.data)) {
-        responseData = response.data;
-      } else if (response.data && typeof response.data === 'object') {
-        // 支持多种后端数据结构
-        responseData = response.data.rows || response.data.data || response.data.items || [];
+      if (response.data && typeof response.data === 'object') {
+        // 严格按照 API 文档格式解析
+        responseData = response.data.rows || [];
       }
       
+      // 根据 API 文档，rows 中的字段：id, chapter_id, title, description, cover_id, cover_url, order, created_at, updated_at, created_by, updated_by
       setLessons(prev => ({
         ...prev,
         [chapterId]: responseData,
@@ -296,20 +314,22 @@ function Courses() {
 
   const loadResources = async (lessonId) => {
     try {
+      // 根据 API 文档：GET /api/v1/resource
+      // Query参数：related_type（枚举：chapter, course, lesson）, related_id（UUID格式）, all, page, page_size, sort
       const response = await resourceService.getResourceList({
         related_type: 'lesson', // 关联类型：课时
-        related_id: lessonId, // 关联ID：课时ID
+        related_id: lessonId, // 关联ID：课时ID（UUID格式）
         all: true,
       });
       
+      // 根据 API 文档，响应格式为：{ code, message, data: { page_info: {...}, rows: [...] } }
       let responseData = [];
-      if (Array.isArray(response.data)) {
-        responseData = response.data;
-      } else if (response.data && typeof response.data === 'object') {
-        // 支持多种后端数据结构
-        responseData = response.data.rows || response.data.data || response.data.items || [];
+      if (response.data && typeof response.data === 'object') {
+        // 严格按照 API 文档格式解析
+        responseData = response.data.rows || [];
       }
       
+      // 根据 API 文档，rows 中的字段：id, title, description, related_type, related_id, type, source, source_id, duration, cover_image, url, source_status, created_at, updated_at, created_by, updated_by
       setResources(prev => ({
         ...prev,
         [lessonId]: responseData,
@@ -327,42 +347,27 @@ function Courses() {
   const handleAdd = () => {
     setEditingCourse(null);
     form.resetFields();
+    setCoverFile(null);
+    setCoverPreview(null);
     setModalVisible(true);
   };
 
   const handleEdit = async (record) => {
     setEditingCourse(record);
     try {
+      // 根据 API 文档：GET /api/v1/course/{id}
       // 获取最新的课程详情，确保获取到正确的分类关联
       const response = await courseService.getCourseDetail(record.id);
       const courseData = response.data || {};
       
-      // 处理分类ID
-      // 后端可能返回 categories（对象数组）或 category_ids（ID数组）
+      // 根据 API 文档，categories 是对象数组，每个对象包含 id 和 name
       let categoryIds = [];
-      
-      // 优先处理 categories 字段（对象数组）
       if (courseData.categories && Array.isArray(courseData.categories)) {
         // 从 categories 对象数组中提取 id
         categoryIds = courseData.categories
-          .map(cat => cat.id || cat.category_id)
+          .map(cat => cat.id)
           .filter(id => id)
           .map(id => String(id));
-      } 
-      // 如果没有 categories，尝试使用 category_ids
-      else if (courseData.category_ids) {
-        if (Array.isArray(courseData.category_ids)) {
-          categoryIds = courseData.category_ids.map(id => String(id)).filter(id => id);
-        } else if (typeof courseData.category_ids === 'string') {
-          try {
-            const parsed = JSON.parse(courseData.category_ids);
-            categoryIds = Array.isArray(parsed) 
-              ? parsed.map(id => String(id)).filter(id => id)
-              : [String(courseData.category_ids)];
-          } catch (e) {
-            categoryIds = [String(courseData.category_ids)];
-          }
-        }
       }
       // 如果详情中没有，使用列表数据
       else if (record.categoryIds && Array.isArray(record.categoryIds)) {
@@ -372,9 +377,32 @@ function Courses() {
       form.setFieldsValue({
         title: courseData.title || record.title,
         description: courseData.description || record.description,
-        cover_image: courseData.cover_id || courseData.cover_image || record.coverId || record.coverImage,
+        cover_id: courseData.cover_id || record.coverId, // 使用 cover_id 字段名（UUID格式）
         category_ids: categoryIds,
       });
+      setCoverFile(null);
+      // 优先使用 cover_url，如果没有则尝试通过 cover_id 获取资源详情
+      if (courseData.cover_url) {
+        setCoverPreview(courseData.cover_url);
+      } else if (record.coverImage) {
+        setCoverPreview(record.coverImage);
+      } else if (courseData.cover_id || record.coverId) {
+        // 如果有 cover_id，尝试获取资源详情来获取 URL
+        try {
+          const coverId = courseData.cover_id || record.coverId;
+          const resourceDetail = await resourceService.getResourceDetail(coverId);
+          if (resourceDetail.data && resourceDetail.data.url) {
+            setCoverPreview(resourceDetail.data.url);
+          } else {
+            setCoverPreview(null);
+          }
+        } catch (e) {
+          console.error('获取封面资源详情失败:', e);
+          setCoverPreview(null);
+        }
+      } else {
+        setCoverPreview(null);
+      }
       setModalVisible(true);
     } catch (error) {
       console.error('获取课程详情失败，使用列表数据:', error);
@@ -383,9 +411,11 @@ function Courses() {
       form.setFieldsValue({
         title: record.title,
         description: record.description,
-        cover_image: record.coverId || record.coverImage,
+        cover_id: record.coverId, // 使用 cover_id 字段名（UUID格式）
         category_ids: categoryIds,
       });
+      setCoverFile(null);
+      setCoverPreview(record.coverImage || null);
       setModalVisible(true);
     }
   };
@@ -411,32 +441,14 @@ function Courses() {
       const courseDetail = await courseService.getCourseDetail(record.id);
       const courseData = courseDetail.data || {};
       
-      // 处理分类ID
-      // 后端可能返回 categories（对象数组）或 category_ids（ID数组）
+      // 根据 API 文档，categories 是对象数组，每个对象包含 id 和 name
       let categoryIds = [];
-      
-      // 优先处理 categories 字段（对象数组）
       if (courseData.categories && Array.isArray(courseData.categories)) {
         // 从 categories 对象数组中提取 id
         categoryIds = courseData.categories
-          .map(cat => cat.id || cat.category_id)
+          .map(cat => cat.id)
           .filter(id => id)
           .map(id => String(id));
-      } 
-      // 如果没有 categories，尝试使用 category_ids
-      else if (courseData.category_ids) {
-        if (Array.isArray(courseData.category_ids)) {
-          categoryIds = courseData.category_ids.map(id => String(id)).filter(id => id);
-        } else if (typeof courseData.category_ids === 'string') {
-          try {
-            const parsed = JSON.parse(courseData.category_ids);
-            categoryIds = Array.isArray(parsed) 
-              ? parsed.map(id => String(id)).filter(id => id)
-              : [String(courseData.category_ids)];
-          } catch (e) {
-            categoryIds = [String(courseData.category_ids)];
-          }
-        }
       }
       // 如果详情中没有，使用列表数据
       else if (record.categoryIds && Array.isArray(record.categoryIds)) {
@@ -462,6 +474,128 @@ function Courses() {
     }
   };
 
+  // 处理封面图片上传
+  const handleCoverUpload = async (file) => {
+    setCoverUploading(true);
+    setCoverFile(file);
+    // 先设置本地预览
+    setCoverPreview(URL.createObjectURL(file));
+    
+    try {
+      // 根据 API 文档：POST /api/v1/resource
+      // 创建图片资源
+      const createParams = {
+        related_type: 'course', // 关联类型：课程
+        related_id: editingCourse?.id || null, // 如果是编辑模式，关联课程ID；创建模式为null
+        title: file.name || '课程封面',
+        type: 2, // 图片类型：2=图片
+        source: 'vod', // 阿里云VOD
+        file_name: file.name,
+      };
+      
+      const response = await resourceService.createResource(createParams);
+      
+      if (response.data && response.data.id) {
+        // 根据 API 文档，返回：{ code, message, data: { id, source_id, upload_address, upload_auth } }
+        const resourceId = response.data.id;
+        const uploadAddress = response.data.upload_address;
+        const uploadAuth = response.data.upload_auth;
+        
+        console.log('上传凭证信息:', {
+          uploadAddress: uploadAddress?.substring(0, 100) + '...',
+          uploadAuth: uploadAuth?.substring(0, 50) + '...',
+        });
+        
+        // 解析 uploadAddress 和 uploadAuth（都是 base64 编码的 JSON 字符串）
+        if (uploadAddress && uploadAuth) {
+          try {
+            // 解析 uploadAddress
+            const decodedAddress = atob(uploadAddress);
+            const addressData = JSON.parse(decodedAddress);
+            console.log('解析后的 uploadAddress:', addressData);
+            
+            // 解析 uploadAuth
+            const decodedAuth = atob(uploadAuth);
+            const authData = JSON.parse(decodedAuth);
+            console.log('解析后的 uploadAuth:', authData);
+            
+            // 提取 OSS 配置信息
+            const endpoint = addressData.Endpoint || addressData.endpoint;
+            const bucket = addressData.Bucket || addressData.bucket;
+            const object = addressData.Object || addressData.object || addressData.FileName || addressData.fileName;
+            
+            // 提取 STS 凭证信息
+            const accessKeyId = authData.AccessKeyId || authData.accessKeyId;
+            const accessKeySecret = authData.AccessKeySecret || authData.accessKeySecret;
+            const securityToken = authData.SecurityToken || authData.securityToken;
+            
+            if (endpoint && bucket && object && accessKeyId && accessKeySecret && securityToken) {
+              // 使用 ali-oss SDK 上传文件
+              const client = new OSS({
+                region: addressData.Region || addressData.region || 'cn-shanghai',
+                accessKeyId: accessKeyId,
+                accessKeySecret: accessKeySecret,
+                stsToken: securityToken,
+                bucket: bucket,
+                endpoint: endpoint,
+              });
+              
+              // 上传文件
+              const uploadResult = await client.put(object, file, {
+                mime: file.type || 'image/jpeg',
+              });
+              
+              console.log('上传成功:', uploadResult);
+              
+              // 上传成功，设置封面ID
+              form.setFieldsValue({ cover_id: resourceId });
+              message.success('封面图片上传成功');
+              
+              // 重新加载图片资源列表
+              await loadCoverResources();
+            } else {
+              throw new Error('上传凭证信息不完整');
+            }
+          } catch (uploadError) {
+            // 上传出错，但仍然创建了资源，设置资源ID
+            console.error('上传到阿里云VOD出错:', uploadError);
+            form.setFieldsValue({ cover_id: resourceId });
+            message.warning('资源已创建，但图片上传到阿里云VOD出错: ' + (uploadError.message || '未知错误'));
+            
+            // 重新加载图片资源列表
+            await loadCoverResources();
+          }
+        } else {
+          // 如果没有上传凭证，直接设置资源ID
+          form.setFieldsValue({ cover_id: resourceId });
+          message.success('封面资源已创建');
+          
+          // 重新加载图片资源列表
+          await loadCoverResources();
+        }
+      } else {
+        throw new Error('创建资源失败：未返回资源ID');
+      }
+    } catch (error) {
+      console.error('上传封面失败:', error);
+      message.error(error.message || '上传封面失败');
+      setCoverFile(null);
+      setCoverPreview(null);
+      form.setFieldsValue({ cover_id: undefined });
+    } finally {
+      setCoverUploading(false);
+    }
+    
+    return false; // 阻止自动上传
+  };
+
+  // 处理封面图片移除
+  const handleCoverRemove = () => {
+    setCoverFile(null);
+    setCoverPreview(null);
+    form.setFieldsValue({ cover_id: undefined });
+  };
+
   const handleSubmit = async (values) => {
     try {
       // 确保 category_ids 是字符串数组格式（UUID格式）
@@ -476,44 +610,68 @@ function Courses() {
         // 更新课程
         // 根据API文档，更新时传入 category_ids 会全量替换
         const updateParams = {
-          title: values.title,
-          description: values.description || '',
-          ...(values.cover_image && { cover_id: values.cover_image }),
+          ...(values.title && { title: values.title }),
+          ...(values.description !== undefined && { description: values.description || '' }),
+          ...(values.cover_id && { cover_id: values.cover_id }),
         };
         
-        // 只有在有分类ID时才添加 category_ids 字段
-        // 如果传入空数组，会清空所有分类关联
-        if (categoryIds.length > 0) {
+        // 根据API文档，category_ids 传入则全量替换
+        // 如果用户选择了分类，传入数组；如果清空了，传入空数组以清空关联
+        // 注意：如果不传 category_ids，则不会更新分类关联
+        if (values.category_ids !== undefined) {
           updateParams.category_ids = categoryIds;
-        } else {
-          // 如果用户清空了所有分类，传入空数组以清空关联
-          updateParams.category_ids = [];
         }
         
         await courseService.updateCourse(editingCourse.id, updateParams);
         message.success('更新成功');
+        
+        // 如果更新了封面，重新获取课程详情以获取最新的 cover_url
+        if (updateParams.cover_id) {
+          try {
+            const updatedCourseDetail = await courseService.getCourseDetail(editingCourse.id);
+            const updatedCourseData = updatedCourseDetail.data || {};
+            if (updatedCourseData.cover_url) {
+              // 使用最新的 cover_url 作为预览
+              setCoverPreview(updatedCourseData.cover_url);
+            } else if (updateParams.cover_id) {
+              // 如果没有 cover_url，尝试通过 cover_id 获取资源详情
+              try {
+                const resourceDetail = await resourceService.getResourceDetail(updateParams.cover_id);
+                if (resourceDetail.data && resourceDetail.data.url) {
+                  setCoverPreview(resourceDetail.data.url);
+                }
+              } catch (e) {
+                console.error('获取更新后的封面资源详情失败:', e);
+              }
+            }
+          } catch (e) {
+            console.error('获取更新后的课程详情失败:', e);
+          }
+        }
+        
         setModalVisible(false);
         form.resetFields();
+        setCoverFile(null);
+        // 注意：不要立即清空 coverPreview，因为上面可能已经设置了新的 URL
         
-        // 重新加载列表以显示更新后的分类关联
+        // 重新加载列表以显示更新后的分类关联和封面
         await loadCourses(pagination.current, pagination.pageSize);
       } else {
         // 创建课程
+        // 根据API文档，title 是必需字段，其他字段都是可选的
         const createParams = {
-          title: values.title,
-          description: values.description || '',
-          ...(values.cover_image && { cover_id: values.cover_image }),
+          title: values.title, // 必需字段
+          ...(values.description && { description: values.description }),
+          ...(values.cover_id && { cover_id: values.cover_id }),
+          ...(categoryIds.length > 0 && { category_ids: categoryIds }),
         };
-        
-        // 只有在有分类ID时才添加 category_ids 字段
-        if (categoryIds.length > 0) {
-          createParams.category_ids = categoryIds;
-        }
         
         await courseService.createCourse(createParams);
         message.success('创建成功');
         setModalVisible(false);
         form.resetFields();
+        setCoverFile(null);
+        setCoverPreview(null);
         loadCourses(pagination.current, pagination.pageSize);
       }
     } catch (error) {
@@ -535,14 +693,30 @@ function Courses() {
     setChapterModalVisible(true);
   };
 
-  const handleEditChapter = (chapter) => {
+  const handleEditChapter = async (chapter) => {
     setEditingChapter(chapter);
-    chapterForm.setFieldsValue({
-      title: chapter.title,
-      description: chapter.description,
-      order: chapter.order || 0,
-    });
-    setChapterModalVisible(true);
+    try {
+      // 根据 API 文档：GET /api/v1/chapter/{id}
+      // 获取章节详情以确保数据是最新的
+      const response = await chapterService.getChapterDetail(chapter.id);
+      const chapterData = response.data || {};
+      
+      chapterForm.setFieldsValue({
+        title: chapterData.title || chapter.title,
+        description: chapterData.description || chapter.description,
+        order: chapterData.order !== undefined ? chapterData.order : (chapter.order || 0),
+      });
+      setChapterModalVisible(true);
+    } catch (error) {
+      // 如果获取详情失败，使用列表中的数据
+      console.error('获取章节详情失败，使用列表数据:', error);
+      chapterForm.setFieldsValue({
+        title: chapter.title,
+        description: chapter.description,
+        order: chapter.order || 0,
+      });
+      setChapterModalVisible(true);
+    }
   };
 
   const handleDeleteChapter = async (chapterId) => {
@@ -559,16 +733,95 @@ function Courses() {
   const handleChapterSubmit = async (values) => {
     try {
       if (editingChapter) {
-        await chapterService.updateChapter(editingChapter.id, values);
+        // 根据 API 文档：PATCH /api/v1/chapter/{id}
+        // Body参数：course_id（可选，UUID格式）, title（可选，<=255字符）, description（可选，<=1000字符）, order（可选）
+        // 只发送有值的字段
+        const updateParams = {};
+        
+        if (values.title !== undefined && values.title !== null && values.title !== '') {
+          // 验证长度：<=255字符
+          if (values.title.length > 255) {
+            message.error('章节标题不能超过255个字符');
+            return;
+          }
+          updateParams.title = values.title;
+        }
+        
+        if (values.description !== undefined && values.description !== null) {
+          // 验证长度：<=1000字符
+          if (values.description.length > 1000) {
+            message.error('章节描述不能超过1000个字符');
+            return;
+          }
+          updateParams.description = values.description;
+        }
+        
+        if (values.order !== undefined && values.order !== null) {
+          updateParams.order = values.order;
+        }
+        
+        // course_id 是可选的，只有在需要更改所属课程时才发送
+        // 注意：API 文档中 course_id 的约束是 <=100字符，但实际应该是 UUID 格式
+        // 这里暂时不处理 course_id 的更新，因为通常章节不会更改所属课程
+        
+        // 如果没有需要更新的字段，提示用户
+        if (Object.keys(updateParams).length === 0) {
+          message.warning('没有需要更新的字段');
+          return;
+        }
+        
+        await chapterService.updateChapter(editingChapter.id, updateParams);
         message.success('更新成功');
         setChapterModalVisible(false);
         chapterForm.resetFields();
         await loadChapters(viewingCourse.id);
       } else {
-        await chapterService.createChapter({
-          course_id: viewingCourse.id,
-          ...values,
-        });
+        // 根据 API 文档：POST /api/v1/chapter
+        // Body参数：course_id（必需，UUID格式）, title（必需，<=255字符）, description（可选，<=1000字符）, order（可选）
+        // 验证必需字段
+        if (!values.title || values.title.trim() === '') {
+          message.error('章节标题不能为空');
+          return;
+        }
+        
+        // 验证长度：title <=255字符
+        if (values.title.length > 255) {
+          message.error('章节标题不能超过255个字符');
+          return;
+        }
+        
+        // 验证 course_id 是 UUID 格式
+        if (!viewingCourse || !viewingCourse.id) {
+          message.error('课程ID不能为空');
+          return;
+        }
+        const uuidRegex = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+        if (!uuidRegex.test(viewingCourse.id)) {
+          message.error('课程ID格式不正确，必须是UUID格式');
+          return;
+        }
+        
+        const createParams = {
+          course_id: viewingCourse.id, // 必需字段（UUID格式）
+          title: values.title, // 必需字段
+        };
+        
+        // description 是可选的，只有在有值时才添加
+        if (values.description !== undefined && values.description !== null && values.description !== '') {
+          // 验证长度：<=1000字符
+          if (values.description.length > 1000) {
+            message.error('章节描述不能超过1000个字符');
+            return;
+          }
+          createParams.description = values.description;
+        }
+        
+        // order 是可选的，只有在有值时才添加
+        if (values.order !== undefined && values.order !== null) {
+          createParams.order = values.order;
+        }
+        
+        await chapterService.createChapter(createParams);
         message.success('创建成功');
         setChapterModalVisible(false);
         chapterForm.resetFields();
@@ -592,15 +845,31 @@ function Courses() {
     setLessonModalVisible(true);
   };
 
-  const handleEditLesson = (lesson) => {
+  const handleEditLesson = async (lesson) => {
     setEditingLesson(lesson);
     setSelectedChapterId(lesson.chapter_id);
-    lessonForm.setFieldsValue({
-      title: lesson.title,
-      description: lesson.description,
-      order: lesson.order || 0,
-    });
-    setLessonModalVisible(true);
+    try {
+      // 根据 API 文档：GET /api/v1/lesson/{id}
+      // 获取课时详情以确保数据是最新的
+      const response = await lessonService.getLessonDetail(lesson.id);
+      const lessonData = response.data || {};
+      
+      lessonForm.setFieldsValue({
+        title: lessonData.title || lesson.title,
+        description: lessonData.description || lesson.description,
+        order: lessonData.order !== undefined ? lessonData.order : (lesson.order || 0),
+      });
+      setLessonModalVisible(true);
+    } catch (error) {
+      // 如果获取详情失败，使用列表中的数据
+      console.error('获取课时详情失败，使用列表数据:', error);
+      lessonForm.setFieldsValue({
+        title: lesson.title,
+        description: lesson.description,
+        order: lesson.order || 0,
+      });
+      setLessonModalVisible(true);
+    }
   };
 
   const handleDeleteLesson = async (lessonId, chapterId) => {
@@ -617,16 +886,121 @@ function Courses() {
   const handleLessonSubmit = async (values) => {
     try {
       if (editingLesson) {
-        await lessonService.updateLesson(editingLesson.id, values);
+        // 根据 API 文档：PATCH /api/v1/lesson/{id}
+        // Body参数：chapter_id（可选，UUID格式）, title（可选，<=255字符）, description（可选，<=1000字符）, cover_id（可选，UUID格式）, order（可选）
+        // 只发送有值的字段
+        const updateParams = {};
+        
+        if (values.title !== undefined && values.title !== null && values.title !== '') {
+          // 验证长度：<=255字符
+          if (values.title.length > 255) {
+            message.error('课时标题不能超过255个字符');
+            return;
+          }
+          updateParams.title = values.title;
+        }
+        
+        if (values.description !== undefined && values.description !== null) {
+          // 验证长度：<=1000字符
+          if (values.description.length > 1000) {
+            message.error('课时描述不能超过1000个字符');
+            return;
+          }
+          updateParams.description = values.description;
+        }
+        
+        if (values.order !== undefined && values.order !== null) {
+          updateParams.order = values.order;
+        }
+        
+        // chapter_id 是可选的，只有在需要更改所属章节时才发送
+        // cover_id 是可选的，如果有值且是 UUID 格式才发送
+        if (values.chapter_id !== undefined && values.chapter_id !== null && values.chapter_id !== '') {
+          const uuidRegex = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+          if (!uuidRegex.test(values.chapter_id)) {
+            message.error('章节ID格式不正确，必须是UUID格式');
+            return;
+          }
+          updateParams.chapter_id = values.chapter_id;
+        }
+        
+        if (values.cover_id !== undefined && values.cover_id !== null && values.cover_id !== '') {
+          const uuidRegex = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+          if (!uuidRegex.test(values.cover_id)) {
+            message.error('封面图片资源ID格式不正确，必须是UUID格式');
+            return;
+          }
+          updateParams.cover_id = values.cover_id;
+        }
+        
+        // 如果没有需要更新的字段，提示用户
+        if (Object.keys(updateParams).length === 0) {
+          message.warning('没有需要更新的字段');
+          return;
+        }
+        
+        await lessonService.updateLesson(editingLesson.id, updateParams);
         message.success('更新成功');
         setLessonModalVisible(false);
         lessonForm.resetFields();
         await loadLessons(selectedChapterId);
       } else {
-        await lessonService.createLesson({
-          chapter_id: selectedChapterId,
-          ...values,
-        });
+        // 根据 API 文档：POST /api/v1/lesson
+        // Body参数：chapter_id（必需，UUID格式）, title（必需，<=255字符）, description（可选，<=1000字符）, cover_id（可选，UUID格式）, order（可选）
+        // 验证必需字段
+        if (!values.title || values.title.trim() === '') {
+          message.error('课时标题不能为空');
+          return;
+        }
+        
+        // 验证长度：title <=255字符
+        if (values.title.length > 255) {
+          message.error('课时标题不能超过255个字符');
+          return;
+        }
+        
+        // 验证 chapter_id 是 UUID 格式
+        if (!selectedChapterId) {
+          message.error('章节ID不能为空');
+          return;
+        }
+        const uuidRegex = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+        if (!uuidRegex.test(selectedChapterId)) {
+          message.error('章节ID格式不正确，必须是UUID格式');
+          return;
+        }
+        
+        const createParams = {
+          chapter_id: selectedChapterId, // 必需字段（UUID格式）
+          title: values.title, // 必需字段
+        };
+        
+        // description 是可选的，只有在有值时才添加
+        if (values.description !== undefined && values.description !== null && values.description !== '') {
+          // 验证长度：<=1000字符
+          if (values.description.length > 1000) {
+            message.error('课时描述不能超过1000个字符');
+            return;
+          }
+          createParams.description = values.description;
+        }
+        
+        // cover_id 是可选的，只有在有值时才添加
+        if (values.cover_id !== undefined && values.cover_id !== null && values.cover_id !== '') {
+          // 验证 UUID 格式
+          if (!uuidRegex.test(values.cover_id)) {
+            message.error('封面图片资源ID格式不正确，必须是UUID格式');
+            return;
+          }
+          createParams.cover_id = values.cover_id;
+        }
+        
+        // order 是可选的，只有在有值时才添加
+        if (values.order !== undefined && values.order !== null) {
+          createParams.order = values.order;
+        }
+        
+        await lessonService.createLesson(createParams);
         message.success('创建成功');
         setLessonModalVisible(false);
         lessonForm.resetFields();
@@ -653,16 +1027,31 @@ function Courses() {
     setResourceModalVisible(true);
   };
 
-  const handleEditResource = (resource) => {
+  const handleEditResource = async (resource) => {
     setEditingResource(resource);
-    setSelectedLessonId(resource.lesson_id);
+    setSelectedLessonId(resource.related_id || resource.lesson_id);
     setVideoFile(null);
     setUploadProgress(0);
-    resourceForm.setFieldsValue({
-      title: resource.title,
-      description: resource.description,
-    });
-    setResourceModalVisible(true);
+    try {
+      // 根据 API 文档：GET /api/v1/resource/{id}
+      // 获取资源详情以确保数据是最新的
+      const response = await resourceService.getResourceDetail(resource.id);
+      const resourceData = response.data || {};
+      
+      resourceForm.setFieldsValue({
+        title: resourceData.title || resource.title,
+        description: resourceData.description || resource.description,
+      });
+      setResourceModalVisible(true);
+    } catch (error) {
+      // 如果获取详情失败，使用列表中的数据
+      console.error('获取资源详情失败，使用列表数据:', error);
+      resourceForm.setFieldsValue({
+        title: resource.title,
+        description: resource.description,
+      });
+      setResourceModalVisible(true);
+    }
   };
 
   const handleDeleteResource = async (resourceId, lessonId) => {
@@ -679,42 +1068,168 @@ function Courses() {
   const handleResourceSubmit = async (values) => {
     try {
       if (editingResource) {
-        await resourceService.updateResource(editingResource.id, {
-          title: values.title,
-          description: values.description,
-        });
+        // 根据 API 文档：PATCH /api/v1/resource/{id}
+        // Body参数：title（可选，<=120字符）, description（可选）, related_type（可选，枚举：chapter, course, lesson）, related_id（可选，UUID格式）
+        // 只发送有值的字段
+        const updateParams = {};
+        
+        if (values.title !== undefined && values.title !== null && values.title !== '') {
+          // 验证长度：<=120字符
+          if (values.title.length > 120) {
+            message.error('资源标题不能超过120个字符');
+            return;
+          }
+          updateParams.title = values.title;
+        }
+        
+        if (values.description !== undefined && values.description !== null) {
+          updateParams.description = values.description;
+        }
+        
+        // related_type 和 related_id 是可选的，只有在需要更改关联时才发送
+        // 这里暂时不处理，因为通常资源不会更改所属课时
+        
+        // 如果没有需要更新的字段，提示用户
+        if (Object.keys(updateParams).length === 0) {
+          message.warning('没有需要更新的字段');
+          return;
+        }
+        
+        await resourceService.updateResource(editingResource.id, updateParams);
         message.success('更新成功');
         setResourceModalVisible(false);
         resourceForm.resetFields();
         await loadResources(selectedLessonId);
       } else {
-        // 创建资源，获取上传凭证
+        // 根据 API 文档：POST /api/v1/resource
+        // Body参数：title（必需，<=120字符）, description（可选）, related_type（可选，枚举：chapter, course, lesson）, related_id（可选，UUID格式）, type（必需，枚举：1=视频, 2=图片）, source（必需，枚举：vod=阿里云VOD）, file_name（必需）
+        // 验证必需字段
+        if (!values.title || values.title.trim() === '') {
+          message.error('资源标题不能为空');
+          return;
+        }
+        
+        // 验证长度：title <=120字符
+        if (values.title.length > 120) {
+          message.error('资源标题不能超过120个字符');
+          return;
+        }
+        
+        // 验证 file_name 是必需字段
+        // file_name 可以从表单值或上传的文件中获取
+        let fileName = values.file_name;
+        if (!fileName && videoFile) {
+          fileName = videoFile.name;
+        }
+        if (!fileName || fileName.trim() === '') {
+          message.error('文件名不能为空，请选择视频文件');
+          return;
+        }
+        
+        // 验证 related_id 是 UUID 格式
+        if (!selectedLessonId) {
+          message.error('课时ID不能为空');
+          return;
+        }
+        const uuidRegex = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+        if (!uuidRegex.test(selectedLessonId)) {
+          message.error('课时ID格式不正确，必须是UUID格式');
+          return;
+        }
+        
         const createParams = {
-          related_type: 'lesson', // 关联类型：课时
-          related_id: selectedLessonId, // 关联ID：课时ID
-          title: values.title,
-          description: values.description,
-          type: 1, // 视频类型：1=视频, 2=图片
-          source: 'vod', // 阿里云VOD
-          ...(values.file_name && { file_name: values.file_name }),
+          title: values.title, // 必需字段
+          type: values.type || 1, // 必需字段：1=视频, 2=图片
+          source: values.source || 'vod', // 必需字段：vod=阿里云VOD
+          file_name: fileName, // 必需字段（从表单或上传文件获取）
         };
+        
+        // description 是可选的，只有在有值时才添加
+        if (values.description !== undefined && values.description !== null && values.description !== '') {
+          createParams.description = values.description;
+        }
+        
+        // related_type 和 related_id 是可选的，但通常需要设置
+        if (values.related_type || selectedLessonId) {
+          createParams.related_type = values.related_type || 'lesson'; // 默认关联类型：课时
+          createParams.related_id = selectedLessonId; // 关联ID：课时ID（UUID格式）
+        }
         
         const response = await resourceService.createResource(createParams);
         
-        if (response.data) {
-          // 如果创建成功，保存 source_id 以便后续刷新上传凭证
-          const sourceId = response.data.source_id;
+        if (response.data && response.data.id) {
+          // 根据 API 文档，返回：{ code, message, data: { id, source_id, upload_address, upload_auth } }
+          const resourceId = response.data.id;
+          const uploadAddress = response.data.upload_address;
+          const uploadAuth = response.data.upload_auth;
           
-          if (response.data.upload_address && videoFile) {
-            // 如果有上传凭证和视频文件，提示用户使用阿里云VOD SDK上传
-            message.info('资源已创建，请使用返回的上传凭证上传视频到阿里云VOD');
+          // 如果有上传凭证和视频文件，自动上传视频
+          if (uploadAddress && uploadAuth && videoFile) {
+            try {
+              // 解析 uploadAddress 和 uploadAuth（都是 base64 编码的 JSON 字符串）
+              const decodedAddress = atob(uploadAddress);
+              const addressData = JSON.parse(decodedAddress);
+              
+              const decodedAuth = atob(uploadAuth);
+              const authData = JSON.parse(decodedAuth);
+              
+              // 提取 OSS 配置信息
+              const endpoint = addressData.Endpoint || addressData.endpoint;
+              const bucket = addressData.Bucket || addressData.bucket;
+              const object = addressData.Object || addressData.object || addressData.FileName || addressData.fileName;
+              
+              // 提取 STS 凭证信息
+              const accessKeyId = authData.AccessKeyId || authData.accessKeyId;
+              const accessKeySecret = authData.AccessKeySecret || authData.accessKeySecret;
+              const securityToken = authData.SecurityToken || authData.securityToken;
+              
+              if (endpoint && bucket && object && accessKeyId && accessKeySecret && securityToken) {
+                // 使用 ali-oss SDK 上传视频文件
+                const client = new OSS({
+                  region: addressData.Region || addressData.region || 'cn-shanghai',
+                  accessKeyId: accessKeyId,
+                  accessKeySecret: accessKeySecret,
+                  stsToken: securityToken,
+                  bucket: bucket,
+                  endpoint: endpoint,
+                });
+                
+                // 显示上传进度
+                setUploadProgress(0);
+                message.info('开始上传视频文件...');
+                
+                // 上传文件（支持进度回调）
+                const uploadResult = await client.put(object, videoFile, {
+                  mime: videoFile.type || 'video/mp4',
+                  progress: (p, c, t) => {
+                    const percent = Math.round((c / t) * 100);
+                    setUploadProgress(percent);
+                  },
+                });
+                
+                console.log('视频上传成功:', uploadResult);
+                message.success('视频上传成功');
+                
+                // 重新加载资源列表
+                await loadResources(selectedLessonId);
+              } else {
+                throw new Error('上传凭证信息不完整');
+              }
+            } catch (uploadError) {
+              console.error('上传视频到阿里云VOD出错:', uploadError);
+              message.warning('资源已创建，但视频上传到阿里云VOD出错: ' + (uploadError.message || '未知错误'));
+            }
+          } else {
+            message.success('资源已创建');
           }
+        } else {
+          message.success('创建成功');
         }
         
-        message.success('创建成功');
         setResourceModalVisible(false);
         resourceForm.resetFields();
         setVideoFile(null);
+        setUploadProgress(0);
         await loadResources(selectedLessonId);
       }
     } catch (error) {
@@ -725,6 +1240,8 @@ function Courses() {
 
   const handleVideoUpload = (file) => {
     setVideoFile(file);
+    // 根据 API 文档，file_name 是必需字段，需要设置到表单中
+    resourceForm.setFieldsValue({ file_name: file.name });
     // 这里可以添加文件大小、类型验证
     return false; // 阻止自动上传
   };
@@ -885,6 +1402,8 @@ function Courses() {
         onCancel={() => {
           setModalVisible(false);
           form.resetFields();
+          setCoverFile(null);
+          setCoverPreview(null);
         }}
         onOk={() => form.submit()}
         okText="确定"
@@ -919,13 +1438,121 @@ function Courses() {
             />
           </Form.Item>
           <Form.Item
-            label="封面图片URL"
-            name="cover_image"
+            label="封面图片"
+            name="cover_id"
+            tooltip="可以上传图片文件（自动创建资源），或选择已有图片资源，或输入资源ID（UUID格式）"
             rules={[
-              { max: 255, message: '封面图片URL不能超过255个字符' },
+              {
+                validator: (_, value) => {
+                  if (!value) {
+                    return Promise.resolve(); // 允许为空
+                  }
+                  // 根据API文档，cover_id 的匹配模式：^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+                  if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) {
+                    return Promise.resolve();
+                  }
+                  return Promise.reject(new Error('请输入有效的资源ID（UUID格式）'));
+                },
+              },
             ]}
           >
-            <Input placeholder="请输入封面图片URL" />
+            <Space orientation="vertical" style={{ width: '100%' }} size="middle">
+              {/* 图片上传组件 */}
+              <Upload
+                name="cover"
+                listType="picture-card"
+                showUploadList={false}
+                beforeUpload={(file) => {
+                  // 检查文件类型
+                  const isImage = file.type.startsWith('image/');
+                  if (!isImage) {
+                    message.error('只能上传图片文件！');
+                    return false;
+                  }
+                  // 检查文件大小（限制5MB）
+                  const isLt5M = file.size / 1024 / 1024 < 5;
+                  if (!isLt5M) {
+                    message.error('图片大小不能超过5MB！');
+                    return false;
+                  }
+                  setCoverFile(file);
+                  handleCoverUpload(file);
+                  return false; // 阻止自动上传
+                }}
+                disabled={coverUploading}
+              >
+                {coverPreview || coverFile ? (
+                  <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+                    <img 
+                      src={coverPreview || (coverFile ? URL.createObjectURL(coverFile) : '')} 
+                      alt="封面预览" 
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                    {!coverUploading && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: 0,
+                          right: 0,
+                          background: 'rgba(0,0,0,0.5)',
+                          color: 'white',
+                          padding: '4px 8px',
+                          cursor: 'pointer',
+                          borderRadius: '0 0 0 4px',
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleCoverRemove();
+                        }}
+                      >
+                        删除
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div>
+                    {coverUploading ? (
+                      <>
+                        <Spin />
+                        <div style={{ marginTop: 8 }}>上传中...</div>
+                      </>
+                    ) : (
+                      <>
+                        <UploadOutlined />
+                        <div style={{ marginTop: 8 }}>上传图片</div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </Upload>
+              
+              {/* 选择已有资源或输入资源ID */}
+              <Select
+                placeholder="或选择已有图片资源/输入资源ID"
+                allowClear
+                showSearch
+                filterOption={(input, option) => {
+                  const label = option?.label || '';
+                  const value = option?.value || '';
+                  return label.toLowerCase().includes(input.toLowerCase()) || 
+                         value.toLowerCase().includes(input.toLowerCase());
+                }}
+                loading={coverResourcesLoading}
+                notFoundContent={coverResourcesLoading ? <Spin size="small" /> : '暂无图片资源'}
+                onChange={(value) => {
+                  if (value) {
+                    setCoverFile(null);
+                    setCoverPreview(null);
+                  }
+                }}
+              >
+                {coverResources.map(resource => (
+                  <Option key={resource.id} value={resource.id} label={resource.name || resource.title || resource.id}>
+                    {resource.name || resource.title || resource.id}
+                  </Option>
+                ))}
+              </Select>
+            </Space>
           </Form.Item>
           <Form.Item
             label="关联分类"
@@ -1282,7 +1909,7 @@ function Courses() {
             name="title"
             rules={[
               { required: true, message: '请输入资源标题' },
-              { max: 255, message: '资源标题不能超过255个字符' },
+              { max: 120, message: '资源标题不能超过120个字符' },
             ]}
           >
             <Input placeholder="请输入资源标题" />

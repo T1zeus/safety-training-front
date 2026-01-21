@@ -10,6 +10,8 @@ import {
   BankOutlined,
   AppstoreOutlined,
   QuestionCircleOutlined,
+  HistoryOutlined,
+  BookOutlined,
 } from '@ant-design/icons';
 import { Layout, Menu, Dropdown, Modal, Form, Input, message } from 'antd';
 
@@ -35,6 +37,8 @@ const items = [
   getItem('课程管理', '/videos', <VideoCameraOutlined />),
   getItem('题库管理', '/questions', <QuestionCircleOutlined />),
   getItem('考试管理', '/exams', <FileTextOutlined />),
+  getItem('考试记录', '/exam-records', <HistoryOutlined />),
+  getItem('学习记录', '/learning-records', <BookOutlined />),
 ];
 
 function AdminLayout({ children }) {
@@ -101,7 +105,8 @@ function AdminLayout({ children }) {
         // 使用 authService 清除所有认证信息
         authService.clearToken();
         message.success('已退出登录');
-        navigate('/login');
+        // 标记为“强制重新登录”，让鉴权页必须重新输入账号密码
+        navigate('/login?force=1', { replace: true });
       },
     });
   };

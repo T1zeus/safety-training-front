@@ -12,6 +12,7 @@ export const authService = {
      * @param {string} params.redirect_uri - 重定向URI（可选）
      * @param {string} params.state - 状态参数，用于CSRF防护（可选）
      * @param {string} params.scope - 授权范围，默认 "profile"（可选）
+     * @param {string} params.prompt - OAuth2/OIDC prompt 参数（可选），如 "login" 强制重新登录
      * @returns {string} 授权 URL
      */
     getAuthorizeUrl: (params = {}) => {
@@ -20,6 +21,7 @@ export const authService = {
             redirect_uri = window.location.origin + '/login',
             state = generateState(),
             scope = 'profile',
+            prompt,
         } = params;
 
         // 保存 state 到 sessionStorage 和 localStorage，用于回调时验证
@@ -36,6 +38,7 @@ export const authService = {
             ...(redirect_uri && { redirect_uri }),
             state,
             scope,
+            ...(prompt && { prompt }),
         });
 
         // 授权端点需要使用完整的后端 URL
@@ -131,20 +134,59 @@ export const authService = {
         }
         
         // 计算过期时间戳
-        if (expires_in) {
-            const expiresAt = Date.now() + expires_in * 1000;
-            localStorage.setItem('token_expires_at', expiresAt.toString());
-        }
+        // 如果后端没有返回 expires_in，默认设置为2天（172800秒）
+        const defaultExpiresIn = 2 * 24 * 60 * 60; // 2天 = 172800秒
+        const actualExpiresIn = expires_in || defaultExpiresIn;
+        const expiresAt = Date.now() + actualExpiresIn * 1000;
+        localStorage.setItem('token_expires_at', expiresAt.toString());
+        
+        // 保存登录时间，用于计算是否超过2天
+        localStorage.setItem('login_time', Date.now().toString());
     },
 
     /**
-     * 清除 token
+     * 清除 token 和所有相关数据
      */
     clearToken: () => {
+        // 清除所有 localStorage 数据
         localStorage.removeItem('auth_token');
         localStorage.removeItem('refresh_token');
         localStorage.removeItem('token_expires_at');
         localStorage.removeItem('user_info');
+        localStorage.removeItem('login_time');
+        localStorage.removeItem('oauth_state');
+        localStorage.removeItem('oauth_redirect_uri');
+        
+        // 清除所有 sessionStorage 数据
+        sessionStorage.removeItem('oauth_state');
+        sessionStorage.removeItem('auth_token');
+        sessionStorage.removeItem('refresh_token');
+        sessionStorage.removeItem('user_info');
+        
+        // 清除所有 cookie
+        // 获取当前域名和路径
+        const domain = window.location.hostname;
+        const path = '/';
+        
+        // 获取所有 cookie 并清除
+        const cookies = document.cookie.split(';');
+        cookies.forEach(cookie => {
+            const eqPos = cookie.indexOf('=');
+            const name = eqPos > -1 ? cookie.substr(0, eqPos).trim() : cookie.trim();
+            if (name) {
+                // 清除 cookie（设置过期时间为过去的时间）
+                document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=${path}`;
+                // 也尝试清除带域名的 cookie
+                if (domain) {
+                    document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=${path};domain=${domain}`;
+                    // 尝试清除带 . 前缀的域名（用于子域名）
+                    if (domain.indexOf('.') > 0) {
+                        const rootDomain = '.' + domain.split('.').slice(-2).join('.');
+                        document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=${path};domain=${rootDomain}`;
+                    }
+                }
+            }
+        });
     },
 
     /**
@@ -156,7 +198,21 @@ export const authService = {
         if (!expiresAt) {
             return true; // 如果没有过期时间，认为已过期
         }
-        return Date.now() >= parseInt(expiresAt, 10);
+        
+        // 检查是否超过过期时间
+        const isExpired = Date.now() >= parseInt(expiresAt, 10);
+        
+        // 额外检查：如果登录时间超过2天（172800000毫秒），也认为已过期
+        const loginTime = localStorage.getItem('login_time');
+        if (loginTime) {
+            const twoDaysInMs = 2 * 24 * 60 * 60 * 1000; // 2天 = 172800000毫秒
+            const loginTimeMs = parseInt(loginTime, 10);
+            if (Date.now() - loginTimeMs > twoDaysInMs) {
+                return true; // 登录时间超过2天，强制过期
+            }
+        }
+        
+        return isExpired;
     },
 
     /**

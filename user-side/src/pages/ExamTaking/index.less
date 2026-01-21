@@ -16,6 +16,15 @@
   @media (max-width: 767px) {
     padding: 16px;
     gap: 16px;
+    padding-top: 0; // 移动端顶部不需要 padding，因为答题卡是固定的
+  }
+  
+  // 移动端：为主内容区域添加顶部间距，避免被固定的答题卡遮挡
+  @media (max-width: 767px) {
+    // 为主内容区域添加顶部间距（答题卡收缩时约 120px，加上一些间距）
+    > .ant-card:not(.answer-navigation) {
+      margin-top: 140px;
+    }
   }
 
   @media (max-width: 480px) {
@@ -32,6 +41,19 @@
 
     @media (max-width: 992px) {
       flex: 1 1 100%;
+    }
+  }
+  
+  // 移动端：为主内容区域添加顶部间距，避免被固定的答题卡遮挡
+  @media (max-width: 767px) {
+    // 为主内容区域的 Card 添加顶部间距（答题卡收缩时约 120px，加上一些间距）
+    > .ant-card {
+      margin-top: 140px;
+    }
+    
+    // 答题卡本身不需要 margin-top
+    > .answer-navigation.mobile-nav {
+      margin-top: 0;
     }
   }
 
@@ -62,15 +84,23 @@
 
     // 移动端样式
     &.mobile-nav {
-      position: relative;
+      position: fixed;
       top: 0;
+      left: 0;
+      right: 0;
+      z-index: 1000;
       order: -1; // 放在顶部
       width: 100%;
       max-width: 100%;
       padding: 16px;
-      margin-bottom: 16px;
+      margin-bottom: 0;
       max-height: none;
       overflow: visible;
+      border-radius: 0;
+      border-left: none;
+      border-right: none;
+      border-top: none;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 
       &.collapsed {
         max-height: 120px;
@@ -82,7 +112,7 @@
       }
 
       &:not(.collapsed) {
-        max-height: 400px;
+        max-height: 60vh; // 使用视口高度，避免占用太多空间
         overflow-y: auto;
       }
     }

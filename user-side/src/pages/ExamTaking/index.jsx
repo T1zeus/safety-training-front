@@ -5,7 +5,6 @@ import { ExclamationCircleOutlined, SaveOutlined, EyeOutlined, UpOutlined, DownO
 
 import './index.less';
 import { examRecordService } from '../../services/examRecord';
-import { examQuestionService } from '../../services/examQuestion';
 import { questionService } from '../../services/question';
 import { examService } from '../../services/exam';
 import { examAnswerService } from '../../services/examAnswer';
@@ -20,7 +19,7 @@ function ExamTaking() {
   const [answers, setAnswers] = useState({});
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [examResult, setExamResult] = useState(null);
-  const [remainingTime, setRemainingTime] = useState(0);
+  const [remainingTime, setRemainingTime] = useState(null); // 初始化为 null，避免初始状态误触发
   const [tabSwitchCount, setTabSwitchCount] = useState(0);
   const [isPageVisible, setIsPageVisible] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -162,8 +161,18 @@ function ExamTaking() {
   }, [examData, shuffledQuestions, isSubmitted]);
 
   useEffect(() => {
-    if (remainingTime <= 0 && !isSubmitted && examData) {
-      handleTimeUp();
+    // 只有在时间已初始化且确实小于等于0时才触发
+    // 避免在初始状态（remainingTime = null）时误触发
+    if (remainingTime !== null && remainingTime <= 0 && !isSubmitted && examData && examData.timeLimit) {
+      // 再次验证时间是否真的到了
+      const startTime = getExamStartTime();
+      if (startTime) {
+        const actualRemaining = calculateRemainingTime(startTime, examData.timeLimit);
+        if (actualRemaining <= 0) {
+          // 时间确实到了，立即自动提交
+          handleTimeUp();
+        }
+      }
     }
   }, [remainingTime, isSubmitted, examData]);
 
@@ -227,7 +236,7 @@ function ExamTaking() {
         examInfoData = await loadExamInfo(recordData.exam_id);
       }
       
-      // 加载题目（需要考试信息来确定是否随机）
+      // 从 /exam/{id}/questions 接口加载题目（这是管理员配置的考试题目）
       if (recordData.exam_id) {
         await loadQuestions(recordData.exam_id, examInfoData);
       }
@@ -236,10 +245,12 @@ function ExamTaking() {
       if (examInfoData) {
         const examDuration = (examInfoData.duration_minutes || 60) * 60; // 秒
         
-        // 优先使用后端返回的开始时间
+        // 优先使用后端返回的开始时间（支持多种字段名）
         let startTime = null;
-        if (recordData.start_time) {
-          startTime = new Date(recordData.start_time).getTime();
+        const backendStartTime = recordData.started_at || recordData.start_time || recordData.startTime;
+        
+        if (backendStartTime) {
+          startTime = new Date(backendStartTime).getTime();
           // 保存到 localStorage
           const startTimeKey = getExamStartTimeKey();
           localStorage.setItem(startTimeKey, startTime.toString());
@@ -253,13 +264,21 @@ function ExamTaking() {
         }
         
         const remaining = calculateRemainingTime(startTime, examDuration);
-        setRemainingTime(remaining);
         
-        // 如果时间已到，自动提交
+        // 只有在剩余时间确实小于等于0时才处理
         if (remaining <= 0 && !isSubmitted) {
+          setRemainingTime(0);
+          // 延迟提交，确保题目已加载
           setTimeout(() => {
-            handleTimeUp();
-          }, 100);
+            if (shuffledQuestions && shuffledQuestions.length > 0) {
+              handleTimeUp();
+            } else {
+              message.warning('题目未加载完成，请刷新页面重试');
+            }
+          }, 1000);
+        } else {
+          // 正常情况，设置剩余时间
+          setRemainingTime(remaining);
         }
       }
     } catch (error) {
@@ -305,17 +324,15 @@ function ExamTaking() {
   // 加载题目
   const loadQuestions = async (examId, examInfo) => {
     try {
-      // 获取考试题目列表
-      const examQuestionsResponse = await examQuestionService.getExamQuestionList({
-        exam_id: examId,
-        all: true,
-      });
+      // 使用 /exam/{id}/questions 接口获取考试题目列表（含题目详情）
+      const examQuestionsResponse = await examService.getExamQuestions(examId);
       
       let examQuestions = [];
       if (Array.isArray(examQuestionsResponse.data)) {
         examQuestions = examQuestionsResponse.data;
       } else if (examQuestionsResponse.data && typeof examQuestionsResponse.data === 'object') {
-        examQuestions = examQuestionsResponse.data.data || examQuestionsResponse.data.items || [];
+        // 与管理员端保持一致，尝试多种可能的字段名
+        examQuestions = examQuestionsResponse.data.rows || examQuestionsResponse.data.data || examQuestionsResponse.data.items || examQuestionsResponse.data.questions || [];
       }
       
       if (examQuestions.length === 0) {
@@ -324,34 +341,47 @@ function ExamTaking() {
         return;
       }
       
-      // 获取每个题目的详情
-      const questions = [];
-      for (const eq of examQuestions) {
-        try {
-          const questionResponse = await questionService.getQuestionDetail(eq.question_id);
-          let questionData = questionResponse.data;
-          
-          if (!questionData) {
-            continue;
-          }
-          
-          // 转换题目格式
-          const question = {
-            id: questionData.id,
-            examQuestionId: eq.id,
-            type: questionData.type, // single, multiple, truefalse
-            title: questionData.title,
-            options: questionData.options || [],
-            correctAnswer: questionData.correct_answer,
-            score: eq.points || questionData.score || 0,
-            order: eq.order || 0,
-          };
-          
-          questions.push(question);
-        } catch (error) {
-          console.error(`加载题目 ${eq.question_id} 失败:`, error);
+      // 转换题目格式
+      // 后端返回的数据结构可能是：
+      // 1. { question_id, question: { id, type, title, options, correct_answer }, points, order }
+      // 2. 或者题目数据直接在顶层
+      // 题目类型：1=单选，2=多选，3=判断（数字格式）或 'single', 'multiple', 'truefalse'（字符串格式）
+      const questions = examQuestions.map((eq, index) => {
+        // 尝试多种可能的数据结构
+        // 注意：后端可能返回 Detail（大写D）或 question（小写q）字段
+        const questionData = eq.Detail || eq.detail || eq.question || eq;
+        
+        const questionId = questionData.id || eq.question_id || eq.id;
+        const questionType = questionData.type || eq.type;
+        const questionTitle = questionData.title || questionData.content || eq.title || eq.content;
+        const questionOptions = questionData.options || eq.options || [];
+        const questionCorrectAnswer = questionData.correct_answer || eq.correct_answer;
+        const questionPoints = eq.points || eq.score || 0;
+        const questionOrder = eq.order || index + 1;
+        
+        // 转换题目类型：如果是数字，转换为字符串；如果已经是字符串，保持不变
+        let finalQuestionType = questionType;
+        if (typeof finalQuestionType === 'number') {
+          finalQuestionType = finalQuestionType === 1 ? 'single' : finalQuestionType === 2 ? 'multiple' : 'truefalse';
+        } else if (typeof finalQuestionType === 'string') {
+          // 如果已经是字符串格式，保持不变
+          finalQuestionType = finalQuestionType;
+        } else {
+          // 默认值
+          finalQuestionType = 'single';
         }
-      }
+        
+        return {
+          id: questionId,
+          examQuestionId: eq.id || questionId,
+          type: finalQuestionType,
+          title: questionTitle,
+          options: questionOptions,
+          correctAnswer: questionCorrectAnswer,
+          score: questionPoints,
+          order: questionOrder,
+        };
+      });
       
       // 按顺序排序
       questions.sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -532,17 +562,20 @@ function ExamTaking() {
   const handleTimeUp = () => {
     if (isSubmitted) return; // 防止重复提交
     
+    // 时间到后，直接自动提交，不等待用户确认
     Modal.warning({
       title: '时间到',
-      content: '考试时间已到，系统将自动提交您的答案。',
+      content: '考试时间已到，系统正在自动提交您的答案...',
+      okText: '确定',
+      closable: false,
+      maskClosable: false,
       onOk: () => {
-        handleSubmit(true);
-      },
-      onCancel: () => {
-        // 即使取消，也要提交（时间已到）
-        handleSubmit(true);
+        // 提交已完成，关闭弹窗
       },
     });
+    
+    // 立即提交，不等待用户操作
+    handleSubmit(true);
   };
 
   const handleAutoSubmit = () => {
@@ -775,27 +808,58 @@ function ExamTaking() {
     try {
       setLoading(true);
       
+      // 检查是否有题目
+      if (!shuffledQuestions || shuffledQuestions.length === 0) {
+        message.error('题目未加载完成，无法提交');
+        setLoading(false);
+        return;
+      }
+      
       // 构建答案列表
       const answerList = shuffledQuestions.map(question => {
         const userAnswer = answers[question.id];
         return {
-          exam_question_id: question.examQuestionId,
+          question_id: question.id, // 使用题目的ID，而不是exam_question_id
           answer: userAnswer !== undefined && userAnswer !== null ? userAnswer : '',
         };
       });
 
-      // 提交考试
+      // 提交考试（后端会自动评分和批阅）
       const response = await examRecordService.submitExam(recordId, {
         answers: answerList,
       });
 
-      const submittedRecord = response.data;
+      let submittedRecord = response.data;
       
-      // 计算分数（用于显示）
+      // 如果返回的数据结构是嵌套的，提取实际数据
+      if (submittedRecord && submittedRecord.data) {
+        submittedRecord = submittedRecord.data;
+      }
+      
+      // 提交后，重新获取最新的考试记录详情，确保状态已更新为"已批阅"
+      try {
+        const updatedRecordResponse = await examRecordService.getExamRecordDetail(recordId);
+        const updatedRecord = updatedRecordResponse.data;
+        if (updatedRecord) {
+          submittedRecord = updatedRecord;
+          // 更新 examRecord 状态
+          setExamRecord(updatedRecord);
+        }
+      } catch (error) {
+        console.warn('获取更新后的考试记录失败，使用提交返回的数据:', error);
+      }
+      
+      // 计算分数（用于显示，但优先使用后端返回的分数）
       const result = calculateScore(answers, shuffledQuestions);
+      
+      // 使用后端返回的分数（如果后端已自动评分）
+      const finalScore = submittedRecord.score !== null && submittedRecord.score !== undefined 
+        ? submittedRecord.score 
+        : result.totalScore;
       
       setExamResult({
         ...result,
+        totalScore: finalScore, // 使用后端返回的分数
         answers: { ...answers },
         submitTime: Date.now(),
         isSubmitted: true,
@@ -814,11 +878,61 @@ function ExamTaking() {
       // 清理考试数据（时间到或提交后）
       clearExamData();
 
-      if (submittedRecord.score >= (examData?.passScore || 60)) {
-        message.success(`考试通过！得分：${submittedRecord.score}分`);
+      // 根据后端返回的状态判断是否已批阅
+      // 状态：0=进行中，1=已提交，2=已批阅
+      const isGraded = submittedRecord.status === 2 || submittedRecord.status === 'graded' || submittedRecord.status === 'completed';
+      
+      if (isGraded) {
+        // 已批阅，显示最终成绩
+        if (finalScore >= (examData?.passScore || 60)) {
+          message.success(`考试通过！得分：${finalScore}分`);
+        } else {
+          message.warning(`考试未通过，得分：${finalScore}分，请重新考试`);
+        }
+      } else if (submittedRecord.status === 1 || submittedRecord.status === 'submitted') {
+        // 已提交但未批阅（理论上后端应该自动批阅，但以防万一）
+        message.info(`考试已提交，系统正在自动批阅...`);
+        
+        // 等待一下后再次获取记录，确认是否已批阅
+        setTimeout(async () => {
+          try {
+            const checkRecordResponse = await examRecordService.getExamRecordDetail(recordId);
+            const checkRecord = checkRecordResponse.data;
+            if (checkRecord && (checkRecord.status === 2 || checkRecord.status === 'graded')) {
+              // 已批阅，更新状态
+              setExamRecord(checkRecord);
+              const updatedScore = checkRecord.score || finalScore;
+              setExamResult(prev => ({
+                ...prev,
+                totalScore: updatedScore,
+                recordData: checkRecord,
+              }));
+              
+              if (updatedScore >= (examData?.passScore || 60)) {
+                message.success(`考试通过！得分：${updatedScore}分`);
+              } else {
+                message.warning(`考试未通过，得分：${updatedScore}分，请重新考试`);
+              }
+            }
+          } catch (error) {
+            console.error('检查批阅状态失败:', error);
+          }
+        }, 2000);
       } else {
-        message.warning(`考试未通过，得分：${submittedRecord.score}分，请重新考试`);
+        // 其他状态
+        message.info(`考试已提交，得分：${finalScore}分`);
       }
+      
+      // 提交成功后，如果是从考试页面进入的，通知父页面刷新历史记录
+      // 通过 window 事件通知（如果考试页面监听了）
+      window.dispatchEvent(new CustomEvent('examSubmitted', {
+        detail: {
+          examId: examData?.id || submittedRecord.exam_id,
+          recordId: recordId,
+          score: finalScore,
+          status: submittedRecord.status,
+        }
+      }));
     } catch (error) {
       console.error('提交考试失败:', error);
       message.error('提交考试失败，请重试');
@@ -869,26 +983,35 @@ function ExamTaking() {
             }}
             disabled={isSubmitted || isPreviewMode}
           >
-            {question.options.map(option => (
-              <Radio 
-                key={option.id} 
-                value={option.id} 
-                className="question-option"
-                onClick={(e) => {
-                  if (isSubmitted || isPreviewMode) return;
-                  const currentValue = currentAnswers[question.id];
-                  // 如果点击的是已选中的选项，阻止默认行为并在 onChange 之前清除
-                  if (currentValue === option.id) {
-                    // 使用 setTimeout 确保在 onChange 之后执行
-                    setTimeout(() => {
-                      handleAnswerChange(question.id, undefined);
-                    }, 0);
-                  }
-                }}
-              >
-                {option.id}. {option.text}
-              </Radio>
-            ))}
+            {question.options.map((option, optIndex) => {
+              // 支持多种选项格式：{label, value} 或 {id, text}
+              // label 是选项标签（A, B, C...），value 是选项内容
+              const optionLabel = option.label || option.id || String.fromCharCode(65 + optIndex); // A, B, C...
+              const optionValue = option.value !== undefined ? option.value : (option.id !== undefined ? option.id : option.text);
+              // 选项内容应该是 value，如果没有 value 则使用 text
+              const optionText = option.value !== undefined ? String(option.value) : (option.text || option.label || optionLabel);
+              
+              return (
+                <Radio 
+                  key={optIndex} 
+                  value={optionValue} 
+                  className="question-option"
+                  onClick={(e) => {
+                    if (isSubmitted || isPreviewMode) return;
+                    const currentValue = currentAnswers[question.id];
+                    // 如果点击的是已选中的选项，阻止默认行为并在 onChange 之前清除
+                    if (currentValue === optionValue) {
+                      // 使用 setTimeout 确保在 onChange 之后执行
+                      setTimeout(() => {
+                        handleAnswerChange(question.id, undefined);
+                      }, 0);
+                    }
+                  }}
+                >
+                  {optionLabel}. {optionText}
+                </Radio>
+              );
+            })}
           </Radio.Group>
           {isSubmitted && examResult && (
             <div className="question-result">
@@ -922,11 +1045,20 @@ function ExamTaking() {
             onChange={(values) => handleAnswerChange(question.id, values)}
             disabled={isSubmitted || isPreviewMode}
           >
-            {question.options.map(option => (
-              <Checkbox key={option.id} value={option.id} className="question-option">
-                {option.id}. {option.text}
-              </Checkbox>
-            ))}
+            {question.options.map((option, optIndex) => {
+              // 支持多种选项格式：{label, value} 或 {id, text}
+              // label 是选项标签（A, B, C...），value 是选项内容
+              const optionLabel = option.label || option.id || String.fromCharCode(65 + optIndex); // A, B, C...
+              const optionValue = option.value !== undefined ? option.value : (option.id !== undefined ? option.id : option.text);
+              // 选项内容应该是 value，如果没有 value 则使用 text
+              const optionText = option.value !== undefined ? String(option.value) : (option.text || option.label || optionLabel);
+              
+              return (
+                <Checkbox key={optIndex} value={optionValue} className="question-option">
+                  {optionLabel}. {optionText}
+                </Checkbox>
+              );
+            })}
           </Checkbox.Group>
           {isSubmitted && examResult && (
             <div className="question-result">
@@ -1039,7 +1171,7 @@ function ExamTaking() {
     );
   }
 
-  const timePercent = examData.timeLimit > 0 
+  const timePercent = examData.timeLimit > 0 && remainingTime !== null
     ? ((remainingTime / examData.timeLimit) * 100).toFixed(1)
     : 100;
 
@@ -1070,25 +1202,31 @@ function ExamTaking() {
           </div>
           {!isNavCollapsed && (
             <div className="nav-questions">
-              {shuffledQuestions.map((question, index) => {
-                const isAnswered = isQuestionAnswered(question.id);
-                return (
-                  <div
-                    key={question.id}
-                    className={`nav-question-item ${isAnswered ? 'answered' : 'unanswered'}`}
-                    onClick={() => {
-                      scrollToQuestion(question.id);
-                      // 移动端点击后自动收缩
-                      if (isMobile) {
-                        setIsNavCollapsed(true);
-                      }
-                    }}
-                    title={`第${index + 1}题: ${question.title.substring(0, 20)}...`}
-                  >
-                    {index + 1}
-                  </div>
-                );
-              })}
+              {shuffledQuestions && shuffledQuestions.length > 0 ? (
+                shuffledQuestions.map((question, index) => {
+                  const isAnswered = isQuestionAnswered(question.id);
+                  return (
+                    <div
+                      key={question.id}
+                      className={`nav-question-item ${isAnswered ? 'answered' : 'unanswered'}`}
+                      onClick={() => {
+                        scrollToQuestion(question.id);
+                        // 移动端点击后自动收缩
+                        if (isMobile) {
+                          setIsNavCollapsed(true);
+                        }
+                      }}
+                      title={`第${index + 1}题: ${question.title ? question.title.substring(0, 20) : ''}...`}
+                    >
+                      {index + 1}
+                    </div>
+                  );
+                })
+              ) : (
+                <div style={{ textAlign: 'center', padding: '20px', color: '#999' }}>
+                  暂无题目
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1145,7 +1283,20 @@ function ExamTaking() {
         )}
 
         <div className="exam-questions">
-          {shuffledQuestions.map((question, index) => renderQuestion(question, index))}
+          {shuffledQuestions && shuffledQuestions.length > 0 ? (
+            shuffledQuestions.map((question, index) => renderQuestion(question, index))
+          ) : (
+            <div style={{ textAlign: 'center', padding: '40px 0' }}>
+              <p>题目加载中...</p>
+              {loading ? (
+                <Spin size="large" />
+              ) : (
+                <p style={{ color: '#999', marginTop: 16 }}>
+                  如果长时间未加载，请刷新页面重试
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="exam-actions">

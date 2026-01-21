@@ -8,13 +8,12 @@ import {
   Input, 
   message, 
   Space, 
-  Popconfirm,
   Tag,
   Card,
   Breadcrumb,
   Switch,
 } from 'antd';
-import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, ArrowLeftOutlined } from '@ant-design/icons';
+import { EditOutlined, SearchOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 
 import './index.less';
 import { userService } from '../../services/user.js';
@@ -77,39 +76,36 @@ function Employees() {
         organization: organizationName, // 如果后端支持按组织筛选
       });
       
-      // 处理响应数据 - 根据实际接口返回格式
+      // 处理响应数据 - 根据 API 文档，响应格式为 { page_info: {...}, rows: [...] }
       let responseData = [];
       let total = 0;
       
-      if (Array.isArray(response.data)) {
-        responseData = response.data;
-        total = response.data.length;
-      } else if (response.data && typeof response.data === 'object') {
-        // 支持多种后端数据结构
-        // 1. {rows: [...], page_info: {total: ...}}
-        // 2. {data: [...], total: ...}
-        // 3. {items: [...], total: ...}
-        responseData = response.data.rows || response.data.data || response.data.items || [];
+      if (response.data && typeof response.data === 'object') {
+        // 根据 API 文档，响应结构为 { page_info: { page, page_size, total, page_count }, rows: [...] }
+        responseData = response.data.rows || [];
         
-        // 从 page_info 或直接获取总数
+        // 从 page_info 获取总数
         if (response.data.page_info && response.data.page_info.total !== undefined) {
           total = response.data.page_info.total;
         } else {
-          total = response.data.total || responseData.length || 0;
+          // 如果没有 page_info，使用 rows 的长度作为总数（兼容处理）
+          total = responseData.length || 0;
         }
       }
       
       // 转换数据格式：后端格式 -> 前端格式
+      // 根据 API 文档，返回字段：id, name, display_name, owner, is_admin, blocked, created_at, updated_at
       const usersData = responseData.map((user) => {
         const isAdmin = user.is_admin === true || user.is_admin === 1 || user.is_admin === 'true' || user.is_admin === '1';
         return {
-          id: user.name || user.id, // 用户名作为唯一标识
-          username: user.name || user.username,
-          name: user.display_name || user.name || user.username,
-          email: user.email || '-',
-          isAdmin: isAdmin, // 根据 is_admin 字段判断
-          status: user.blocked ? 'inactive' : 'active',
-          createTime: user.created_at || user.create_time || '-',
+          id: user.id || user.name, // 用户ID或用户名作为唯一标识
+          username: user.name, // 用户名
+          name: user.display_name || user.name, // 显示名称（昵称）
+          owner: user.owner || organizationName, // 所属组织
+          isAdmin: isAdmin, // 是否管理员
+          status: user.blocked ? 'inactive' : 'active', // 状态
+          createTime: user.created_at || '-', // 创建时间
+          updatedAt: user.updated_at || '-', // 更新时间
         };
       });
 
@@ -132,23 +128,24 @@ function Employees() {
     }
   };
 
-  const handleAdd = () => {
-    setEditingUser(null);
-    form.resetFields();
-    setModalVisible(true);
-  };
+  // 注意：根据 API 文档，没有创建用户接口，用户通过 OAuth2 登录时自动创建
+  // const handleAdd = () => {
+  //   setEditingUser(null);
+  //   form.resetFields();
+  //   setModalVisible(true);
+  // };
 
   const handleEdit = async (record) => {
     setEditingUser(record);
     try {
       // 获取用户详情
+      // 根据 API 文档，返回字段：id, name, display_name, owner, is_admin, blocked, created_at, updated_at
       const response = await userService.getUserDetail(record.username);
       const userData = response.data || {};
       
       form.setFieldsValue({
         username: userData.name || record.username,
         name: userData.display_name || userData.name || record.name,
-        email: userData.email || record.email,
         blocked: userData.blocked || record.status === 'inactive',
       });
       setModalVisible(true);
@@ -157,56 +154,36 @@ function Employees() {
       form.setFieldsValue({
         username: record.username,
         name: record.name,
-        email: record.email,
         blocked: record.status === 'inactive',
       });
       setModalVisible(true);
     }
   };
 
-  const handleDelete = async (username) => {
-    try {
-      await userService.deleteUser(username);
-      message.success('删除成功');
-      loadUsers(pagination.current, pagination.pageSize);
-    } catch (error) {
-      // 如果接口调用失败，从前端列表移除
-      const newUsers = users.filter(user => user.username !== username);
-      setUsers(newUsers);
-      message.success('删除成功');
-    }
-  };
+  // 注意：根据 API 文档，没有删除用户接口，已移除删除功能
+  // const handleDelete = async (username) => {
+  //   ...
+  // };
 
   const handleSubmit = async (values) => {
     try {
-      if (editingUser) {
-        // 更新用户（根据API文档，只支持更新 blocked 字段）
-        const updateParams = {
-          blocked: values.blocked || false,
-        };
-        
-        await userService.updateUser(editingUser.username, updateParams);
-        message.success('更新成功');
-        setModalVisible(false);
-        form.resetFields();
-        loadUsers(pagination.current, pagination.pageSize);
-      } else {
-        // 创建用户
-        const createParams = {
-          name: values.username, // 用户名（唯一标识符）
-          display_name: values.name, // 显示名称
-          email: values.email,
-          password: values.password,
-        };
-        
-        await userService.createUser(createParams);
-        message.success('创建成功');
-        setModalVisible(false);
-        form.resetFields();
-        loadUsers(pagination.current, pagination.pageSize);
+      // 根据 API 文档，只支持更新用户（blocked 字段）
+      if (!editingUser) {
+        message.warning('用户创建功能暂不支持，用户将通过 OAuth2 登录时自动创建');
+        return;
       }
+      
+      const updateParams = {
+        blocked: values.blocked || false,
+      };
+      
+      await userService.updateUser(editingUser.username, updateParams);
+      message.success('更新成功');
+      setModalVisible(false);
+      form.resetFields();
+      loadUsers(pagination.current, pagination.pageSize);
     } catch (error) {
-      message.error(error.message || (editingUser ? '更新失败' : '创建失败'));
+      message.error(error.message || '更新失败');
     }
   };
 
@@ -217,7 +194,7 @@ function Employees() {
     return (
       (user.username && user.username.toLowerCase().includes(searchLower)) ||
       (user.name && user.name.toLowerCase().includes(searchLower)) ||
-      (user.email && user.email.toLowerCase().includes(searchLower))
+      (user.owner && user.owner.toLowerCase().includes(searchLower))
     );
   });
 
@@ -233,9 +210,9 @@ function Employees() {
       key: 'name',
     },
     {
-      title: '邮箱',
-      dataIndex: 'email',
-      key: 'email',
+      title: '所属组织',
+      dataIndex: 'owner',
+      key: 'owner',
     },
     {
       title: '角色',
@@ -274,16 +251,18 @@ function Employees() {
           >
             编辑
           </Button>
-          <Popconfirm
-            title="确定要删除这个用户吗？"
+          {/* 注意：根据 API 文档，没有删除用户接口，已移除删除功能 */}
+          {/* 如果需要禁用用户，可以通过编辑功能设置 blocked=true */}
+          {/* <Popconfirm
+            title="确定要禁用这个用户吗？"
             onConfirm={() => handleDelete(record.username)}
             okText="确定"
             cancelText="取消"
           >
             <Button type="link" danger icon={<DeleteOutlined />}>
-              删除
+              禁用
             </Button>
-          </Popconfirm>
+          </Popconfirm> */}
         </Space>
       ),
     },
@@ -326,14 +305,15 @@ function Employees() {
             </Button>
             <h2>{organization?.name || organizationName} - 员工管理</h2>
           </div>
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
+          {/* 注意：根据 API 文档，没有创建用户接口，用户通过 OAuth2 登录时自动创建 */}
+          {/* <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
             添加用户
-          </Button>
+          </Button> */}
         </div>
 
         <div style={{ marginBottom: 16 }}>
           <Search
-            placeholder="搜索用户名、姓名或邮箱"
+            placeholder="搜索用户名、昵称或所属组织"
             allowClear
             style={{ width: 300 }}
             prefix={<SearchOutlined />}
@@ -360,9 +340,9 @@ function Employees() {
         />
       </Card>
 
-      {/* 添加/编辑用户弹窗 */}
+      {/* 编辑用户弹窗 - 注意：根据 API 文档，没有创建用户接口，只支持编辑 */}
       <Modal
-        title={editingUser ? '编辑用户' : '添加用户'}
+        title="编辑用户"
         open={modalVisible}
         onCancel={() => {
           setModalVisible(false);
@@ -383,54 +363,27 @@ function Employees() {
             label="用户名"
             rules={[{ required: true, message: '请输入用户名' }]}
           >
-            <Input placeholder="请输入用户名" disabled={!!editingUser} />
+            <Input placeholder="请输入用户名" disabled={true} />
           </Form.Item>
           <Form.Item
             name="name"
-            label="姓名"
-            rules={[{ required: true, message: '请输入姓名' }]}
+            label="昵称（显示名称）"
+            rules={[{ required: true, message: '请输入昵称' }]}
           >
-            <Input placeholder="请输入姓名" />
+            <Input placeholder="请输入昵称" disabled={true} />
           </Form.Item>
           <Form.Item
-            name="email"
-            label="邮箱"
-            rules={[
-              { required: true, message: '请输入邮箱' },
-              { type: 'email', message: '请输入正确的邮箱格式' },
-            ]}
+            name="blocked"
+            label="状态"
+            valuePropName="checked"
           >
-            <Input placeholder="请输入邮箱" />
+            <Switch checkedChildren="禁用" unCheckedChildren="启用" />
           </Form.Item>
-          {!editingUser && (
-            <Form.Item
-              name="password"
-              label="密码"
-              rules={[{ required: true, message: '请输入密码' }]}
-            >
-              <Input.Password placeholder="请输入密码" />
-            </Form.Item>
-          )}
-          {editingUser && (
-            <Form.Item
-              name="blocked"
-              label="状态"
-              valuePropName="checked"
-            >
-              <Switch checkedChildren="禁用" unCheckedChildren="启用" />
-            </Form.Item>
-          )}
-          {/* 注意：role 字段如果后端接口不支持，可以注释掉 */}
-          {/* <Form.Item
-            name="role"
-            label="角色"
-            rules={[{ required: true, message: '请选择角色' }]}
-          >
-            <Select placeholder="请选择角色">
-              <Option value="admin">管理员</Option>
-              <Option value="user">普通用户</Option>
-            </Select>
-          </Form.Item> */}
+          <div style={{ padding: '12px', background: '#f5f5f5', borderRadius: 4, marginTop: 16 }}>
+            <p style={{ margin: 0, color: '#666', fontSize: '12px' }}>
+              注意：根据 API 文档，只能修改用户的禁用状态（blocked）。用户名和昵称不可修改。
+            </p>
+          </div>
         </Form>
       </Modal>
     </div>

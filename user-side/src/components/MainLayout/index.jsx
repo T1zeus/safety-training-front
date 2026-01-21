@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   HomeOutlined,
-  PlayCircleOutlined,
   FileTextOutlined,
   UserOutlined,
   KeyOutlined,
@@ -10,7 +9,7 @@ import {
   DownOutlined,
   MenuOutlined,
 } from '@ant-design/icons';
-import { Layout, Menu, Dropdown, Modal, Form, Input, message, Drawer, Button } from 'antd';
+import { Layout, Menu, Dropdown, Modal, Form, Input, message, Button } from 'antd';
 
 import './index.less';
 import LogoImg from '/vite.svg';
@@ -30,7 +29,6 @@ function getItem(label, key, icon, children) {
 
 function MainLayout({ children }) {
   const [collapsed, setCollapsed] = useState(false);
-  const [mobileMenuVisible, setMobileMenuVisible] = useState(false);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [changePasswordVisible, setChangePasswordVisible] = useState(false);
   const [passwordForm] = Form.useForm();
@@ -46,7 +44,6 @@ function MainLayout({ children }) {
   // 基础菜单项
   const baseItems = [
     getItem('首页', '/', <HomeOutlined />),
-    getItem('我的学习', '/my-learning', <PlayCircleOutlined />),
     getItem('学习记录', '/learning-record', <FileTextOutlined />),
   ];
 
@@ -60,9 +57,6 @@ function MainLayout({ children }) {
     const handleResize = () => {
       const mobile = window.innerWidth < 768;
       setIsMobile(mobile);
-      if (!mobile) {
-        setMobileMenuVisible(false);
-      }
     };
     
     window.addEventListener('resize', handleResize);
@@ -71,9 +65,6 @@ function MainLayout({ children }) {
 
   const handleMenuClick = ({ key }) => {
     navigate(key);
-    if (isMobile) {
-      setMobileMenuVisible(false);
-    }
   };
 
   // 用户下拉菜单
@@ -125,22 +116,18 @@ function MainLayout({ children }) {
         // 使用 authService 清除所有认证信息
         authService.clearToken();
         message.success('已退出登录');
-        navigate('/login');
+        // 标记为“强制重新登录”，让鉴权页必须重新输入账号密码
+        navigate('/login?force=1', { replace: true });
       },
     });
   };
 
-  // 移动端菜单
-  const mobileMenu = (
-    <Menu
-      theme="dark"
-      selectedKeys={[location.pathname]}
-      mode="inline"
-      items={items}
-      onClick={handleMenuClick}
-      className="main-menu"
-    />
-  );
+  // 移动端菜单项（转换为 Dropdown 格式）
+  const mobileMenuItems = items.map(item => ({
+    key: item.key,
+    icon: item.icon,
+    label: item.label,
+  }));
 
   return (
     <Layout className={`main-layout ${collapsed ? 'ant-layout-sider-collapsed' : ''} ${isMobile ? 'mobile-layout' : ''}`}>
@@ -182,12 +169,21 @@ function MainLayout({ children }) {
       {/* 移动端顶部栏 */}
       {isMobile && (
         <div className="mobile-header">
-          <Button
-            type="text"
-            icon={<MenuOutlined />}
-            onClick={() => setMobileMenuVisible(true)}
-            className="mobile-menu-trigger"
-          />
+          <Dropdown
+            menu={{
+              items: mobileMenuItems,
+              onClick: handleMenuClick,
+              selectedKeys: [location.pathname],
+            }}
+            placement="bottomLeft"
+            trigger={['click']}
+          >
+            <Button
+              type="text"
+              icon={<MenuOutlined />}
+              className="mobile-menu-trigger"
+            />
+          </Dropdown>
           <div className="mobile-logo">
             <img src={LogoImg} alt="logo" className="logo-img" />
             <span className="logo-text">安全培训平台</span>
@@ -208,20 +204,6 @@ function MainLayout({ children }) {
             </div>
           </Dropdown>
         </div>
-      )}
-
-      {/* 移动端抽屉菜单 */}
-      {isMobile && (
-        <Drawer
-          title="菜单"
-          placement="left"
-          onClose={() => setMobileMenuVisible(false)}
-          open={mobileMenuVisible}
-          styles={{ body: { padding: 0 } }}
-          size={240}
-        >
-          {mobileMenu}
-        </Drawer>
       )}
 
       <Layout className="main-content-layout">

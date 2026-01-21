@@ -47,6 +47,8 @@ function Categories() {
         sortParam = `-${sortField}`; // 降序加负号
       }
       
+      // 根据 API 文档：GET /api/v1/category
+      // Query参数：page, page_size, sort, name（模糊查询）, all（是否获取全部）
       const params = {
         page,
         page_size: pageSize,
@@ -54,34 +56,32 @@ function Categories() {
       };
       const response = await categoryService.getCategoryList(params);
       
-      // 处理响应数据
+      // 根据 API 文档，响应格式为：{ code, message, data: { page_info: {...}, rows: [...] } }
       let responseData = [];
       let total = 0;
       
-      if (Array.isArray(response.data)) {
-        responseData = response.data;
-        total = response.data.length;
-      } else if (response.data && typeof response.data === 'object') {
-        // 支持多种后端数据结构
-        // 1. {rows: [...], page_info: {total: ...}}
-        // 2. {data: [...], total: ...}
-        // 3. {items: [...], total: ...}
-        responseData = response.data.rows || response.data.data || response.data.items || [];
+      if (response.data && typeof response.data === 'object') {
+        // 严格按照 API 文档格式解析
+        responseData = response.data.rows || [];
         
-        // 从 page_info 或直接获取总数
+        // 从 page_info 获取总数
         if (response.data.page_info && response.data.page_info.total !== undefined) {
           total = response.data.page_info.total;
         } else {
-          total = response.data.total || responseData.length || 0;
+          total = responseData.length || 0;
         }
       }
       
       // 转换数据格式：后端格式 -> 前端格式
+      // 根据 API 文档，rows 中的字段：id, name, order, created_at, updated_at, created_by, updated_by
       const categoriesData = responseData.map(category => ({
-        id: category.id || category.name,
-        name: category.name,
-        order: category.order || 0,
-        createTime: category.created_at || category.create_time || '-',
+        id: category.id, // 分类ID（UUID格式）
+        name: category.name, // 分类名称
+        order: category.order || 0, // 排序顺序
+        createTime: category.created_at || '-', // 创建时间
+        updatedAt: category.updated_at || '-', // 更新时间
+        createdBy: category.created_by || '-', // 创建人
+        updatedBy: category.updated_by || '-', // 更新人
       }));
       setCategories(categoriesData);
       setPagination({
@@ -108,13 +108,28 @@ function Categories() {
     setModalVisible(true);
   };
 
-  const handleEdit = (record) => {
+  const handleEdit = async (record) => {
     setEditingCategory(record);
-    form.setFieldsValue({
-      name: record.name,
-      order: record.order || 0,
-    });
-    setModalVisible(true);
+    try {
+      // 根据 API 文档：GET /api/v1/category/{id}
+      // 获取分类详情以确保数据是最新的
+      const response = await categoryService.getCategoryDetail(record.id);
+      const categoryData = response.data || {};
+      
+      form.setFieldsValue({
+        name: categoryData.name || record.name,
+        order: categoryData.order !== undefined ? categoryData.order : (record.order || 0),
+      });
+      setModalVisible(true);
+    } catch (error) {
+      // 如果获取详情失败，使用列表中的数据
+      message.warning('获取分类详情失败，使用列表数据');
+      form.setFieldsValue({
+        name: record.name,
+        order: record.order || 0,
+      });
+      setModalVisible(true);
+    }
   };
 
   const handleDelete = async (id) => {
@@ -130,11 +145,22 @@ function Categories() {
   const handleSubmit = async (values) => {
     try {
       if (editingCategory) {
-        // 更新分类
-        const updateParams = {
-          name: values.name,
-          order: values.order || 0,
-        };
+        // 根据 API 文档：PATCH /api/v1/category/{id}
+        // Body参数：name（可选，<=100字符）, order（可选）
+        // 只发送有值的字段
+        const updateParams = {};
+        if (values.name !== undefined && values.name !== null && values.name !== '') {
+          updateParams.name = values.name;
+        }
+        if (values.order !== undefined && values.order !== null) {
+          updateParams.order = values.order;
+        }
+        
+        // 如果没有需要更新的字段，提示用户
+        if (Object.keys(updateParams).length === 0) {
+          message.warning('没有需要更新的字段');
+          return;
+        }
         
         await categoryService.updateCategory(editingCategory.id, updateParams);
         message.success('更新成功');
@@ -142,11 +168,16 @@ function Categories() {
         form.resetFields();
         loadCategories(pagination.current, pagination.pageSize, sortInfo.field, sortInfo.order);
       } else {
-        // 创建分类
+        // 根据 API 文档：POST /api/v1/category
+        // Body参数：name（必需，<=100字符）, order（可选）
         const createParams = {
-          name: values.name,
-          order: values.order || 0,
+          name: values.name, // 必需字段
         };
+        
+        // order 是可选的，只有在有值时才添加
+        if (values.order !== undefined && values.order !== null) {
+          createParams.order = values.order;
+        }
         
         await categoryService.createCategory(createParams);
         message.success('创建成功');

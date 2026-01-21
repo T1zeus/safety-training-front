@@ -1,10 +1,88 @@
 .exam-info-page {
-  max-width: 1000px;
-  margin: 0 auto;
   padding: 0 16px;
+
+  @media (max-width: 992px) {
+    padding: 0 12px;
+  }
 
   @media (max-width: 767px) {
     padding: 0 8px;
+  }
+
+  @media (max-width: 480px) {
+    padding: 0 4px;
+  }
+
+  .exam-cards-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(400px, auto));
+    gap: 24px;
+    margin-bottom: 24px;
+    justify-content: start;
+
+    @media (max-width: 1400px) {
+      grid-template-columns: repeat(auto-fill, minmax(380px, auto));
+      gap: 20px;
+    }
+
+    @media (max-width: 1200px) {
+      grid-template-columns: repeat(auto-fill, minmax(350px, auto));
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 992px) {
+      grid-template-columns: repeat(auto-fill, minmax(320px, auto));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 768px) {
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 480px) {
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+  }
+
+  .exam-card {
+    transition: all 0.3s ease;
+    border-radius: 8px;
+    overflow: hidden;
+
+    @media (max-width: 767px) {
+      border-radius: 6px;
+    }
+
+    @media (max-width: 480px) {
+      border-radius: 4px;
+    }
+
+    &:hover {
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+      transform: translateY(-2px);
+
+      @media (max-width: 767px) {
+        transform: none; // 移动端禁用 hover 效果
+      }
+    }
+
+    :global {
+      .ant-card-body {
+        padding: 20px;
+
+        @media (max-width: 767px) {
+          padding: 16px;
+        }
+
+        @media (max-width: 480px) {
+          padding: 12px;
+        }
+      }
+    }
   }
 
   .exam-header-collapse {
@@ -13,22 +91,46 @@
     gap: 12px;
     flex-wrap: wrap;
 
+    @media (max-width: 767px) {
+      gap: 8px;
+    }
+
+    @media (max-width: 480px) {
+      gap: 6px;
+    }
+
     .exam-title-text {
       font-size: 18px;
       font-weight: 600;
       color: #262626;
+      flex: 1;
+      min-width: 0;
+      word-break: break-word;
+
+      @media (max-width: 992px) {
+        font-size: 17px;
+      }
 
       @media (max-width: 767px) {
         font-size: 16px;
+      }
+
+      @media (max-width: 480px) {
+        font-size: 15px;
       }
     }
 
     .exam-total-score {
       font-size: 14px;
       color: #8c8c8c;
+      white-space: nowrap;
 
       @media (max-width: 767px) {
         font-size: 12px;
+      }
+
+      @media (max-width: 480px) {
+        font-size: 11px;
       }
     }
   }
@@ -40,19 +142,50 @@
       padding: 12px 0;
     }
 
+    @media (max-width: 480px) {
+      padding: 10px 0;
+    }
+
     .detail-item {
       margin-bottom: 12px;
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 8px;
       flex-wrap: wrap;
 
-      .detail-label,
-      .detail-value {
+      @media (max-width: 480px) {
+        margin-bottom: 10px;
+        gap: 6px;
+      }
+
+      .detail-label {
         font-size: 14px;
+        color: #595959;
+        white-space: nowrap;
+        flex-shrink: 0;
 
         @media (max-width: 767px) {
           font-size: 13px;
+        }
+
+        @media (max-width: 480px) {
+          font-size: 12px;
+        }
+      }
+
+      .detail-value {
+        font-size: 14px;
+        color: #262626;
+        word-break: break-word;
+        flex: 1;
+        min-width: 0;
+
+        @media (max-width: 767px) {
+          font-size: 13px;
+        }
+
+        @media (max-width: 480px) {
+          font-size: 12px;
         }
       }
     }
@@ -61,23 +194,36 @@
       font-size: 13px;
       color: #8c8c8c;
       margin: 8px 0 16px 0;
+      line-height: 1.5;
 
       @media (max-width: 767px) {
         font-size: 12px;
         margin: 6px 0 12px 0;
       }
+
+      @media (max-width: 480px) {
+        font-size: 11px;
+        margin: 4px 0 10px 0;
+      }
     }
   }
 
   .exam-info-card {
-    margin: 24px 0;
-    padding: 24px;
+    margin: 16px 0;
+    padding: 16px;
     background: #fafafa;
     border-radius: 8px;
 
     @media (max-width: 767px) {
-      margin: 16px 0;
-      padding: 16px;
+      margin: 12px 0;
+      padding: 12px;
+      border-radius: 6px;
+    }
+
+    @media (max-width: 480px) {
+      margin: 10px 0;
+      padding: 10px;
+      border-radius: 4px;
     }
 
     .info-item {
@@ -87,6 +233,16 @@
       margin-bottom: 16px;
       flex-wrap: wrap;
 
+      @media (max-width: 767px) {
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+
+      @media (max-width: 480px) {
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+
       &:last-child {
         margin-bottom: 0;
       }
@@ -94,9 +250,14 @@
       .info-icon {
         font-size: 16px;
         color: #1d39c4;
+        flex-shrink: 0;
 
         @media (max-width: 767px) {
           font-size: 14px;
+        }
+
+        @media (max-width: 480px) {
+          font-size: 13px;
         }
       }
 
@@ -104,10 +265,17 @@
         font-size: 14px;
         color: #595959;
         min-width: 80px;
+        white-space: nowrap;
+        flex-shrink: 0;
 
         @media (max-width: 767px) {
           min-width: 60px;
           font-size: 13px;
+        }
+
+        @media (max-width: 480px) {
+          min-width: 50px;
+          font-size: 12px;
         }
       }
 
@@ -115,9 +283,16 @@
         font-size: 14px;
         color: #262626;
         font-weight: 500;
+        word-break: break-word;
+        flex: 1;
+        min-width: 0;
 
         @media (max-width: 767px) {
           font-size: 13px;
+        }
+
+        @media (max-width: 480px) {
+          font-size: 12px;
         }
       }
     }
@@ -125,24 +300,272 @@
 
   .exam-actions {
     text-align: center;
-    padding: 24px 0;
+    padding: 16px 0;
 
     @media (max-width: 767px) {
-      padding: 16px 0;
+      padding: 12px 0;
+    }
+
+    @media (max-width: 480px) {
+      padding: 10px 0;
     }
 
     .enter-exam-button {
-      min-width: 200px;
-      height: 48px;
-      font-size: 16px;
+      min-width: 160px;
+      height: 40px;
+      font-size: 15px;
       font-weight: 600;
 
+      @media (max-width: 992px) {
+        min-width: 150px;
+        height: 38px;
+        font-size: 14px;
+      }
+
       @media (max-width: 767px) {
-        min-width: 160px;
-        height: 44px;
+        min-width: 140px;
+        height: 36px;
         font-size: 14px;
         width: 100%;
         max-width: 300px;
+      }
+
+      @media (max-width: 480px) {
+        min-width: auto;
+        height: 36px;
+        font-size: 13px;
+        width: 100%;
+        max-width: 100%;
+      }
+    }
+  }
+
+  // 历史记录表格响应式
+  :global {
+    .ant-card {
+      .ant-card-head {
+        @media (max-width: 767px) {
+          padding: 12px 16px;
+
+          .ant-card-head-title {
+            font-size: 15px;
+            padding: 0;
+          }
+        }
+
+        @media (max-width: 480px) {
+          padding: 10px 12px;
+
+          .ant-card-head-title {
+            font-size: 14px;
+          }
+        }
+      }
+
+      .ant-card-body {
+        @media (max-width: 767px) {
+          padding: 12px;
+        }
+
+        @media (max-width: 480px) {
+          padding: 8px;
+        }
+      }
+    }
+
+    .ant-table {
+      font-size: 14px;
+
+      @media (max-width: 767px) {
+        font-size: 12px;
+      }
+
+      @media (max-width: 480px) {
+        font-size: 11px;
+      }
+
+      .ant-table-thead > tr > th {
+        padding: 12px 8px;
+        font-weight: 600;
+
+        @media (max-width: 767px) {
+          padding: 8px 4px;
+          font-size: 12px;
+        }
+
+        @media (max-width: 480px) {
+          padding: 6px 2px;
+          font-size: 11px;
+        }
+      }
+
+      .ant-table-tbody > tr > td {
+        padding: 12px 8px;
+
+        @media (max-width: 767px) {
+          padding: 8px 4px;
+          font-size: 12px;
+        }
+
+        @media (max-width: 480px) {
+          padding: 6px 2px;
+          font-size: 11px;
+        }
+      }
+    }
+
+    .ant-tag {
+      @media (max-width: 767px) {
+        font-size: 12px;
+        padding: 2px 6px;
+        line-height: 1.5;
+      }
+
+      @media (max-width: 480px) {
+        font-size: 11px;
+        padding: 1px 4px;
+      }
+    }
+
+    .ant-btn {
+      @media (max-width: 767px) {
+        font-size: 12px;
+        padding: 4px 8px;
+        height: auto;
+      }
+
+      @media (max-width: 480px) {
+        font-size: 11px;
+        padding: 3px 6px;
+      }
+    }
+
+    .ant-alert {
+      @media (max-width: 767px) {
+        font-size: 13px;
+        padding: 10px 12px;
+      }
+
+      @media (max-width: 480px) {
+        font-size: 12px;
+        padding: 8px 10px;
+      }
+    }
+
+    .ant-collapse {
+      @media (max-width: 767px) {
+        font-size: 14px;
+      }
+
+      @media (max-width: 480px) {
+        font-size: 13px;
+      }
+
+      .ant-collapse-header {
+        padding: 12px 16px;
+
+        @media (max-width: 767px) {
+          padding: 10px 12px;
+        }
+
+        @media (max-width: 480px) {
+          padding: 8px 10px;
+        }
+      }
+    }
+
+    // Modal 弹窗响应式
+    .ant-modal {
+      @media (max-width: 767px) {
+        margin: 20px auto;
+        max-width: 95%;
+      }
+
+      @media (max-width: 480px) {
+        margin: 10px auto;
+        max-width: 98%;
+      }
+
+      .ant-modal-content {
+        @media (max-width: 767px) {
+          border-radius: 8px;
+        }
+
+        @media (max-width: 480px) {
+          border-radius: 4px;
+        }
+      }
+
+      .ant-modal-header {
+        @media (max-width: 767px) {
+          padding: 14px 16px;
+
+          .ant-modal-title {
+            font-size: 16px;
+          }
+        }
+
+        @media (max-width: 480px) {
+          padding: 12px;
+
+          .ant-modal-title {
+            font-size: 15px;
+          }
+        }
+      }
+
+      .ant-modal-body {
+        @media (max-width: 767px) {
+          padding: 16px;
+          font-size: 13px;
+        }
+
+        @media (max-width: 480px) {
+          padding: 12px;
+          font-size: 12px;
+        }
+      }
+    }
+
+    // Descriptions 响应式
+    .ant-descriptions {
+      @media (max-width: 767px) {
+        font-size: 13px;
+
+        .ant-descriptions-item-label {
+          font-size: 13px;
+          padding: 8px 12px;
+        }
+
+        .ant-descriptions-item-content {
+          font-size: 13px;
+          padding: 8px 12px;
+        }
+      }
+
+      @media (max-width: 480px) {
+        font-size: 12px;
+
+        .ant-descriptions-item-label {
+          font-size: 12px;
+          padding: 6px 10px;
+        }
+
+        .ant-descriptions-item-content {
+          font-size: 12px;
+          padding: 6px 10px;
+        }
+      }
+    }
+
+    // Card 标题中的 Space 组件响应式
+    .ant-space {
+      @media (max-width: 767px) {
+        gap: 8px !important;
+      }
+
+      @media (max-width: 480px) {
+        gap: 6px !important;
       }
     }
   }
