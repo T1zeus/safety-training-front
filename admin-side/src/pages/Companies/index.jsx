@@ -15,7 +15,7 @@ import {
   Descriptions,
   Spin,
 } from 'antd';
-import { PlusOutlined, EditOutlined, EyeOutlined } from '@ant-design/icons';
+import { EditOutlined, EyeOutlined } from '@ant-design/icons';
 
 import './index.less';
 import { organizationService } from '../../services/organization.js';
@@ -143,12 +143,6 @@ function Companies() {
     }
   };
 
-  const handleAdd = () => {
-    setEditingCompany(null);
-    form.resetFields();
-    setModalVisible(true);
-  };
-
   const handleEdit = async (record) => {
     setEditingCompany(record);
     try {
@@ -260,38 +254,26 @@ function Companies() {
   };
 
   const handleSubmit = async (values) => {
+    if (!editingCompany) {
+      message.error('无效操作');
+      return;
+    }
+    
     try {
-      if (editingCompany) {
-        // 更新组织
-        const updateParams = {
-          max_user_count: values.userLimit === -1 ? -1 : Number(values.userLimit),
-          blocked: values.blocked || false,
-        };
-        
-        await organizationService.updateOrganization(editingCompany.code, updateParams);
-        message.success('更新成功');
-        setModalVisible(false);
-        form.resetFields();
-        loadCompanies(pagination.current, pagination.pageSize);
-      } else {
-        // 创建组织
-        // 根据API文档：name 是组织唯一标识符（必需），max_user_count 是最大用户数（可选，-1表示不限制）
-        const createParams = {
-          name: String(values.name || '').trim(), // 企业名称作为组织唯一标识符，确保是字符串
-          ...(values.userLimit !== undefined && values.userLimit !== null && {
-            max_user_count: values.userLimit === -1 ? -1 : parseInt(values.userLimit, 10), // 确保是整数
-          }),
-        };
-        
-        await organizationService.createOrganization(createParams);
-        message.success('创建成功');
-        setModalVisible(false);
-        form.resetFields();
-        loadCompanies(pagination.current, pagination.pageSize);
-      }
+      // 更新组织
+      const updateParams = {
+        max_user_count: values.userLimit === -1 ? -1 : Number(values.userLimit),
+        blocked: values.blocked || false,
+      };
+      
+      await organizationService.updateOrganization(editingCompany.code, updateParams);
+      message.success('更新成功');
+      setModalVisible(false);
+      form.resetFields();
+      loadCompanies(pagination.current, pagination.pageSize);
     } catch (error) {
       // 尝试解析后端返回的错误信息
-      let errorMessage = editingCompany ? '更新失败' : '创建失败';
+      let errorMessage = '更新失败';
       
       if (error.data) {
         // 如果 data 是字符串，尝试解析为 JSON
@@ -373,9 +355,6 @@ function Companies() {
       <Card>
         <div className="page-header">
           <h2>企业管理</h2>
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
-            添加企业
-          </Button>
         </div>
 
         <Table
@@ -396,9 +375,9 @@ function Companies() {
         />
       </Card>
 
-      {/* 添加/编辑企业弹窗 */}
+      {/* 编辑企业弹窗 */}
       <Modal
-        title={editingCompany ? '编辑企业' : '添加企业'}
+        title="编辑企业"
         open={modalVisible}
         onCancel={() => {
           setModalVisible(false);
@@ -417,16 +396,10 @@ function Companies() {
           <Form.Item
             name="name"
             label="企业名称"
-            rules={[
-              { required: true, message: '请输入企业名称' },
-              { max: 100, message: '企业名称长度不能超过100个字符' },
-            ]}
-            tooltip="企业名称作为组织的唯一标识符，创建后不可修改"
           >
             <Input 
-              placeholder="请输入企业名称（作为唯一标识符）" 
-              disabled={!!editingCompany}
-              maxLength={100}
+              placeholder="企业名称（不可修改）" 
+              disabled={true}
             />
           </Form.Item>
           <Form.Item
@@ -444,15 +417,13 @@ function Companies() {
               style={{ width: '100%' }}
             />
           </Form.Item>
-          {editingCompany && (
-            <Form.Item
-              name="blocked"
-              label="是否禁用"
-              valuePropName="checked"
-            >
-              <Switch checkedChildren="禁用" unCheckedChildren="启用" />
-            </Form.Item>
-          )}
+          <Form.Item
+            name="blocked"
+            label="是否禁用"
+            valuePropName="checked"
+          >
+            <Switch checkedChildren="禁用" unCheckedChildren="启用" />
+          </Form.Item>
         </Form>
       </Modal>
 

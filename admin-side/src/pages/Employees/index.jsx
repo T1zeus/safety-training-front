@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Fragment } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
   Table, 
@@ -282,8 +282,8 @@ function Employees() {
   }
 
   return (
-    <div className="admin-employees">
-      <Card>
+    <Fragment>
+      <Card className="admin-employees-card">
         <Breadcrumb
           items={[
             { title: '企业管理', onClick: () => navigate('/companies'), style: { cursor: 'pointer' } },
@@ -386,7 +386,7 @@ function Employees() {
           </div>
         </Form>
       </Modal>
-    </div>
+    </Fragment>
   );
 }
 

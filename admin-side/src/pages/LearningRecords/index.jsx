@@ -65,12 +65,12 @@ function LearningRecords() {
       
       let responseData = [];
       
-      if (response.data && response.data.rows) {
-        responseData = response.data.rows;
+      // 根据 API 文档，GET /api/v1/learning-record 返回格式为 { code, message, data: { rows: [...] } }
+      // 优先使用 rows 字段
+      if (response.data && typeof response.data === 'object') {
+        responseData = response.data.rows || response.data.data || response.data.items || [];
       } else if (Array.isArray(response.data)) {
         responseData = response.data;
-      } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.data || response.data.items || [];
       }
       
       setRecords(responseData);
@@ -226,8 +226,7 @@ function LearningRecords() {
   ];
 
   return (
-    <div className="learning-records-page">
-      <Card>
+    <Card className="learning-records-card">
         <Form
           form={form}
           layout="inline"
@@ -303,8 +302,7 @@ function LearningRecords() {
             emptyText: <Empty description="暂无学习记录" />,
           }}
         />
-      </Card>
-    </div>
+    </Card>
   );
 }
 

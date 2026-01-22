@@ -155,8 +155,17 @@ function CategoryDetail() {
       }
     } catch (error) {
       console.error('加载课程列表失败:', error);
-      message.error(error.message || '加载课程列表失败');
-      setCourses([]);
+      
+      // 如果是404错误，可能是后端在没有数据时返回404，视为空数据
+      if (error.status === 404) {
+        console.warn('后端返回404，可能是没有课程数据');
+        setCourses([]);
+        // 404时不显示错误提示，静默处理
+      } else {
+        // 其他错误显示错误提示
+        message.error(error.message || '加载课程列表失败');
+        setCourses([]);
+      }
     }
   };
 
@@ -330,11 +339,8 @@ function CategoryDetail() {
                         <Tag color="blue" style={{ marginRight: 8 }}>
                           {stats.chapters} 个章节
                         </Tag>
-                        <Tag color="green" style={{ marginRight: 8 }}>
+                        <Tag color="green">
                           {stats.lessons} 个课时
-                        </Tag>
-                        <Tag color="orange">
-                          {stats.resources} 个资源
                         </Tag>
                       </div>
                       {progress > 0 && (

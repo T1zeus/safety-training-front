@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Fragment } from 'react';
 import { 
   Table, 
   Button, 
@@ -123,8 +123,11 @@ function ExamRecords() {
         responseData = response.data;
         total = response.data.length;
       } else if (response.data && typeof response.data === 'object') {
+        // 根据 API 文档，GET /api/v1/exam-record 返回格式为 { code, message, data: { page_info, rows: [...] } }
+        // 优先使用 rows 字段
         responseData = response.data.rows || response.data.data || response.data.items || [];
         
+        // 优先使用 page_info.total
         if (response.data.page_info && response.data.page_info.total !== undefined) {
           total = response.data.page_info.total;
         } else {
@@ -189,7 +192,9 @@ function ExamRecords() {
             if (Array.isArray(questionsResponse.data)) {
               examQuestions = questionsResponse.data;
             } else if (questionsResponse.data && typeof questionsResponse.data === 'object') {
-              examQuestions = questionsResponse.data.rows || questionsResponse.data.data || questionsResponse.data.items || [];
+              // 根据 API 文档，GET /api/v1/exam/{id}/questions 返回格式为 { code, message, data: { questions: [...] } }
+              // 优先使用 questions 字段
+              examQuestions = questionsResponse.data.questions || questionsResponse.data.rows || questionsResponse.data.data || questionsResponse.data.items || [];
             }
             
             // 将正确答案合并到 paper_snapshot.questions 中
@@ -336,8 +341,8 @@ function ExamRecords() {
   ];
 
   return (
-    <div className="exam-records-page">
-      <Card>
+    <Fragment>
+      <Card className="exam-records-card">
         <div style={{ marginBottom: 16 }}>
           <h2>考试记录管理</h2>
         </div>
@@ -731,7 +736,7 @@ function ExamRecords() {
           )}
         </Spin>
       </Modal>
-    </div>
+    </Fragment>
   );
 }
 

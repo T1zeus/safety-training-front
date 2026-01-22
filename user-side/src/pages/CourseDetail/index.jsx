@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Card, Collapse, Tag, Spin, message, Radio, Empty, Tabs } from 'antd';
+import { Card, Collapse, Tag, Spin, message, Empty, Tabs } from 'antd';
 import { 
   FolderOutlined, 
   FileOutlined, 
@@ -27,7 +27,6 @@ function CourseDetail() {
   const [lessons, setLessons] = useState({}); // { chapterId: [lessons] }
   const [resources, setResources] = useState({}); // { lessonId: [resources] }
   const [loading, setLoading] = useState(false);
-  const [completedItems, setCompletedItems] = useState({}); // { itemId: true/false }
   const [activeTab, setActiveTab] = useState('courseware'); // 'courseware' 或 'exam'
   const loadingRef = useRef(false); // 防止重复加载
 
@@ -43,7 +42,6 @@ function CourseDetail() {
     setChapters([]);
     setLessons({});
     setResources({});
-    setCompletedItems({});
     // 加载新的课程数据
     loadCourseDetail();
 
@@ -191,30 +189,17 @@ function CourseDetail() {
     }
   };
 
-  const handleItemComplete = (itemId, e) => {
-    e.stopPropagation();
-    setCompletedItems(prev => ({
-      ...prev,
-      [itemId]: !prev[itemId],
-    }));
-  };
 
   if (loading) {
     return (
-      <div className="course-detail">
-        <div style={{ textAlign: 'center', padding: '40px 0' }}>
-          <Spin size="large" />
-        </div>
+      <div style={{ textAlign: 'center', padding: '40px 0' }}>
+        <Spin size="large" />
       </div>
     );
   }
 
   if (!course) {
-    return (
-      <div className="course-detail">
-        <Empty description="课程不存在" />
-      </div>
-    );
+    return <Empty description="课程不存在" />;
   }
 
   const tabItems = [
@@ -238,55 +223,58 @@ function CourseDetail() {
             >
               {chapters.map(chapter => {
                 const chapterLessons = lessons[chapter.id] || [];
+                // 过滤掉没有视频资源的课时（最底层没有视频内容的不显示）
+                const validLessons = chapterLessons.filter(lesson => {
+                  const lessonResources = resources[lesson.id] || [];
+                  // 只显示有视频资源的课时
+                  return lessonResources.some(resource => resource.type === 1);
+                });
+                
+                // 如果章节下没有有效的课时，不显示该章节
+                if (validLessons.length === 0) {
+                  return null;
+                }
+                
                 return (
                   <Panel
                     key={chapter.id}
                     header={
                       <div className="panel-header">
-                        <Radio
-                          checked={completedItems[chapter.id] || false}
-                          onClick={(e) => handleItemComplete(chapter.id, e)}
-                          style={{ marginRight: 12 }}
-                        />
                         <span>{chapter.title}</span>
                       </div>
                     }
                   >
-                    {chapterLessons.length > 0 ? (
-                      chapterLessons.map(lesson => {
-                        const lessonResources = resources[lesson.id] || [];
-                        return (
-                          <div key={lesson.id} className="lesson-item">
-                            <div className="lesson-header">
-                              <Radio
-                                checked={completedItems[lesson.id] || false}
-                                onClick={(e) => handleItemComplete(lesson.id, e)}
-                                style={{ marginRight: 12 }}
-                              />
-                              <span className="lesson-title">{lesson.title}</span>
-                            </div>
-                            {lessonResources.length > 0 && (
-                              <div className="resources-list">
-                                {lessonResources.map(resource => (
-                                  <div
-                                    key={resource.id}
-                                    className={`resource-item ${resource.type === 1 ? 'resource-video' : 'resource-doc'}`}
-                                    onClick={() => handleResourceClick(resource)}
-                                  >
-                                    {getResourceTypeTag(resource.type)}
-                                    <span className="resource-title">{resource.title}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
+                    {validLessons.map(lesson => {
+                      const lessonResources = resources[lesson.id] || [];
+                      // 只显示视频资源
+                      const videoResources = lessonResources.filter(resource => resource.type === 1);
+                      
+                      if (videoResources.length === 0) {
+                        return null;
+                      }
+                      
+                      return (
+                        <div key={lesson.id} className="lesson-item">
+                          <div className="lesson-header">
+                            <span className="lesson-title">{lesson.title}</span>
                           </div>
-                        );
-                      })
-                    ) : (
-                      <div style={{ padding: '16px 0', color: '#999', textAlign: 'center' }}>
-                        该章节暂无课时
-                      </div>
-                    )}
+                          {videoResources.length > 0 && (
+                            <div className="resources-list">
+                              {videoResources.map(resource => (
+                                <div
+                                  key={resource.id}
+                                  className={`resource-item ${resource.type === 1 ? 'resource-video' : 'resource-doc'}`}
+                                  onClick={() => handleResourceClick(resource)}
+                                >
+                                  {getResourceTypeTag(resource.type)}
+                                  <span className="resource-title">{resource.title}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </Panel>
                 );
               })}
@@ -308,16 +296,12 @@ function CourseDetail() {
   ];
 
   return (
-    <div className="course-detail">
-      <div className="course-detail-header">
-        <Tabs
-          activeKey={activeTab}
-          onChange={setActiveTab}
-          items={tabItems}
-          className="course-detail-tabs"
-        />
-      </div>
-    </div>
+    <Tabs
+      activeKey={activeTab}
+      onChange={setActiveTab}
+      items={tabItems}
+      className="course-detail-tabs"
+    />
   );
 }
 

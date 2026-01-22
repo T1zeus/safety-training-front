@@ -331,8 +331,9 @@ function ExamTaking() {
       if (Array.isArray(examQuestionsResponse.data)) {
         examQuestions = examQuestionsResponse.data;
       } else if (examQuestionsResponse.data && typeof examQuestionsResponse.data === 'object') {
-        // 与管理员端保持一致，尝试多种可能的字段名
-        examQuestions = examQuestionsResponse.data.rows || examQuestionsResponse.data.data || examQuestionsResponse.data.items || examQuestionsResponse.data.questions || [];
+        // 根据 API 文档，GET /api/v1/exam/{id}/questions 返回格式为 { code, message, data: { questions: [...] } }
+        // 优先使用 questions 字段
+        examQuestions = examQuestionsResponse.data.questions || examQuestionsResponse.data.rows || examQuestionsResponse.data.data || examQuestionsResponse.data.items || [];
       }
       
       if (examQuestions.length === 0) {
@@ -342,13 +343,10 @@ function ExamTaking() {
       }
       
       // 转换题目格式
-      // 后端返回的数据结构可能是：
-      // 1. { question_id, question: { id, type, title, options, correct_answer }, points, order }
-      // 2. 或者题目数据直接在顶层
+      // 根据 API 文档，每个题目对象包含：question_id, points, order, Detail（包含 type, content, options, correct_answer, explanation）
       // 题目类型：1=单选，2=多选，3=判断（数字格式）或 'single', 'multiple', 'truefalse'（字符串格式）
       const questions = examQuestions.map((eq, index) => {
-        // 尝试多种可能的数据结构
-        // 注意：后端可能返回 Detail（大写D）或 question（小写q）字段
+        // 根据 API 文档，题目详情在 Detail 字段中（注意是大写 D）
         const questionData = eq.Detail || eq.detail || eq.question || eq;
         
         const questionId = questionData.id || eq.question_id || eq.id;

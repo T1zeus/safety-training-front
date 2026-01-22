@@ -59,6 +59,25 @@ const VideoPlayer = () => {
       }, 300);
     }
     return () => {
+      // 在组件卸载时，如果已经开始学习，发送最后一次心跳确保位置更新
+      if (hasStartedLearning.current && currentResource && currentLesson && playerInstance.current) {
+        try {
+          const currentTime = Math.floor(playerInstance.current.getCurrentTime() || 0);
+          if (currentTime > 0) {
+            // 同步发送最后一次心跳（不等待响应）
+            learningRecordService.heartbeat({
+              lesson_id: currentLesson.id,
+              resource_id: currentResource.id,
+              current_position: currentTime,
+            }).catch(err => {
+              console.error('离开页面时心跳上报失败:', err);
+            });
+          }
+        } catch (error) {
+          console.error('离开页面时获取播放位置失败:', error);
+        }
+      }
+      
       if (playerInstance.current) {
         try {
           playerInstance.current.dispose();
@@ -440,9 +459,9 @@ const VideoPlayer = () => {
         disableProgressBar();
         setupPlayerEvents();
         startProgressTracking();
-        startLearningRecord();
         // 恢复播放位置
         restorePlaybackPosition();
+        // 注意：学习记录应该在用户真正开始播放视频时才开始，而不是在播放器初始化时
       });
     } catch (error) {
       console.error('初始化播放器失败:', error);
@@ -495,6 +514,15 @@ const VideoPlayer = () => {
       console.log('视频元数据加载完成');
       // 再次尝试恢复播放位置
       restorePlaybackPosition();
+    });
+
+    // 监听视频开始播放事件 - 在用户真正开始播放时才记录学习
+    playerInstance.current.on('play', () => {
+      console.log('视频开始播放');
+      // 只有在用户真正开始播放时才开始学习记录
+      if (!hasStartedLearning.current) {
+        startLearningRecord();
+      }
     });
 
     playerInstance.current.on('seek', () => {
@@ -608,13 +636,42 @@ const VideoPlayer = () => {
     }));
   };
 
-  const handleVideoEnded = () => {
+  const handleVideoEnded = async () => {
     if (!currentResource) return;
     const progressKey = `resource_progress_${currentResource.id}`;
     localStorage.setItem(progressKey, JSON.stringify({
       progress: 100,
       updateTime: Date.now(),
     }));
+
+    // 视频播放完成时，先发送最后一次心跳，确保位置更新
+    if (hasStartedLearning.current && currentResource && currentLesson && playerInstance.current) {
+      try {
+        let finalTime = 0;
+        const currentTime = playerInstance.current.getCurrentTime();
+        const duration = playerInstance.current.getDuration();
+        
+        // 优先使用当前时间，如果获取不到则使用视频总时长
+        if (currentTime && currentTime > 0) {
+          finalTime = Math.floor(currentTime);
+        } else if (duration && duration > 0) {
+          finalTime = Math.floor(duration);
+        }
+        
+        if (finalTime > 0) {
+          // 发送最后一次心跳
+          await learningRecordService.heartbeat({
+            lesson_id: currentLesson.id,
+            resource_id: currentResource.id,
+            current_position: finalTime,
+          }).catch(err => {
+            console.error('视频结束时心跳上报失败:', err);
+          });
+        }
+      } catch (error) {
+        console.error('视频结束时处理失败:', error);
+      }
+    }
 
     // 完成学习记录
     completeLearningRecord();
@@ -632,7 +689,7 @@ const VideoPlayer = () => {
       hasStartedLearning.current = true;
       console.log('学习记录已开始');
       
-      // 开始心跳上报（每30秒一次）
+      // 开始心跳上报（每5秒一次）
       startHeartbeat();
     } catch (error) {
       console.error('开始学习记录失败:', error);
@@ -648,7 +705,7 @@ const VideoPlayer = () => {
 
     heartbeatTimer.current = setInterval(() => {
       sendHeartbeat();
-    }, 30000); // 每30秒上报一次
+    }, 5000); // 每5秒上报一次
   };
 
   // 发送心跳

@@ -120,14 +120,18 @@ export const authService = {
     /**
      * 保存 token 到 localStorage
      * @param {Object} tokenData - Token 数据
-     * @param {string} tokenData.access_token - 访问令牌
+     * @param {string} tokenData.access_token - 访问令牌（或 tokenData.accessToken）
      * @param {string} tokenData.refresh_token - 刷新令牌（可选）
      * @param {number} tokenData.expires_in - 过期时间（秒）
      */
     saveToken: (tokenData) => {
-        const { access_token, refresh_token, expires_in } = tokenData;
+        // 兼容两种字段名：access_token 和 accessToken
+        const accessToken = tokenData.access_token || tokenData.accessToken;
+        const { refresh_token, expires_in } = tokenData;
         
-        localStorage.setItem('auth_token', access_token);
+        if (accessToken) {
+            localStorage.setItem('auth_token', accessToken);
+        }
         
         if (refresh_token) {
             localStorage.setItem('refresh_token', refresh_token);
@@ -241,6 +245,34 @@ export const authService = {
             return false;
         }
         return !authService.isTokenExpired();
+    },
+
+    /**
+     * 获取用户信息
+     * @returns {Object|null} 用户信息对象
+     */
+    getUserInfo: () => {
+        const userInfoStr = localStorage.getItem('user_info');
+        if (!userInfoStr) {
+            return null;
+        }
+        try {
+            return JSON.parse(userInfoStr);
+        } catch {
+            return null;
+        }
+    },
+
+    /**
+     * 保存用户信息到 localStorage
+     * @param {Object} userInfo - 用户信息对象
+     */
+    saveUserInfo: (userInfo) => {
+        if (userInfo) {
+            localStorage.setItem('user_info', JSON.stringify(userInfo));
+        } else {
+            localStorage.removeItem('user_info');
+        }
     },
 };
 

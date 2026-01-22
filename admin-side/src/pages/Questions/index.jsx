@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Fragment } from 'react';
 import { 
   Table, 
   Button, 
@@ -89,7 +89,7 @@ function Questions() {
         name: tag.name,
       })));
     } catch (error) {
-      message.error('加载标签列表失败');
+      message.error(error.message || '加载标签列表失败');
       setTags([]);
     } finally {
       setTagLoading(false);
@@ -116,11 +116,9 @@ function Questions() {
       }
       
       // 支持多标签筛选
-      // 如果后端支持 tag_ids 数组，直接传递；否则在前端过滤
-      if (tags && Array.isArray(tags) && tags.length > 0) {
-        // 尝试传递 tag_ids 数组，如果后端不支持会返回错误，需要在前端过滤
-        params.tag_ids = tags;
-      }
+      // 根据 API 文档，GET /api/v1/question 的查询参数是 tag (string)，不是 tag_ids
+      // 由于后端只支持单个标签筛选，多标签筛选需要在前端进行过滤
+      // 注意：这里不传递 tag 参数，而是在前端过滤
 
       const response = await questionService.getQuestionList(params);
       
@@ -630,8 +628,9 @@ function Questions() {
       }
 
       // 调用批量更新接口
+      // 根据 API 文档，PATCH /api/v1/question/batch 的参数是 ids，不是 question_ids
       await questionService.batchUpdateQuestion({
-        question_ids: selectedRowKeys,
+        ids: selectedRowKeys,
         tag_ids: tagIds,
       });
 
@@ -1051,8 +1050,8 @@ function Questions() {
   ];
 
   return (
-    <div className="admin-questions">
-      <Card>
+    <Fragment>
+      <Card className="admin-questions-card">
         <div className="page-header">
           <h2>题库管理</h2>
           <Space>
@@ -2253,8 +2252,7 @@ function Questions() {
           </Form.List>
         </Form>
       </Modal>
-
-    </div>
+    </Fragment>
   );
 }
 

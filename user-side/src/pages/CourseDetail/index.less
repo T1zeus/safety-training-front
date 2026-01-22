@@ -1,115 +1,98 @@
-.course-detail {
-  padding: 24px;
+.course-detail-tabs {
+  padding: 16px 12px;
   background: #fff;
-  min-height: calc(100vh - 64px);
 
   // 移动端调整
   @media (max-width: 767px) {
-    padding: 16px;
-    min-height: calc(100vh - 56px);
+    padding: 12px 8px;
   }
 
   @media (max-width: 480px) {
-    padding: 12px;
+    padding: 8px 4px;
   }
 
-  .course-detail-header {
-    margin-bottom: 24px;
-    padding: 0;
-    background: #fff;
-    border-radius: 8px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  :global {
+      .ant-tabs-nav {
+        margin-bottom: 0;
+        padding: 0 24px;
+        background: #fafafa;
+        border-radius: 8px 8px 0 0;
 
-    @media (max-width: 767px) {
-      margin-bottom: 16px;
-      border-radius: 4px;
-    }
-
-    .course-detail-tabs {
-      :global {
-        .ant-tabs-nav {
-          margin-bottom: 0;
-          padding: 0 24px;
-          background: #fafafa;
-          border-radius: 8px 8px 0 0;
-
-          @media (max-width: 767px) {
-            padding: 0 16px;
-          }
-
-          &::before {
-            border-bottom: 2px solid #e8e8e8;
-          }
+        @media (max-width: 767px) {
+          padding: 0 16px;
         }
-        
-        .ant-tabs-tab {
-          padding: 16px 24px;
-          font-size: 16px;
-          font-weight: 500;
-          color: #595959;
-          transition: all 0.3s ease;
-          margin: 0 8px 0 0;
 
-          @media (max-width: 767px) {
-            font-size: 14px;
-            padding: 12px 16px;
-            margin: 0 4px 0 0;
-          }
+        &::before {
+          border-bottom: 2px solid #e8e8e8;
+        }
+      }
+      
+      .ant-tabs-tab {
+        padding: 16px 24px;
+        font-size: 16px;
+        font-weight: 500;
+        color: #595959;
+        transition: all 0.3s ease;
+        margin: 0 8px 0 0;
 
-          &:hover {
-            color: #1890ff;
-          }
+        @media (max-width: 767px) {
+          font-size: 14px;
+          padding: 12px 16px;
+          margin: 0 4px 0 0;
+        }
 
-          &.ant-tabs-tab-active {
-            .tab-label {
-              .tab-text {
-                color: #1890ff;
-                font-weight: 600;
-              }
+        &:hover {
+          color: #1890ff;
+        }
 
-              .tab-icon {
-                color: #1890ff;
-              }
-            }
-          }
-
+        &.ant-tabs-tab-active {
           .tab-label {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-
-            @media (max-width: 767px) {
-              gap: 6px;
+            .tab-text {
+              color: #1890ff;
+              font-weight: 600;
             }
 
             .tab-icon {
-              font-size: 18px;
-              color: #8c8c8c;
-              transition: all 0.3s ease;
-
-              @media (max-width: 767px) {
-                font-size: 16px;
-              }
-            }
-
-            .tab-text {
-              font-size: 16px;
-              transition: all 0.3s ease;
-
-              @media (max-width: 767px) {
-                font-size: 14px;
-              }
+              color: #1890ff;
             }
           }
         }
 
-        .ant-tabs-ink-bar {
-          height: 3px;
-          background: linear-gradient(90deg, #1890ff 0%, #40a9ff 100%);
-          border-radius: 2px 2px 0 0;
+        .tab-label {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+
+          @media (max-width: 767px) {
+            gap: 6px;
+          }
+
+          .tab-icon {
+            font-size: 18px;
+            color: #8c8c8c;
+            transition: all 0.3s ease;
+
+            @media (max-width: 767px) {
+              font-size: 16px;
+            }
+          }
+
+          .tab-text {
+            font-size: 16px;
+            transition: all 0.3s ease;
+
+            @media (max-width: 767px) {
+              font-size: 14px;
+            }
+          }
         }
       }
-    }
+
+      .ant-tabs-ink-bar {
+        height: 3px;
+        background: linear-gradient(90deg, #1890ff 0%, #40a9ff 100%);
+        border-radius: 2px 2px 0 0;
+      }
   }
 
   .course-tab-content {
@@ -171,40 +154,6 @@
             .panel-header {
               display: flex;
               align-items: center;
-
-              :global {
-                .ant-radio {
-                  .ant-radio-inner {
-                    width: 18px;
-                    height: 18px;
-                    border-width: 2px;
-
-                    @media (max-width: 767px) {
-                      width: 16px;
-                      height: 16px;
-                    }
-
-                    &::after {
-                      width: 10px;
-                      height: 10px;
-                      top: 2px;
-                      left: 2px;
-
-                      @media (max-width: 767px) {
-                        width: 8px;
-                        height: 8px;
-                        top: 2px;
-                        left: 2px;
-                      }
-                    }
-                  }
-
-                  &.ant-radio-checked .ant-radio-inner {
-                    border-color: #52c41a;
-                    background-color: #52c41a;
-                  }
-                }
-              }
             }
           }
 
@@ -251,40 +200,6 @@
           display: flex;
           align-items: center;
           margin-bottom: 12px;
-
-          :global {
-            .ant-radio {
-              .ant-radio-inner {
-                width: 16px;
-                height: 16px;
-                border-width: 2px;
-
-                @media (max-width: 767px) {
-                  width: 14px;
-                  height: 14px;
-                }
-
-                &::after {
-                  width: 8px;
-                  height: 8px;
-                  top: 2px;
-                  left: 2px;
-
-                  @media (max-width: 767px) {
-                    width: 6px;
-                    height: 6px;
-                    top: 2px;
-                    left: 2px;
-                  }
-                }
-              }
-
-              &.ant-radio-checked .ant-radio-inner {
-                border-color: #52c41a;
-                background-color: #52c41a;
-              }
-            }
-          }
 
           .lesson-title {
             font-size: 15px;

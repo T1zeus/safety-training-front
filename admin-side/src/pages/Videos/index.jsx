@@ -97,7 +97,7 @@ function Courses() {
   useEffect(() => {
     // 只在组件挂载时加载一次
     loadCategories();
-    loadCourses(pagination.current, pagination.pageSize);
+    loadCourses(pagination.current, pagination.pageSize, selectedCategory);
     loadCoverResources(); // 加载图片资源列表
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -165,7 +165,7 @@ function Courses() {
     }
   };
 
-  const loadCourses = async (page = 1, pageSize = 10) => {
+  const loadCourses = async (page = 1, pageSize = 10, categoryId = undefined, isRetry = false) => {
     setLoading(true);
     try {
       // 根据 API 文档：GET /api/v1/course
@@ -176,9 +176,19 @@ function Courses() {
         sort: '-created_at',
       };
       
-      if (selectedCategory) {
-        params.category_id = selectedCategory;
+      // 如果明确传入了 categoryId 参数（包括 null），使用传入的值；否则使用 selectedCategory 状态
+      // 使用 undefined 来区分"没有传入"和"明确传入 null"
+      const actualCategoryId = categoryId !== undefined ? categoryId : selectedCategory;
+      
+      // 注意：all=true 和分页参数（page, page_size）是互斥的
+      // - all=true 用于不分页获取所有数据（如考试管理页面的下拉选择）
+      // - 分页查询时不应该使用 all=true，只传分页参数即可
+      // 根据 API 文档，category_id 是可选的，不带 category_id 应该能获取全部课程（分页）
+      if (actualCategoryId) {
+        // 有分类筛选时，使用 category_id 参数
+        params.category_id = actualCategoryId;
       }
+      // 没有分类筛选时，不传 category_id 和 all，只传分页参数，让后端返回全部课程（分页）
 
       const response = await courseService.getCourseList(params);
       
@@ -225,20 +235,69 @@ function Courses() {
       });
 
       setCourses(coursesData);
+      
+      // 计算最大页码
+      const maxPage = total > 0 ? Math.ceil(total / pageSize) : 1;
+      
+      // 如果请求的页码超过最大页码，自动跳转到最后一页（只重试一次，避免无限递归）
+      let actualPage = page;
+      if (page > maxPage && maxPage > 0 && !isRetry) {
+        actualPage = maxPage;
+        // 如果页码被调整，需要重新加载
+        if (actualPage !== page) {
+          console.warn(`页码 ${page} 超出范围，跳转到第 ${actualPage} 页`);
+          setLoading(false); // 先结束当前加载
+          // 参数顺序：page, pageSize, categoryId, isRetry
+          loadCourses(actualPage, pageSize, categoryId, true); // 标记为重试
+          return;
+        }
+      }
+      
       setPagination({
-        current: page,
+        current: actualPage,
         pageSize,
         total,
       });
     } catch (error) {
       console.error('加载课程列表失败:', error);
-      message.error(error.message || '加载课程列表失败');
-      setCourses([]);
-      setPagination({
-        current: page,
-        pageSize,
-        total: 0,
-      });
+      
+      // 如果是404错误，可能是后端在没有数据时返回404，或者页码超出范围
+      if (error.status === 404) {
+        console.warn('后端返回404，可能是页码超出范围或没有数据');
+        
+        // 如果请求的不是第一页，尝试跳转到第一页（只重试一次，避免无限递归）
+        if (page > 1 && !isRetry) {
+          console.warn(`页码 ${page} 返回404，尝试跳转到第1页`);
+          // 先更新分页状态，避免分页组件显示错误的页码
+          setPagination(prev => ({
+            ...prev,
+            current: 1,
+            // 保持总数不变，等第一页加载成功后再更新
+          }));
+          // 尝试加载第一页，标记为重试
+          // 参数顺序：page, pageSize, categoryId, isRetry
+          setLoading(false); // 先结束当前加载
+          loadCourses(1, pageSize, categoryId, true);
+        } else {
+          // 第一页也返回404，视为空数据
+          setCourses([]);
+          setPagination({
+            current: 1,
+            pageSize,
+            total: 0,
+          });
+        }
+        // 404时不显示错误提示，静默处理
+      } else {
+        // 其他错误显示错误提示
+        message.error(error.message || '加载课程列表失败');
+        setCourses([]);
+        setPagination({
+          current: page,
+          pageSize,
+          total: 0,
+        });
+      }
     } finally {
       setLoading(false);
     }
@@ -424,7 +483,8 @@ function Courses() {
     try {
       await courseService.deleteCourse(id);
       message.success('删除成功');
-      loadCourses(pagination.current, pagination.pageSize);
+      // 删除后重新加载，保持当前分页和分类筛选（参考题库管理页面的实现）
+      loadCourses(pagination.current, pagination.pageSize, selectedCategory);
     } catch (error) {
       console.error('删除课程失败:', error);
       message.error(error.message || '删除失败');
@@ -654,8 +714,8 @@ function Courses() {
         setCoverFile(null);
         // 注意：不要立即清空 coverPreview，因为上面可能已经设置了新的 URL
         
-        // 重新加载列表以显示更新后的分类关联和封面
-        await loadCourses(pagination.current, pagination.pageSize);
+        // 重新加载列表以显示更新后的分类关联和封面，保持当前分页和分类筛选（参考题库管理页面）
+        loadCourses(pagination.current, pagination.pageSize, selectedCategory);
       } else {
         // 创建课程
         // 根据API文档，title 是必需字段，其他字段都是可选的
@@ -672,7 +732,9 @@ function Courses() {
         form.resetFields();
         setCoverFile(null);
         setCoverPreview(null);
-        loadCourses(pagination.current, pagination.pageSize);
+        // 创建成功后，跳转到第一页并保持当前的分类筛选（参考分类管理页面）
+        setPagination(prev => ({ ...prev, current: 1 }));
+        loadCourses(1, pagination.pageSize, selectedCategory);
       }
     } catch (error) {
       console.error('操作失败:', error);
@@ -1246,15 +1308,28 @@ function Courses() {
     return false; // 阻止自动上传
   };
 
-  const handleTableChange = (newPagination) => {
-    setPagination(newPagination);
-    loadCourses(newPagination.current, newPagination.pageSize);
+  const handleTableChange = (newPagination, filters, sorter) => {
+    // 处理分页变化（参考分类管理页面的实现）
+    // Ant Design Table 的 onChange 回调参数格式：pagination, filters, sorter
+    const targetPage = newPagination.current || pagination.current;
+    const targetPageSize = newPagination.pageSize || pagination.pageSize;
+    
+    // 更新分页状态（保持total不变，等API返回后再更新）
+    setPagination({
+      current: targetPage,
+      pageSize: targetPageSize,
+      total: pagination.total, // 保持总数不变，等API返回后再更新
+    });
+    
+    // 加载数据，保持当前的分类筛选
+    loadCourses(targetPage, targetPageSize, selectedCategory);
   };
 
   const handleCategoryFilter = (categoryId) => {
     setSelectedCategory(categoryId);
     setPagination(prev => ({ ...prev, current: 1 }));
-    loadCourses(1, pagination.pageSize);
+    // 明确传入 categoryId 参数，确保使用最新的分类筛选（参考题库管理页面的实现）
+    loadCourses(1, pagination.pageSize, categoryId);
   };
 
   const getCategoryNames = (categoryIds) => {

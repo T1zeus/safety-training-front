@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
-import { Button, message, Spin } from 'antd';
+import { Button, message, Spin, Input } from 'antd';
 
 import './index.less';
 import { authService } from '../../services/auth';
+import { userService } from '../../services/user';
 
 function Login() {
   const navigate = useNavigate();
@@ -12,8 +13,23 @@ function Login() {
   const code = searchParams.get('code');
   const state = searchParams.get('state');
   const error = searchParams.get('error');
-  const forceLogin = searchParams.get('force') === '1';
+  const organizationFromUrl = searchParams.get('organization'); // 从 URL 参数获取组织名称
+  const [organization, setOrganization] = useState(''); // 组织名称输入框的值
   const isProcessingRef = useRef(false); // 防止重复执行
+  const processedCodeRef = useRef(null); // 记录已处理的 code，避免重复处理
+  
+  // 初始化组织名称：优先使用 URL 参数，其次使用之前登录用户的组织信息
+  useEffect(() => {
+    if (organizationFromUrl) {
+      setOrganization(organizationFromUrl);
+    } else {
+      // 尝试从之前登录的用户信息中获取组织
+      const previousUserInfo = authService.getUserInfo();
+      if (previousUserInfo && previousUserInfo.owner && previousUserInfo.owner !== 'built-in') {
+        setOrganization(previousUserInfo.owner);
+      }
+    }
+  }, [organizationFromUrl]);
 
   // 页面加载时，确保清除所有残留的认证信息
   useEffect(() => {
@@ -36,6 +52,17 @@ function Login() {
     if (isProcessingRef.current || !code) {
       return;
     }
+    
+    // 如果这个 code 已经被处理过，直接返回
+    // 使用 sessionStorage 来跨渲染周期保存已处理的 code
+    const processedCodeKey = `processed_code_${code}`;
+    if (sessionStorage.getItem(processedCodeKey)) {
+      // 清除 URL 参数并跳转
+      window.history.replaceState({}, '', '/login');
+      const from = location.state?.from?.pathname || '/companies';
+      navigate(from, { replace: true });
+      return;
+    }
 
     const handleCallback = async () => {
       // 防止重复执行
@@ -44,11 +71,9 @@ function Login() {
       }
       isProcessingRef.current = true;
       
-      // 立即清除 URL 中的 code 参数，防止 React StrictMode 重复执行时再次触发
-      // 注意：这里只清除 code，保留其他参数（如 state）以便后续处理
-      const url = new URL(window.location.href);
-      url.searchParams.delete('code');
-      window.history.replaceState({}, '', url.toString());
+      // 标记这个 code 已被处理
+      sessionStorage.setItem(processedCodeKey, 'true');
+      processedCodeRef.current = code;
       
       // 如果有错误参数，显示错误信息
       if (error) {
@@ -61,14 +86,6 @@ function Login() {
 
       // 如果有 code，说明是回调（state 是可选的，后端可能不返回）
       if (code) {
-        console.log('=== OAuth2 回调处理开始 ===');
-        console.log('收到回调参数:');
-        console.log('  - code:', code);
-        console.log('  - state:', state);
-        console.log('  - error:', error);
-        console.log('  - 当前完整 URL:', window.location.href);
-        console.log('  - 当前 origin:', window.location.origin);
-        
         // 注意：state 验证应该由后端完成
         // 前端只负责传递 state 参数，不进行验证
         // 因为跳转到授权页面后，sessionStorage 可能会丢失
@@ -79,86 +96,144 @@ function Login() {
 
         try {
           // 使用授权码换取 token
-          // 注意：redirect_uri 必须与授权请求时完全一致（包括协议、域名、端口、路径）
-          // 从 localStorage 获取之前保存的 redirect_uri，确保完全一致
-          const savedRedirectUri = localStorage.getItem('oauth_redirect_uri');
-          const redirectUri = savedRedirectUri || window.location.origin + '/login';
-          
-          console.log('准备换取 token:');
-          console.log('  - 保存的 redirect_uri:', savedRedirectUri);
-          console.log('  - 使用的 redirect_uri:', redirectUri);
-          console.log('  - code:', code);
-          console.log('  - state:', state);
-          
-          // 清除保存的 redirect_uri
-          localStorage.removeItem('oauth_redirect_uri');
-          
+          // 根据 API 文档，token 请求只需要 grant_type、code 和可选的 state
           const response = await authService.getTokenByCode({ 
             code, 
             ...(state && { state }), // state 是可选的
-            redirect_uri: redirectUri,
           });
           
-          console.log('Token 响应:', response);
-          console.log('Token 响应数据:', response.data);
-          
           // 保存 token
-          // 注意：如果响应拦截器已经处理过，response.data 就是 token 数据
-          // 如果响应拦截器没有处理，response.data 可能包含 data 字段
-          const tokenData = response.data?.data || response.data;
+          // 后端返回格式：{ code: 0, message: "string", data: { access_token, token_type, expires_in, refresh_token, scope } }
+          // 响应拦截器已经处理过，response.data 就是 data 字段的内容
+          const tokenData = response.data;
           
           if (tokenData && (tokenData.access_token || tokenData.accessToken)) {
             authService.saveToken(tokenData);
-            console.log('Token 已保存');
             
             // 获取用户信息（如果后端返回）
             if (tokenData.user_info) {
-              localStorage.setItem('user_info', JSON.stringify(tokenData.user_info));
-              console.log('用户信息已保存:', tokenData.user_info);
+              // 确保 is_admin 字段被正确保存（兼容多种格式）
+              const userInfo = {
+                ...tokenData.user_info,
+                // 标准化 is_admin 字段：确保是布尔值
+                is_admin: tokenData.user_info.is_admin === true || 
+                         tokenData.user_info.is_admin === 1 || 
+                         tokenData.user_info.is_admin === 'true' || 
+                         tokenData.user_info.is_admin === '1',
+              };
+              
+              authService.saveUserInfo(userInfo);
             } else {
-              // 如果没有用户信息，使用默认值（后续可以从用户接口获取）
-              localStorage.setItem('user_info', JSON.stringify({
-                name: '管理员',
-                role: 'admin',
-              }));
-              console.log('使用默认用户信息');
+              // Token 中没有 user_info，尝试从 JWT token 中解析用户名，然后调用用户详情接口
+              // 尝试解析 JWT token 获取用户名
+              let username = null;
+              try {
+                const accessToken = tokenData.access_token || tokenData.accessToken;
+                if (accessToken) {
+                  // JWT token 格式：header.payload.signature
+                  const payload = JSON.parse(atob(accessToken.split('.')[1]));
+                  username = payload.name || payload.sub;
+                }
+              } catch (err) {
+                // 解析失败，忽略
+              }
+              
+              // 如果有用户名，调用用户详情接口获取完整信息
+              if (username) {
+                try {
+                  const userDetailResponse = await userService.getUserDetail(username);
+                  
+                  if (userDetailResponse && userDetailResponse.data) {
+                    // 保存完整的用户信息，包括 owner 和 is_admin
+                    const fullUserInfo = {
+                      name: userDetailResponse.data.name || username,
+                      display_name: userDetailResponse.data.display_name || userDetailResponse.data.name || username,
+                      owner: userDetailResponse.data.owner || undefined, // 保存 owner 字段
+                      is_admin: userDetailResponse.data.is_admin === true || 
+                               userDetailResponse.data.is_admin === 1 || 
+                               userDetailResponse.data.is_admin === 'true' || 
+                               userDetailResponse.data.is_admin === '1',
+                      id: userDetailResponse.data.id,
+                      // 保留其他字段
+                      ...userDetailResponse.data,
+                    };
+                    
+                    authService.saveUserInfo(fullUserInfo);
+                  } else {
+                    throw new Error('用户详情接口返回数据为空');
+                  }
+                } catch (err) {
+                  // 如果获取失败，尝试从 JWT token 中提取 owner
+                  try {
+                    const accessToken = tokenData.access_token || tokenData.accessToken;
+                    if (accessToken) {
+                      const payload = JSON.parse(atob(accessToken.split('.')[1]));
+                      
+                      // 使用 JWT token 中的信息
+                      const fallbackUserInfo = {
+                        name: username || '管理员',
+                        owner: payload.owner || undefined,
+                        is_admin: payload.isAdmin === true || payload.isAdmin === 1 || payload.isAdmin === 'true' || payload.isAdmin === '1',
+                      };
+                      
+                      authService.saveUserInfo(fallbackUserInfo);
+                    }
+                  } catch (jwtErr) {
+                    // 如果都失败，使用默认值
+                    authService.saveUserInfo({
+                      name: username || '管理员',
+                      is_admin: false,
+                    });
+                  }
+                }
+              } else {
+                // 如果无法获取用户名，使用默认值
+                authService.saveUserInfo({
+                  name: '管理员',
+                  is_admin: false, // 默认不是管理员
+                });
+              }
             }
             
             message.success('登录成功');
-            // 清除 URL 参数
+            // 清除 URL 参数（立即清除，避免重复处理）
             window.history.replaceState({}, '', '/login');
+            // 清除已处理的 code 标记（延迟清除，确保跳转完成）
+            setTimeout(() => {
+              sessionStorage.removeItem(processedCodeKey);
+            }, 1000);
             // 跳转到之前尝试访问的页面，如果没有则跳转到管理后台首页
             const from = location.state?.from?.pathname || '/companies';
             navigate(from, { replace: true });
             // 重置处理标志（跳转后组件会卸载，但为了安全还是重置）
             isProcessingRef.current = false;
           } else {
-            console.error('Token 响应中没有数据');
-            console.error('响应数据:', response);
             message.error('登录失败：未获取到 token');
             window.history.replaceState({}, '', '/login');
             isProcessingRef.current = false;
           }
         } catch (err) {
-          console.error('=== 获取 token 失败 ===');
-          console.error('错误对象:', err);
-          console.error('错误状态码:', err.status);
-          console.error('错误数据:', err.data);
-          
           // 如果状态码是 200 且有 token 数据，说明实际上是成功的，只是被错误拦截器捕获了
           if (err.status === 200 && err.data && (err.data.access_token || err.data.accessToken)) {
-            console.log('检测到成功响应被误判为错误，重新处理...');
             try {
               authService.saveToken(err.data);
-              console.log('Token 已保存');
               
               if (err.data.user_info) {
-                localStorage.setItem('user_info', JSON.stringify(err.data.user_info));
+                // 确保 is_admin 字段被正确保存（兼容多种格式）
+                const userInfo = {
+                  ...err.data.user_info,
+                  // 标准化 is_admin 字段：确保是布尔值
+                  is_admin: err.data.user_info.is_admin === true || 
+                           err.data.user_info.is_admin === 1 || 
+                           err.data.user_info.is_admin === 'true' || 
+                           err.data.user_info.is_admin === '1',
+                };
+                authService.saveUserInfo(userInfo);
               } else {
-                localStorage.setItem('user_info', JSON.stringify({
+                authService.saveUserInfo({
                   name: '管理员',
-                  role: 'admin',
-                }));
+                  is_admin: false, // 默认不是管理员
+                });
               }
               
               message.success('登录成功');
@@ -169,7 +244,6 @@ function Login() {
               isProcessingRef.current = false;
               return;
             } catch (saveError) {
-              console.error('保存 token 失败:', saveError);
               isProcessingRef.current = false;
             }
           }
@@ -179,19 +253,57 @@ function Login() {
           if (err.data) {
             // 如果 data 是对象，尝试获取错误信息
             if (typeof err.data === 'object') {
-              errorMessage = err.data.error_description 
-                || err.data.error 
-                || err.data.message 
-                || JSON.stringify(err.data);
+              // OAuth2 错误格式：{ error: "invalid_grant", error_description: "..." }
+              const oauthError = err.data.error;
+              const oauthErrorDesc = err.data.error_description;
+              
+              // 将 OAuth2 错误代码转换为友好的中文消息
+              if (oauthError) {
+                const errorMessages = {
+                  'invalid_grant': '授权码无效或已过期，请重新登录',
+                  'invalid_client': '客户端认证失败',
+                  'invalid_request': '请求参数错误',
+                  'unauthorized_client': '客户端未授权',
+                  'unsupported_grant_type': '不支持的授权类型',
+                  'invalid_scope': '授权范围无效',
+                  'server_error': '服务器错误，请稍后重试',
+                  'temporarily_unavailable': '服务暂时不可用，请稍后重试',
+                };
+                
+                errorMessage = errorMessages[oauthError] || oauthErrorDesc || oauthError;
+              } else {
+                errorMessage = err.data.error_description 
+                  || err.data.error 
+                  || err.data.message 
+                  || JSON.stringify(err.data);
+              }
             } else if (typeof err.data === 'string') {
               // 如果是字符串，尝试解析为 JSON
               try {
                 const parsed = JSON.parse(err.data);
-                errorMessage = parsed.error_description 
-                  || parsed.error 
-                  || parsed.message 
-                  || err.data;
-              } catch (e) {
+                const oauthError = parsed.error;
+                const oauthErrorDesc = parsed.error_description;
+                
+                if (oauthError) {
+                  const errorMessages = {
+                    'invalid_grant': '授权码无效或已过期，请重新登录',
+                    'invalid_client': '客户端认证失败',
+                    'invalid_request': '请求参数错误',
+                    'unauthorized_client': '客户端未授权',
+                    'unsupported_grant_type': '不支持的授权类型',
+                    'invalid_scope': '授权范围无效',
+                    'server_error': '服务器错误，请稍后重试',
+                    'temporarily_unavailable': '服务暂时不可用，请稍后重试',
+                  };
+                  
+                  errorMessage = errorMessages[oauthError] || oauthErrorDesc || oauthError;
+                } else {
+                  errorMessage = parsed.error_description 
+                    || parsed.error 
+                    || parsed.message 
+                    || err.data;
+                }
+              } catch {
                 errorMessage = err.data;
               }
             }
@@ -199,9 +311,14 @@ function Login() {
             errorMessage = err.message;
           }
           
-          console.error('最终错误信息:', errorMessage);
           message.error(errorMessage);
+          // 清除 URL 参数
           window.history.replaceState({}, '', '/login');
+          // 清除已处理的 code 标记（即使失败也要清除，避免永久阻塞）
+          if (processedCodeRef.current === code) {
+            sessionStorage.removeItem(processedCodeKey);
+            processedCodeRef.current = null;
+          }
           isProcessingRef.current = false;
         }
       }
@@ -211,7 +328,8 @@ function Login() {
 
     // 清理函数：组件卸载时重置标志
     return () => {
-      isProcessingRef.current = false;
+      // 注意：不要在这里重置 isProcessingRef，因为可能正在处理中
+      // 只在组件真正卸载时才清理
     };
   }, [code, state, error, navigate, location]);
 
@@ -229,25 +347,26 @@ function Login() {
   }
 
   const handleLogin = () => {
+    // 验证企业标识是否填写
+    const orgName = organization.trim();
+    if (!orgName) {
+      message.error('请输入企业标识');
+      return;
+    }
+    
     // 跳转到 OAuth2 授权端点
     const redirectUri = window.location.origin + '/login';
-    console.log('=== 开始 OAuth2 授权流程 ===');
-    console.log('当前页面 URL:', window.location.href);
-    console.log('当前 origin:', window.location.origin);
-    console.log('redirect_uri:', redirectUri);
+    
+    // 根据 API 文档，client_id 是组织唯一标识
+    // 使用输入框中的企业标识（必填）
+    const clientId = orgName;
     
     const authorizeUrl = authService.getAuthorizeUrl({
-      // 可以根据需要传递 client_id
-      // client_id: 'your_client_id',
-      // 确保 redirect_uri 是完整的 URL
+      // client_id: 组织唯一标识，必填
+      client_id: clientId,
+      // redirect_uri: 重定向URI，不传则使用默认值
       redirect_uri: redirectUri,
-      // 主动退出后强制重新登录（避免“使用以下账号继续”直接一键登录）
-      ...(forceLogin ? { prompt: 'login' } : {}),
     });
-    
-    console.log('生成的授权 URL:', authorizeUrl);
-    console.log('保存的 state:', localStorage.getItem('oauth_state'));
-    console.log('即将跳转到授权页面...');
     
     // 跳转到授权页面
     window.location.href = authorizeUrl;
@@ -257,6 +376,17 @@ function Login() {
     <div className='login'>
       <div className='title'>漏洞银行安全培训平台 - 管理后台</div>
       <div className='login-form'>
+        <div style={{ marginBottom: 16 }}>
+          <Input
+            placeholder="请输入企业标识（必填）"
+            value={organization}
+            onChange={(e) => setOrganization(e.target.value)}
+            size="large"
+            allowClear
+            onPressEnter={handleLogin}
+            required
+          />
+        </div>
         <Button 
           block 
           type="primary" 

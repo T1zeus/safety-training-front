@@ -138,11 +138,23 @@ function Home() {
       }
     } catch (error) {
       console.error(`加载分类 ${categoryId} 的课程列表失败:`, error);
-      message.error(error.message || `加载分类 ${categoryId} 的课程列表失败`);
-      setCoursesByCategory(prev => ({
-        ...prev,
-        [categoryId]: [],
-      }));
+      
+      // 如果是404错误，可能是后端在没有数据时返回404，视为空数据
+      if (error.status === 404) {
+        console.warn(`后端返回404，分类 ${categoryId} 可能没有课程数据`);
+        setCoursesByCategory(prev => ({
+          ...prev,
+          [categoryId]: [],
+        }));
+        // 404时不显示错误提示，静默处理
+      } else {
+        // 其他错误显示错误提示
+        message.error(error.message || `加载分类 ${categoryId} 的课程列表失败`);
+        setCoursesByCategory(prev => ({
+          ...prev,
+          [categoryId]: [],
+        }));
+      }
     }
   };
 

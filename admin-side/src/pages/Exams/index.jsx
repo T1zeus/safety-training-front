@@ -105,8 +105,17 @@ function Exams() {
       })));
     } catch (error) {
       console.error('加载课程列表失败:', error);
-      message.error(error.message || '加载课程列表失败');
-      setCourses([]);
+      
+      // 如果是404错误，可能是后端在没有数据时返回404，视为空数据
+      if (error.status === 404) {
+        console.warn('后端返回404，可能是没有课程数据');
+        setCourses([]);
+        // 404时不显示错误提示，静默处理
+      } else {
+        // 其他错误显示错误提示
+        message.error(error.message || '加载课程列表失败');
+        setCourses([]);
+      }
     }
   };
 
@@ -219,9 +228,9 @@ function Exams() {
       }
       
       // 支持多标签筛选
-      if (tags && Array.isArray(tags) && tags.length > 0) {
-        params.tag_ids = tags;
-      }
+      // 根据 API 文档，GET /api/v1/question 的查询参数是 tag (string)，不是 tag_ids
+      // 由于后端只支持单个标签筛选，多标签筛选需要在前端进行过滤
+      // 注意：这里不传递 tag 参数，而是在前端过滤
       
       const response = await questionService.getQuestionList(params);
       
@@ -285,20 +294,27 @@ function Exams() {
       if (Array.isArray(response.data)) {
         responseData = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        // 支持多种后端数据结构
-        // 根据后端文档，可能返回的是包含题目详情的数组
-        responseData = response.data.rows || response.data.data || response.data.items || response.data.questions || [];
+        // 根据 API 文档，GET /api/v1/exam/{id}/questions 返回格式为 { code, message, data: { questions: [...] } }
+        // 优先使用 questions 字段
+        responseData = response.data.questions || response.data.rows || response.data.data || response.data.items || [];
       }
       
+      // 根据 API 文档，每个题目对象包含：question_id, points, order, Detail（包含 type, content, options, correct_answer, explanation）
       // 确保每个题目都有 id 字段（用于表格的 rowKey）
-      // 如果没有 id，使用 question_id 或生成一个唯一标识
-      responseData = responseData.map((item, index) => ({
-        ...item,
-        id: item.id || item.question_id || `exam-question-${index}`,
-        question_id: item.question_id || item.question?.id || item.id,
-        points: item.points || item.score || 10,
-        order: item.order || index + 1,
-      }));
+      responseData = responseData.map((item, index) => {
+        // 根据 API 文档，题目详情在 Detail 字段中（注意是大写 D）
+        const questionDetail = item.Detail || item.detail || item.question || {};
+        
+        return {
+          ...item,
+          id: item.id || item.question_id || `exam-question-${index}`,
+          question_id: item.question_id || questionDetail.id || item.id,
+          points: item.points || 0,
+          order: item.order || index + 1,
+          // 保留题目详情，方便后续使用（使用 Detail 字段中的内容）
+          question: questionDetail,
+        };
+      });
       
       console.log('解析后的考试题目数据:', responseData);
       

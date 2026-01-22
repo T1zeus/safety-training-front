@@ -157,7 +157,8 @@ function Exam({ courseId: propCourseId }) {
       if (Array.isArray(response.data)) {
         records = response.data;
       } else if (response.data && typeof response.data === 'object') {
-        // 支持多种后端数据结构
+        // 根据 API 文档，GET /api/v1/exam-record 返回格式为 { code, message, data: { page_info, rows: [...] } }
+        // 优先使用 rows 字段
         records = response.data.rows || response.data.data || response.data.items || [];
       }
 
@@ -338,40 +339,20 @@ function Exam({ courseId: propCourseId }) {
       
       console.log('开始考试接口返回:', response);
       
-      // 根据后端文档，返回的数据结构：
-      // { code: 0, message: "string", data: { id: "string", paper_snapshot: {...} } }
+      // 根据 API 文档，POST /api/v1/exam-record/start 返回格式为：
+      // { code: 0, message: "string", data: { id: "string", paper_snapshot: { exam, questions } } }
       let recordId = null;
       
-      // 检查响应数据结构
+      // 根据 API 文档，直接使用 response.data.id
       if (response && response.data) {
-        // 情况1: response.data 直接是 { id: "...", ... }
         if (response.data.id) {
           recordId = response.data.id;
-        }
-        // 情况2: response.data.data 是 { id: "...", ... }
-        else if (response.data.data && response.data.data.id) {
+        } else if (response.data.data && response.data.data.id) {
+          // 兼容嵌套的 data 结构
           recordId = response.data.data.id;
-        }
-        // 情况3: response.data 是字符串ID
-        else if (typeof response.data === 'string') {
+        } else if (typeof response.data === 'string') {
+          // 兼容字符串ID的情况
           recordId = response.data;
-        }
-        // 情况4: response 本身包含 data 字段
-        else if (response.data && typeof response.data === 'object') {
-          // 尝试从对象中查找 id
-          const dataObj = response.data;
-          if (dataObj.id) {
-            recordId = dataObj.id;
-          }
-        }
-      }
-      
-      // 如果还是找不到，尝试从 response 本身查找
-      if (!recordId && response) {
-        if (response.id) {
-          recordId = response.id;
-        } else if (response.data && response.data.id) {
-          recordId = response.data.id;
         }
       }
       
@@ -560,7 +541,9 @@ function Exam({ courseId: propCourseId }) {
             if (Array.isArray(questionsResponse.data)) {
               examQuestions = questionsResponse.data;
             } else if (questionsResponse.data && typeof questionsResponse.data === 'object') {
-              examQuestions = questionsResponse.data.rows || questionsResponse.data.data || questionsResponse.data.items || [];
+              // 根据 API 文档，GET /api/v1/exam/{id}/questions 返回格式为 { code, message, data: { questions: [...] } }
+              // 优先使用 questions 字段
+              examQuestions = questionsResponse.data.questions || questionsResponse.data.rows || questionsResponse.data.data || questionsResponse.data.items || [];
             }
             
             // 将正确答案合并到 paper_snapshot.questions 中
