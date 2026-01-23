@@ -113,8 +113,8 @@ function Exams() {
         // 404时不显示错误提示，静默处理
       } else {
         // 其他错误显示错误提示
-        message.error(error.message || '加载课程列表失败');
-        setCourses([]);
+      message.error(error.message || '加载课程列表失败');
+      setCourses([]);
       }
     }
   };

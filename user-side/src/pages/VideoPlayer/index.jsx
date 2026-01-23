@@ -111,42 +111,107 @@ const VideoPlayer = () => {
         return;
       }
 
-      setCurrentResource(resourceData);
+      // 先保存完整的资源数据（包括 related_type 和 related_id）
+      console.log('📦 [学习记录] 资源详情API响应（原始数据）:', resourceData);
+      console.log('📦 [学习记录] 资源详情关键字段:', {
+        id: resourceData.id,
+        title: resourceData.title,
+        type: resourceData.type,
+        lesson_id: resourceData.lesson_id,
+        related_type: resourceData.related_type,
+        related_id: resourceData.related_id,
+        source_id: resourceData.source_id,
+      });
       
-      // 如果资源有 source_id，获取视频播放凭证
+      // 根据文档：课时视频通过设置 related_type=lesson、related_id=课时ID 来关联
+      // 获取课时ID：优先使用 lesson_id，如果没有则从 related_type 和 related_id 获取
+      let lessonId = resourceData.lesson_id;
+      console.log('📦 [学习记录] 第一步：检查 lesson_id:', lessonId);
+      
+      // 如果 lesson_id 不存在，尝试从 related_type 和 related_id 获取
+      if (!lessonId) {
+        console.log('📦 [学习记录] lesson_id 不存在，检查 related_type 和 related_id:', {
+          related_type: resourceData.related_type,
+          related_id: resourceData.related_id,
+        });
+        
+        // 根据文档：当 related_type=lesson 时，related_id 就是课时ID
+        if (resourceData.related_type === 'lesson' && resourceData.related_id) {
+          lessonId = resourceData.related_id;
+          console.log('✅ [学习记录] 从 related_id 获取课时ID（related_type=lesson）:', lessonId);
+        } else {
+          console.warn('⚠️ [学习记录] related_type 不是 "lesson" 或 related_id 为空:', {
+            related_type: resourceData.related_type,
+            related_id: resourceData.related_id,
+          });
+        }
+      } else {
+        console.log('✅ [学习记录] 使用 lesson_id 作为课时ID:', lessonId);
+      }
+      
+      console.log('📦 [学习记录] 最终获取到的课时ID:', lessonId);
+      
+      // 先加载课时信息（在获取播放凭证之前，确保课时数据可用）
+      if (lessonId) {
+        console.log('📦 [学习记录] 准备调用 loadLessonAndCourse，课时ID:', lessonId);
+        try {
+          await loadLessonAndCourse(lessonId);
+          console.log('✅ [学习记录] loadLessonAndCourse 调用完成');
+        } catch (error) {
+          console.error('❌ [学习记录] loadLessonAndCourse 调用失败:', error);
+          console.error('❌ [学习记录] 错误详情:', {
+            message: error.message,
+            status: error.status,
+            statusText: error.statusText,
+            data: error.data,
+          });
+        }
+      } else {
+        console.error('❌ [学习记录] 无法获取课时ID，资源数据:', {
+          lesson_id: resourceData.lesson_id,
+          related_type: resourceData.related_type,
+          related_id: resourceData.related_id,
+          fullResourceData: resourceData,
+        });
+        message.warning('无法获取课时信息，学习记录功能可能无法正常使用');
+      }
+      
+      // 如果资源有 source_id，先获取视频播放凭证，然后再设置资源数据
+      // 这样可以确保 currentResource 状态包含播放凭证，避免播放器初始化时找不到凭证
       if (resourceData.source_id && resourceData.type === 1) {
         try {
+          console.log('📦 [播放凭证] 开始获取视频播放凭证，source_id:', resourceData.source_id);
           const playAuthResponse = await resourceService.getVideoPlayAuth(resourceData.source_id);
-          console.log('播放凭证响应:', playAuthResponse);
+          console.log('📦 [播放凭证] 播放凭证API响应:', playAuthResponse);
           
           // 根据 API 文档，返回格式：{ code, message, data: { play_auth } }
           if (playAuthResponse.data && playAuthResponse.data.play_auth) {
             // 将播放凭证保存到资源数据中
             resourceData.playAuth = playAuthResponse.data.play_auth;
-            console.log('播放凭证已保存');
+            console.log('✅ [播放凭证] 播放凭证已获取并保存到资源数据');
           } else if (playAuthResponse.data) {
             // 兼容其他可能的返回格式
             resourceData.playAuth = playAuthResponse.data.playAuth || playAuthResponse.data.play_auth || playAuthResponse.data;
-            console.log('播放凭证已保存（兼容格式）');
+            console.log('✅ [播放凭证] 播放凭证已获取并保存（兼容格式）');
           } else {
-            console.warn('播放凭证响应中没有 data 字段');
+            console.warn('⚠️ [播放凭证] 播放凭证响应中没有 data 字段');
           }
-          
-          // 更新状态以触发播放器初始化
-          setCurrentResource({ ...resourceData });
         } catch (error) {
-          console.error('获取视频播放凭证失败:', error);
-          console.error('错误详情:', error.data);
+          console.error('❌ [播放凭证] 获取视频播放凭证失败:', error);
+          console.error('❌ [播放凭证] 错误详情:', {
+            message: error.message,
+            status: error.status,
+            statusText: error.statusText,
+            data: error.data,
+          });
           const errorMessage = error.data?.message || '获取视频播放凭证失败';
           message.warning(`获取视频播放凭证失败: ${errorMessage}。视频可能尚未完成处理，请稍后再试。`);
         }
       }
       
-      // 通过 lesson_id 找到课程ID
-      const lessonId = resourceData.lesson_id;
-      if (lessonId) {
-        await loadLessonAndCourse(lessonId);
-      }
+      // 设置资源数据（包含播放凭证，如果已获取）
+      console.log('📦 [资源] 设置 currentResource，包含 playAuth:', !!resourceData.playAuth);
+      setCurrentResource(resourceData);
     } catch (error) {
       console.error('加载资源详情失败:', error);
       message.error(error.message || '加载资源详情失败');
@@ -157,17 +222,34 @@ const VideoPlayer = () => {
   };
 
   const loadLessonAndCourse = async (lessonId) => {
+    console.log('📚 [学习记录] loadLessonAndCourse 函数被调用，课时ID:', lessonId);
+    
+    if (!lessonId) {
+      console.error('❌ [学习记录] loadLessonAndCourse: 课时ID为空');
+      return;
+    }
+    
     try {
+      console.log('📚 [学习记录] 开始加载课时详情，调用 lessonService.getLessonDetail...');
       // 加载课时详情
       const lessonResponse = await lessonService.getLessonDetail(lessonId);
+      console.log('📚 [学习记录] 课时详情API响应:', lessonResponse);
+      
       const lessonData = lessonResponse.data;
+      console.log('📚 [学习记录] 课时详情数据:', lessonData);
       
       if (!lessonData) {
+        console.error('❌ [学习记录] 课时详情数据为空');
         message.error('课时不存在');
         return;
       }
 
       setCurrentLesson(lessonData);
+      console.log('✅ [学习记录] currentLesson 已设置:', {
+        id: lessonData.id,
+        title: lessonData.title,
+        chapter_id: lessonData.chapter_id,
+      });
 
       const chapterId = lessonData.chapter_id;
       if (chapterId) {
@@ -416,15 +498,20 @@ const VideoPlayer = () => {
       // 如果有 source_id 和播放凭证，使用阿里云 VOD 播放方式
       videoVid = currentResource.source_id;
       videoPlayAuth = currentResource.playAuth; // playAuth 是字符串
-      console.log('使用阿里云 VOD 播放，vid:', videoVid);
+      console.log('✅ [播放器] 使用阿里云 VOD 播放，vid:', videoVid, 'hasPlayAuth:', !!videoPlayAuth);
     } else if (currentResource.source_id) {
-      // 如果没有播放凭证但有 source_id，说明获取播放凭证失败了
-      console.warn('有 source_id 但没有播放凭证，无法播放视频');
+      // 如果没有播放凭证但有 source_id，说明获取播放凭证失败了或还在加载中
+      console.warn('⚠️ [播放器] 有 source_id 但没有播放凭证，无法播放视频');
+      console.warn('⚠️ [播放器] currentResource 状态:', {
+        source_id: currentResource.source_id,
+        playAuth: currentResource.playAuth,
+        type: currentResource.type,
+      });
       message.warning('无法获取视频播放凭证，视频可能尚未完成处理，请稍后再试');
       return; // 不初始化播放器
     } else {
       // 默认地址（用于测试）
-      console.warn('使用默认测试视频地址');
+      console.warn('⚠️ [播放器] 使用默认测试视频地址');
     }
 
     try {
@@ -455,13 +542,20 @@ const VideoPlayer = () => {
       }
       
       playerInstance.current = new window.Aliplayer(playerConfig, () => {
-        console.log('播放器初始化成功');
+        console.log('✅ [播放器] 播放器初始化成功');
+        console.log('✅ [播放器] 播放器配置:', {
+          vid: playerConfig.vid || '无',
+          hasPlayAuth: !!playerConfig.playauth,
+          source: playerConfig.source || '无',
+        });
         disableProgressBar();
+        console.log('📝 [播放器] 设置播放器事件监听...');
         setupPlayerEvents();
         startProgressTracking();
         // 恢复播放位置
         restorePlaybackPosition();
         // 注意：学习记录应该在用户真正开始播放视频时才开始，而不是在播放器初始化时
+        console.log('📝 [播放器] 播放器初始化完成，等待用户开始播放...');
       });
     } catch (error) {
       console.error('初始化播放器失败:', error);
@@ -500,28 +594,41 @@ const VideoPlayer = () => {
   };
 
   const setupPlayerEvents = () => {
-    if (!playerInstance.current) return;
+    if (!playerInstance.current) {
+      console.warn('⚠️ [播放器] setupPlayerEvents: playerInstance 为空');
+      return;
+    }
+
+    console.log('📝 [播放器] 开始设置播放器事件监听器');
 
     // 监听视频准备就绪事件
     playerInstance.current.on('ready', () => {
-      console.log('视频准备就绪');
+      console.log('✅ [播放器] 视频准备就绪事件触发');
       // 视频元数据加载完成后，恢复播放位置
       restorePlaybackPosition();
     });
 
     // 监听视频加载完成事件
     playerInstance.current.on('loadedmetadata', () => {
-      console.log('视频元数据加载完成');
+      console.log('✅ [播放器] 视频元数据加载完成事件触发');
       // 再次尝试恢复播放位置
       restorePlaybackPosition();
     });
 
     // 监听视频开始播放事件 - 在用户真正开始播放时才记录学习
     playerInstance.current.on('play', () => {
-      console.log('视频开始播放');
+      console.log('🎬 [学习记录] 视频开始播放事件触发');
+      console.log('🎬 [学习记录] 当前状态:', {
+        hasStartedLearning: hasStartedLearning.current,
+        currentResource: currentResource ? { id: currentResource.id, title: currentResource.title } : null,
+        currentLesson: currentLesson ? { id: currentLesson.id, title: currentLesson.title } : null,
+      });
       // 只有在用户真正开始播放时才开始学习记录
       if (!hasStartedLearning.current) {
+        console.log('🎬 [学习记录] 准备开始学习记录...');
         startLearningRecord();
+      } else {
+        console.log('🎬 [学习记录] 学习记录已开始，跳过');
       }
     });
 
@@ -679,80 +786,240 @@ const VideoPlayer = () => {
 
   // 开始学习记录
   const startLearningRecord = async () => {
-    if (!currentResource || !currentLesson || hasStartedLearning.current) return;
+    console.log('📝 [学习记录] startLearningRecord 函数被调用');
+    console.log('📝 [学习记录] 检查条件:', {
+      currentResource: currentResource ? { id: currentResource.id, title: currentResource.title, type: currentResource.type } : null,
+      currentLesson: currentLesson ? { id: currentLesson.id, title: currentLesson.title } : null,
+      hasStartedLearning: hasStartedLearning.current,
+    });
+    
+    if (!currentResource) {
+      console.warn('⚠️ [学习记录] 开始学习记录失败: currentResource 为空');
+      return;
+    }
+    
+    if (!currentLesson) {
+      console.warn('⚠️ [学习记录] 开始学习记录失败: currentLesson 为空');
+      return;
+    }
+    
+    if (hasStartedLearning.current) {
+      console.warn('⚠️ [学习记录] 开始学习记录失败: 学习记录已开始');
+      return;
+    }
     
     try {
-      await learningRecordService.startLearning({
+      const params = {
         lesson_id: currentLesson.id,
         resource_id: currentResource.id,
-      });
+      };
+      console.log('📝 [学习记录] 调用 startLearning API，参数:', params);
+      
+      const response = await learningRecordService.startLearning(params);
+      console.log('✅ [学习记录] startLearning API 响应:', response);
+      
       hasStartedLearning.current = true;
-      console.log('学习记录已开始');
+      console.log('✅ [学习记录] 学习记录已开始，hasStartedLearning 设置为 true');
       
       // 开始心跳上报（每5秒一次）
+      console.log('📝 [学习记录] 准备开始心跳上报...');
       startHeartbeat();
     } catch (error) {
-      console.error('开始学习记录失败:', error);
-      // 不显示错误提示，避免影响用户体验
+      console.error('❌ [学习记录] 开始学习记录失败:', error);
+      console.error('❌ [学习记录] 错误详情:', {
+        message: error.message,
+        status: error.status,
+        statusText: error.statusText,
+        data: error.data,
+      });
+      
+      // 输出后端返回的详细错误信息
+      if (error.data) {
+        console.error('❌ [学习记录] 后端错误详情:', {
+          code: error.data.code,
+          message: error.data.message,
+          data: error.data.data, // 可能包含更详细的数据库错误信息
+          fullData: error.data,
+        });
+        
+        // 如果 error.data.data 中有更详细的错误信息，也输出
+        if (error.data.data) {
+          console.error('❌ [学习记录] 数据库错误详情:', error.data.data);
+        }
+      }
+      
+      // 500 错误通常是后端问题，不显示错误提示，避免影响用户体验
+      // 但记录详细日志以便调试
+      if (error.status === 500) {
+        console.error('❌ [学习记录] 后端服务器错误（500），错误代码:', error.data?.code, '错误信息:', error.data?.message);
+        console.error('❌ [学习记录] 这通常是后端数据库操作失败，请检查后端日志或联系管理员');
+      }
     }
   };
 
   // 开始心跳上报
   const startHeartbeat = () => {
+    console.log('💓 [学习记录] startHeartbeat 函数被调用');
+    
     if (heartbeatTimer.current) {
+      console.log('💓 [学习记录] 清除旧的心跳定时器');
       clearInterval(heartbeatTimer.current);
     }
 
+    console.log('💓 [学习记录] 创建心跳定时器，间隔: 5秒');
     heartbeatTimer.current = setInterval(() => {
+      console.log('💓 [学习记录] 心跳定时器触发');
       sendHeartbeat();
     }, 5000); // 每5秒上报一次
+    console.log('✅ [学习记录] 心跳定时器已启动');
   };
 
   // 发送心跳
   const sendHeartbeat = async () => {
-    if (!currentResource || !currentLesson || !playerInstance.current) return;
+    console.log('💓 [学习记录] sendHeartbeat 函数被调用');
+    console.log('💓 [学习记录] 检查条件:', {
+      currentResource: currentResource ? { id: currentResource.id, title: currentResource.title } : null,
+      currentLesson: currentLesson ? { id: currentLesson.id, title: currentLesson.title } : null,
+      playerInstance: !!playerInstance.current,
+    });
+    
+    if (!currentResource) {
+      console.warn('⚠️ [学习记录] 心跳上报失败: currentResource 为空');
+      return;
+    }
+    
+    if (!currentLesson) {
+      console.warn('⚠️ [学习记录] 心跳上报失败: currentLesson 为空');
+      return;
+    }
+    
+    if (!playerInstance.current) {
+      console.warn('⚠️ [学习记录] 心跳上报失败: playerInstance 为空');
+      return;
+    }
 
     try {
       const currentTime = Math.floor(playerInstance.current.getCurrentTime() || 0);
+      console.log('💓 [学习记录] 当前播放位置:', currentTime, '秒');
       
-      await learningRecordService.heartbeat({
+      const params = {
         lesson_id: currentLesson.id,
         resource_id: currentResource.id,
         current_position: currentTime,
-      });
-      console.log('心跳上报成功:', currentTime);
+      };
+      console.log('💓 [学习记录] 调用 heartbeat API，参数:', params);
+      
+      const response = await learningRecordService.heartbeat(params);
+      console.log('✅ [学习记录] heartbeat API 响应:', response);
+      console.log('✅ [学习记录] 心跳上报成功，位置:', currentTime, '秒');
     } catch (error) {
-      console.error('心跳上报失败:', error);
-      // 不显示错误提示，避免影响用户体验
+      console.error('❌ [学习记录] 心跳上报失败:', error);
+      console.error('❌ [学习记录] 错误详情:', {
+        message: error.message,
+        status: error.status,
+        statusText: error.statusText,
+        data: error.data,
+      });
+      
+      // 输出后端返回的详细错误信息
+      if (error.data) {
+        console.error('❌ [学习记录] 后端错误详情:', {
+          code: error.data.code,
+          message: error.data.message,
+          data: error.data.data, // 可能包含更详细的数据库错误信息
+          fullData: error.data,
+        });
+        
+        // 如果 error.data.data 中有更详细的错误信息，也输出
+        if (error.data.data) {
+          console.error('❌ [学习记录] 数据库错误详情:', error.data.data);
+        }
+      }
+      
+      // 心跳失败不影响播放，只记录日志
+      // 如果是 500 错误，可能是后端问题
+      if (error.status === 500) {
+        console.error('❌ [学习记录] 心跳上报后端服务器错误（500），错误代码:', error.data?.code, '错误信息:', error.data?.message);
+        console.error('❌ [学习记录] 这通常是后端数据库操作失败，请检查后端日志或联系管理员');
+      }
     }
   };
 
   // 完成学习记录
   const completeLearningRecord = async () => {
-    if (!currentResource || !currentLesson) return;
+    console.log('🏁 [学习记录] completeLearningRecord 函数被调用');
+    console.log('🏁 [学习记录] 检查条件:', {
+      currentResource: currentResource ? { id: currentResource.id, title: currentResource.title } : null,
+      currentLesson: currentLesson ? { id: currentLesson.id, title: currentLesson.title } : null,
+      playerInstance: !!playerInstance.current,
+    });
+    
+    if (!currentResource) {
+      console.warn('⚠️ [学习记录] 完成学习记录失败: currentResource 为空');
+      return;
+    }
+    
+    if (!currentLesson) {
+      console.warn('⚠️ [学习记录] 完成学习记录失败: currentLesson 为空');
+      return;
+    }
 
     try {
       let currentTime = 0;
       if (playerInstance.current) {
         currentTime = Math.floor(playerInstance.current.getCurrentTime() || 0);
       }
+      console.log('🏁 [学习记录] 最终播放位置:', currentTime, '秒');
 
-      await learningRecordService.completeLearning({
+      const params = {
         lesson_id: currentLesson.id,
         resource_id: currentResource.id,
         current_position: currentTime,
-      });
-      console.log('学习记录已完成');
+      };
+      console.log('🏁 [学习记录] 调用 completeLearning API，参数:', params);
+      
+      const response = await learningRecordService.completeLearning(params);
+      console.log('✅ [学习记录] completeLearning API 响应:', response);
+      console.log('✅ [学习记录] 学习记录已完成');
       
       // 停止心跳
       if (heartbeatTimer.current) {
         clearInterval(heartbeatTimer.current);
         heartbeatTimer.current = null;
+        console.log('🏁 [学习记录] 心跳定时器已停止');
       }
       hasStartedLearning.current = false;
+      console.log('🏁 [学习记录] hasStartedLearning 设置为 false');
     } catch (error) {
-      console.error('完成学习记录失败:', error);
-      // 不显示错误提示，避免影响用户体验
+      console.error('❌ [学习记录] 完成学习记录失败:', error);
+      console.error('❌ [学习记录] 错误详情:', {
+        message: error.message,
+        status: error.status,
+        statusText: error.statusText,
+        data: error.data,
+      });
+      
+      // 输出后端返回的详细错误信息
+      if (error.data) {
+        console.error('❌ [学习记录] 后端错误详情:', {
+          code: error.data.code,
+          message: error.data.message,
+          data: error.data.data, // 可能包含更详细的数据库错误信息
+          fullData: error.data,
+        });
+        
+        // 如果 error.data.data 中有更详细的错误信息，也输出
+        if (error.data.data) {
+          console.error('❌ [学习记录] 数据库错误详情:', error.data.data);
+        }
+      }
+      
+      // 500 错误通常是后端问题，不显示错误提示，避免影响用户体验
+      // 但记录详细日志以便调试
+      if (error.status === 500) {
+        console.error('❌ [学习记录] 后端服务器错误（500），错误代码:', error.data?.code, '错误信息:', error.data?.message);
+        console.error('❌ [学习记录] 这通常是后端数据库操作失败，请检查后端日志或联系管理员');
+      }
     }
   };
 

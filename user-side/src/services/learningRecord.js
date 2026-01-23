@@ -13,7 +13,14 @@ export const learningRecordService = {
      * @returns {Promise} 返回 { code, message, data: { started_at } }
      */
     startLearning: (params = {}) => {
-        return api.post('/learning-record/start', params);
+        console.log('🌐 [API] startLearning 调用，URL: /learning-record/start', '参数:', params);
+        return api.post('/learning-record/start', params).then(response => {
+            console.log('🌐 [API] startLearning 响应:', response);
+            return response;
+        }).catch(error => {
+            console.error('🌐 [API] startLearning 错误:', error);
+            throw error;
+        });
     },
 
     /**
@@ -25,7 +32,14 @@ export const learningRecordService = {
      * @returns {Promise} 返回 { code, message, data: { heartbeat_at, current_position, max_position } }
      */
     heartbeat: (params = {}) => {
-        return api.post('/learning-record/heartbeat', params);
+        console.log('🌐 [API] heartbeat 调用，URL: /learning-record/heartbeat', '参数:', params);
+        return api.post('/learning-record/heartbeat', params).then(response => {
+            console.log('🌐 [API] heartbeat 响应:', response);
+            return response;
+        }).catch(error => {
+            console.error('🌐 [API] heartbeat 错误:', error);
+            throw error;
+        });
     },
 
     /**
@@ -37,7 +51,14 @@ export const learningRecordService = {
      * @returns {Promise} 返回 { code, message, data: { completed_at, current_position, max_position } }
      */
     completeLearning: (params = {}) => {
-        return api.post('/learning-record/complete', params);
+        console.log('🌐 [API] completeLearning 调用，URL: /learning-record/complete', '参数:', params);
+        return api.post('/learning-record/complete', params).then(response => {
+            console.log('🌐 [API] completeLearning 响应:', response);
+            return response;
+        }).catch(error => {
+            console.error('🌐 [API] completeLearning 错误:', error);
+            throw error;
+        });
     },
 
     /**

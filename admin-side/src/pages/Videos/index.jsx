@@ -14,11 +14,11 @@ import {
   Tag,
   Card,
   Descriptions,
-  Tabs,
   Collapse,
   Tree,
   Upload,
   Progress,
+  Drawer,
 } from 'antd';
 import { 
   PlusOutlined, 
@@ -43,7 +43,6 @@ import OSS from 'ali-oss';
 
 const { Option } = Select;
 const { TextArea } = Input;
-const { TabPane } = Tabs;
 const { Panel } = Collapse;
 const { Dragger } = Upload;
 
@@ -65,6 +64,8 @@ function Courses() {
   const [chapterModalVisible, setChapterModalVisible] = useState(false);
   const [editingChapter, setEditingChapter] = useState(null);
   const [chapterForm] = Form.useForm();
+  const [chapterDrawerVisible, setChapterDrawerVisible] = useState(false); // 章节管理抽屉显示状态
+  const [managingCourse, setManagingCourse] = useState(null); // 正在管理的课程
   
   // 课时管理
   const [lessonModalVisible, setLessonModalVisible] = useState(false);
@@ -290,13 +291,13 @@ function Courses() {
         // 404时不显示错误提示，静默处理
       } else {
         // 其他错误显示错误提示
-        message.error(error.message || '加载课程列表失败');
-        setCourses([]);
-        setPagination({
-          current: page,
-          pageSize,
-          total: 0,
-        });
+      message.error(error.message || '加载课程列表失败');
+      setCourses([]);
+      setPagination({
+        current: page,
+        pageSize,
+        total: 0,
+      });
       }
     } finally {
       setLoading(false);
@@ -515,8 +516,7 @@ function Courses() {
         categoryIds = record.categoryIds.map(id => String(id)).filter(id => id);
       }
       
-      // 加载章节列表
-      await loadChapters(record.id);
+      // 不再加载章节列表，章节管理已移到抽屉中
       
       setViewingCourse({
         ...record,
@@ -527,8 +527,6 @@ function Courses() {
       console.error('加载课程详情失败:', error);
       message.error('加载课程详情失败');
       setViewingCourse(record);
-      // 即使失败也尝试加载章节
-      await loadChapters(record.id);
     } finally {
       setDetailLoading(false);
     }
@@ -545,13 +543,19 @@ function Courses() {
       // 根据 API 文档：POST /api/v1/resource
       // 创建图片资源
       const createParams = {
-        related_type: 'course', // 关联类型：课程
-        related_id: editingCourse?.id || null, // 如果是编辑模式，关联课程ID；创建模式为null
         title: file.name || '课程封面',
         type: 2, // 图片类型：2=图片
         source: 'vod', // 阿里云VOD
         file_name: file.name,
       };
+      
+      // 根据后端要求：related_type 和 related_id 必须同时提供或同时为空
+      // 只有在编辑模式（课程已存在）时才设置关联关系
+      // 创建模式时，先创建资源，等课程创建成功后再关联
+      if (editingCourse?.id) {
+        createParams.related_type = 'course'; // 关联类型：课程
+        createParams.related_id = editingCourse.id; // 关联课程ID
+      }
       
       const response = await resourceService.createResource(createParams);
       
@@ -726,7 +730,22 @@ function Courses() {
           ...(categoryIds.length > 0 && { category_ids: categoryIds }),
         };
         
-        await courseService.createCourse(createParams);
+        const createResponse = await courseService.createCourse(createParams);
+        const createdCourseId = createResponse.data?.id;
+        
+        // 如果创建课程时上传了封面图片，更新资源的关联关系
+        if (createdCourseId && values.cover_id) {
+          try {
+            await resourceService.updateResource(values.cover_id, {
+              related_type: 'course',
+              related_id: createdCourseId,
+            });
+          } catch (error) {
+            // 即使更新资源关联失败，也不影响课程创建成功
+            console.warn('更新封面资源关联关系失败:', error);
+          }
+        }
+        
         message.success('创建成功');
         setModalVisible(false);
         form.resetFields();
@@ -742,14 +761,29 @@ function Courses() {
     }
   };
 
+  // 打开章节管理抽屉
+  const handleManageChapters = async (record) => {
+    setManagingCourse(record);
+    setChapterDrawerVisible(true);
+    // 加载章节数据
+    try {
+      await loadChapters(record.id);
+    } catch (error) {
+      console.error('加载章节失败:', error);
+      message.error('加载章节失败');
+    }
+  };
+
   // 章节管理
   const handleAddChapter = () => {
-    if (!viewingCourse) return;
+    // 优先使用 managingCourse（抽屉模式），否则使用 viewingCourse（详情弹窗模式）
+    const currentCourse = managingCourse || viewingCourse;
+    if (!currentCourse) return;
     setEditingChapter(null);
     setSelectedChapterId(null);
     chapterForm.resetFields();
     chapterForm.setFieldsValue({
-      course_id: viewingCourse.id,
+      course_id: currentCourse.id,
       order: 0,
     });
     setChapterModalVisible(true);
@@ -785,7 +819,11 @@ function Courses() {
     try {
       await chapterService.deleteChapter(chapterId);
       message.success('删除成功');
-      await loadChapters(viewingCourse.id);
+      // 优先使用 managingCourse（抽屉模式），否则使用 viewingCourse（详情弹窗模式）
+      const currentCourse = managingCourse || viewingCourse;
+      if (currentCourse) {
+        await loadChapters(currentCourse.id);
+      }
     } catch (error) {
       console.error('删除章节失败:', error);
       message.error(error.message || '删除失败');
@@ -836,7 +874,11 @@ function Courses() {
         message.success('更新成功');
         setChapterModalVisible(false);
         chapterForm.resetFields();
-        await loadChapters(viewingCourse.id);
+        // 优先使用 managingCourse（抽屉模式），否则使用 viewingCourse（详情弹窗模式）
+        const currentCourse = managingCourse || viewingCourse;
+        if (currentCourse) {
+          await loadChapters(currentCourse.id);
+        }
       } else {
         // 根据 API 文档：POST /api/v1/chapter
         // Body参数：course_id（必需，UUID格式）, title（必需，<=255字符）, description（可选，<=1000字符）, order（可选）
@@ -852,19 +894,21 @@ function Courses() {
           return;
         }
         
+        // 优先使用 managingCourse（抽屉模式），否则使用 viewingCourse（详情弹窗模式）
+        const currentCourse = managingCourse || viewingCourse;
         // 验证 course_id 是 UUID 格式
-        if (!viewingCourse || !viewingCourse.id) {
+        if (!currentCourse || !currentCourse.id) {
           message.error('课程ID不能为空');
           return;
         }
         const uuidRegex = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-        if (!uuidRegex.test(viewingCourse.id)) {
+        if (!uuidRegex.test(currentCourse.id)) {
           message.error('课程ID格式不正确，必须是UUID格式');
           return;
         }
         
         const createParams = {
-          course_id: viewingCourse.id, // 必需字段（UUID格式）
+          course_id: currentCourse.id, // 必需字段（UUID格式）
           title: values.title, // 必需字段
         };
         
@@ -887,7 +931,10 @@ function Courses() {
         message.success('创建成功');
         setChapterModalVisible(false);
         chapterForm.resetFields();
-        await loadChapters(viewingCourse.id);
+        // 优先使用 managingCourse（抽屉模式），否则使用 viewingCourse（详情弹窗模式）
+        if (currentCourse) {
+          await loadChapters(currentCourse.id);
+        }
       }
     } catch (error) {
       console.error('操作失败:', error);
@@ -1396,6 +1443,15 @@ function Courses() {
           </Button>
           <Button 
             type="link" 
+            icon={<FolderOutlined />} 
+            onClick={() => handleManageChapters(record)}
+            size="small"
+            style={{ padding: '0 4px' }}
+          >
+            章节管理
+          </Button>
+          <Button 
+            type="link" 
             icon={<EditOutlined />} 
             onClick={() => handleEdit(record)}
             size="small"
@@ -1614,9 +1670,22 @@ function Courses() {
                 }}
                 loading={coverResourcesLoading}
                 notFoundContent={coverResourcesLoading ? <Spin size="small" /> : '暂无图片资源'}
+                value={form.getFieldValue('cover_id')}
                 onChange={(value) => {
+                  // 设置表单字段值
+                  form.setFieldsValue({ cover_id: value || undefined });
+                  // 如果选择了资源，清空上传的文件
                   if (value) {
                     setCoverFile(null);
+                    // 如果选择了已有资源，显示预览图
+                    const selectedResource = coverResources.find(r => r.id === value);
+                    if (selectedResource && selectedResource.url) {
+                      setCoverPreview(selectedResource.url);
+                    } else {
+                      setCoverPreview(null);
+                    }
+                  } else {
+                    // 清空时，也清空预览
                     setCoverPreview(null);
                   }
                 }}
@@ -1669,8 +1738,6 @@ function Courses() {
             <Spin size="large" />
           </div>
         ) : viewingCourse ? (
-          <Tabs defaultActiveKey="info">
-            <TabPane tab="基本信息" key="info">
               <Descriptions column={1} bordered>
                 <Descriptions.Item label="课程标题">
                   {viewingCourse.title}
@@ -1685,8 +1752,23 @@ function Courses() {
                   {viewingCourse.createTime}
                 </Descriptions.Item>
               </Descriptions>
-            </TabPane>
-            <TabPane tab="章节管理" key="chapters">
+        ) : null}
+      </Modal>
+
+      {/* 章节管理抽屉 */}
+      <Drawer
+        title={`章节管理 - ${managingCourse?.title || ''}`}
+        placement="right"
+        width={800}
+        open={chapterDrawerVisible}
+        onClose={() => {
+          setChapterDrawerVisible(false);
+          setManagingCourse(null);
+          setChapters([]);
+          setLessons({});
+          setResources({});
+        }}
+      >
               <div style={{ marginBottom: 16 }}>
                 <Button 
                   type="primary" 
@@ -1849,10 +1931,7 @@ function Courses() {
                   暂无章节，请先添加章节
                 </div>
               )}
-            </TabPane>
-          </Tabs>
-        ) : null}
-      </Modal>
+      </Drawer>
 
       {/* 章节管理弹窗 */}
       <Modal
