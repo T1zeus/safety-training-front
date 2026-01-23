@@ -87,15 +87,6 @@ class Request {
       // 构建完整 URL
       const fullUrl = `${requestConfig.baseURL}${requestConfig.url}`;
       
-      // 记录请求信息（仅用于调试）
-      if (requestConfig.url === '/organization' && requestConfig.method === 'POST') {
-        console.log('=== 发送创建组织请求 ===');
-        console.log('完整 URL:', fullUrl);
-        console.log('请求方法:', requestConfig.method);
-        console.log('请求头:', requestConfig.headers);
-        console.log('请求体:', requestConfig.data);
-      }
-      
       // 发起请求
       const response = await fetch(
         fullUrl,
@@ -136,6 +127,7 @@ class Request {
           statusText: response.statusText,
           data: responseData,
           message: responseData?.message || `HTTP error! status: ${response.status}`,
+          config: requestConfig, // 保存原始请求配置，用于重试
         };
         
         // 抛出错误，让 catch 块处理

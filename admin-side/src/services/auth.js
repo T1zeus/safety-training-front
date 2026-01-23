@@ -107,13 +107,12 @@ export const authService = {
 
     /**
      * 使用 refresh_token 刷新 token
-     * @param {string} refreshToken - 刷新令牌
+     * 注意：refresh_token 存储在 HttpOnly Cookie 中，浏览器会自动携带，无需手动传递
      * @returns {Promise} Token 响应
      */
-    refreshToken: (refreshToken) => {
+    refreshToken: () => {
         return api.post('/auth/token', {
             grant_type: 'refresh_token',
-            refresh_token: refreshToken,
         });
     },
 
@@ -138,13 +137,13 @@ export const authService = {
         }
         
         // 计算过期时间戳
-        // 如果后端没有返回 expires_in，默认设置为2天（172800秒）
-        const defaultExpiresIn = 2 * 24 * 60 * 60; // 2天 = 172800秒
+        // access_token 有效期 1 小时（3600秒），refresh_token 有效期 7 天（存储在 Cookie 中）
+        const defaultExpiresIn = 60 * 60; // 1小时 = 3600秒
         const actualExpiresIn = expires_in || defaultExpiresIn;
         const expiresAt = Date.now() + actualExpiresIn * 1000;
         localStorage.setItem('token_expires_at', expiresAt.toString());
         
-        // 保存登录时间，用于计算是否超过2天
+        // 保存登录时间
         localStorage.setItem('login_time', Date.now().toString());
     },
 
@@ -206,16 +205,6 @@ export const authService = {
         // 检查是否超过过期时间
         const isExpired = Date.now() >= parseInt(expiresAt, 10);
         
-        // 额外检查：如果登录时间超过2天（172800000毫秒），也认为已过期
-        const loginTime = localStorage.getItem('login_time');
-        if (loginTime) {
-            const twoDaysInMs = 2 * 24 * 60 * 60 * 1000; // 2天 = 172800000毫秒
-            const loginTimeMs = parseInt(loginTime, 10);
-            if (Date.now() - loginTimeMs > twoDaysInMs) {
-                return true; // 登录时间超过2天，强制过期
-            }
-        }
-        
         return isExpired;
     },
 
@@ -273,6 +262,15 @@ export const authService = {
         } else {
             localStorage.removeItem('user_info');
         }
+    },
+
+    /**
+     * 退出登录
+     * 调用后端 logout 接口，实现应用平台、安全培训系统、鉴权网关的统一登出
+     * @returns {Promise} 登出响应
+     */
+    logout: () => {
+        return api.post('/auth/logout');
     },
 };
 

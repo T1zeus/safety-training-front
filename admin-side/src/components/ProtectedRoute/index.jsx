@@ -14,17 +14,16 @@ function ProtectedRoute({ children }) {
 
   useEffect(() => {
     // 检查是否已登录
+    // 根据 OAuth2 规范：只要有 token 就认为已登录，过期时在 401 错误中自动刷新
     const checkAuth = () => {
       const token = authService.getToken();
-      const isExpired = authService.isTokenExpired();
       
-      if (token && !isExpired) {
+      if (token) {
+        // 有 token 就允许访问页面，过期时会在 API 请求的 401 错误中自动刷新
         setIsAuthenticated(true);
       } else {
-        // Token 过期或不存在，清除所有认证信息（包括 cookie）
-        if (token || isExpired) {
-          authService.clearToken();
-        }
+        // 没有 token，清除所有认证信息
+        authService.clearToken();
         setIsAuthenticated(false);
       }
       setIsChecking(false);

@@ -18,7 +18,9 @@ const api = new Request({
 
 // Token 刷新标志，防止并发刷新
 let isRefreshing = false;
-let refreshPromise = null; 
+let refreshPromise = null;
+// 请求队列，用于存储等待token刷新完成的请求
+let pendingRequests = []; 
 
 // 请求拦截器 - 添加认证 token 和统一路径处理
 api.useRequestInterceptor(async (config) => {
@@ -27,15 +29,16 @@ api.useRequestInterceptor(async (config) => {
   
   // 检查 token 是否过期，如果过期且不是刷新 token 的请求，则先刷新
   if (!isTokenRequest && authService.isTokenExpired()) {
-    const refreshToken = authService.getRefreshToken();
-    
-    if (refreshToken && !isRefreshing) {
+    if (!isRefreshing) {
       // 开始刷新 token
       isRefreshing = true;
-      refreshPromise = authService.refreshToken(refreshToken)
+      refreshPromise = authService.refreshToken()
         .then(response => {
           if (response.data) {
             authService.saveToken(response.data);
+            // 执行所有挂起的请求
+            pendingRequests.forEach(callback => callback());
+            pendingRequests = [];
             isRefreshing = false;
             refreshPromise = null;
             return response.data.access_token;
@@ -43,24 +46,33 @@ api.useRequestInterceptor(async (config) => {
           throw new Error('刷新 token 失败');
         })
         .catch(error => {
+          // 刷新失败，清除所有挂起的请求
+          pendingRequests = [];
           isRefreshing = false;
           refreshPromise = null;
-          // 刷新失败，清除 token 并跳转登录
+          // 清除 token 并跳转登录
           authService.clearToken();
+          window.location.href = '/login';
           throw error;
         });
     }
     
-    // 如果正在刷新，等待刷新完成
+    // 如果正在刷新，将当前请求加入队列
     if (isRefreshing && refreshPromise) {
-      try {
-        await refreshPromise;
-      } catch (error) {
-        // 刷新失败，清除 token 并跳转登录
-        authService.clearToken();
-        window.location.href = '/login';
-        throw error;
-      }
+      return new Promise((resolve, reject) => {
+        pendingRequests.push(() => {
+          // 重新获取token并重试请求
+          const token = authService.getToken();
+          if (token) {
+            config.headers = {
+              ...config.headers,
+              'Authorization': `Bearer ${token}`,
+            };
+          }
+          // 重新执行请求
+          api.request(config).then(resolve).catch(reject);
+        });
+      });
     }
   }
 
@@ -161,31 +173,73 @@ const errorInterceptor = async (error) => {
     switch (error.status) {
       case 401:
         // 未授权，尝试使用 refresh_token 刷新
-        const refreshToken = authService.getRefreshToken();
-        if (refreshToken && !isRefreshing) {
-          try {
-            isRefreshing = true;
-            const response = await authService.refreshToken(refreshToken);
-            if (response.data) {
-              authService.saveToken(response.data);
-              isRefreshing = false;
-              // 刷新成功，不跳转登录，让请求重试
-              message.info('Token 已刷新，请重试');
-              return;
-            }
-          } catch (refreshError) {
-            console.error('刷新 token 失败:', refreshError);
-            isRefreshing = false;
-          }
+        // 获取原始请求配置（从错误对象的 config 字段）
+        const originalRequest = error.config;
+        
+        // 如果正在刷新，将请求加入队列
+        if (isRefreshing) {
+          return new Promise((resolve, reject) => {
+            pendingRequests.push(() => {
+              // 重新获取token并重试请求
+              const token = authService.getToken();
+              if (token && originalRequest) {
+                originalRequest.headers = {
+                  ...originalRequest.headers,
+                  'Authorization': `Bearer ${token}`,
+                };
+              }
+              // 重新执行请求
+              if (originalRequest) {
+                api.request(originalRequest).then(resolve).catch(reject);
+              } else {
+                reject(new Error('无法重试请求：缺少原始请求配置'));
+              }
+            });
+          });
         }
         
-        // 刷新失败或没有 refresh_token，清除 token 并跳转登录
-        authService.clearToken();
-        message.error('登录已过期，请重新登录');
-        // 延迟跳转，避免在组件卸载时跳转
-        setTimeout(() => {
-          window.location.href = '/login';
-        }, 1000);
+        // 如果未在刷新，开始刷新token
+        if (!isRefreshing && originalRequest) {
+          // 标记请求已重试，避免无限循环
+          if (!originalRequest._retry) {
+            originalRequest._retry = true;
+            
+            try {
+              isRefreshing = true;
+              const response = await authService.refreshToken();
+              if (response.data) {
+                authService.saveToken(response.data);
+                
+                // 执行所有挂起的请求
+                pendingRequests.forEach(callback => callback());
+                pendingRequests = [];
+                isRefreshing = false;
+                
+                // 重试当前请求
+                const token = authService.getToken();
+                if (token) {
+                  originalRequest.headers = {
+                    ...originalRequest.headers,
+                    'Authorization': `Bearer ${token}`,
+                  };
+                }
+                return api.request(originalRequest);
+              }
+            } catch (refreshError) {
+              console.error('刷新 token 失败:', refreshError);
+              // 刷新失败，清除所有挂起的请求
+              pendingRequests = [];
+              isRefreshing = false;
+              // 清除 token 并跳转登录
+              authService.clearToken();
+              message.error('登录已过期，请重新登录');
+              setTimeout(() => {
+                window.location.href = '/login';
+              }, 1000);
+              break;
+            }
+          }
+        }
         break;
       case 403:
         console.error('没有权限访问该资源', errorMessage);

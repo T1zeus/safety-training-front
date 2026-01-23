@@ -95,18 +95,26 @@ function AdminLayout({ children }) {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     Modal.confirm({
       title: '确认退出',
       content: '确定要退出登录吗？',
       okText: '确认',
       cancelText: '取消',
-      onOk: () => {
-        // 使用 authService 清除所有认证信息
-        authService.clearToken();
-        message.success('已退出登录');
-        // 标记为“强制重新登录”，让鉴权页必须重新输入账号密码
-        navigate('/login?force=1', { replace: true });
+      onOk: async () => {
+        try {
+          // 调用后端 logout 接口，实现应用平台、安全培训系统、鉴权网关的统一登出
+          await authService.logout();
+        } catch (error) {
+          console.error('退出登录失败:', error);
+          // 即使调用失败，也清除本地token
+        } finally {
+          // 清除所有认证信息
+          authService.clearToken();
+          message.success('已退出登录');
+          // 标记为"强制重新登录"，让鉴权页必须重新输入账号密码
+          navigate('/login?force=1', { replace: true });
+        }
       },
     });
   };
