@@ -268,11 +268,11 @@ function Home() {
     });
   };
 
-  // 判断课程是否有章节和课时（有视频可看）
+  // 判断课程是否有章节、课时和资源（有视频可看）
   const hasValidContent = (courseId) => {
     const stats = courseStats[courseId] || { chapters: 0, lessons: 0, resources: 0 };
-    // 只有当有章节且有课时时才认为有有效内容
-    return stats.chapters > 0 && stats.lessons > 0;
+    // 只有当有章节、有课时且有资源时才认为有有效内容
+    return stats.chapters > 0 && stats.lessons > 0 && stats.resources > 0;
   };
 
   // 过滤出有有效内容的课程
@@ -280,7 +280,7 @@ function Home() {
     return courses.filter(course => hasValidContent(course.id));
   };
 
-  // 判断分类是否有有效课程（有章节且有课时）
+  // 判断分类是否有有效课程（有章节、有课时且有资源）
   const hasValidCourses = (categoryId) => {
     const courses = coursesByCategory[categoryId] || [];
     const validCourses = getValidCourses(courses);

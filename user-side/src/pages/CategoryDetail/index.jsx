@@ -264,6 +264,21 @@ function CategoryDetail() {
     navigate(`/course/${courseId}`);
   };
 
+  // 判断课程是否有章节、课时和资源（有视频可看）
+  const hasValidContent = (courseId) => {
+    const stats = courseStats[courseId] || { chapters: 0, lessons: 0, resources: 0 };
+    // 只有当有章节、有课时且有资源时才认为有有效内容
+    return stats.chapters > 0 && stats.lessons > 0 && stats.resources > 0;
+  };
+
+  // 过滤出有有效内容的课程
+  const getValidCourses = (courses) => {
+    return courses.filter(course => hasValidContent(course.id));
+  };
+
+  // 获取有效课程列表
+  const validCourses = getValidCourses(courses);
+
   if (loading) {
     return (
       <div className='category-detail'>
@@ -288,13 +303,13 @@ function CategoryDetail() {
         <h1 className="category-title">{category?.name || '分类详情'}</h1>
       </div>
 
-      {courses.length === 0 ? (
+      {validCourses.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>
           <Empty description="该分类下暂无课程" />
         </div>
       ) : (
         <div className='course-grid'>
-          {courses.map(course => {
+          {validCourses.map(course => {
             const progress = getCourseProgress(course.id);
             const stats = courseStats[course.id] || { chapters: 0, lessons: 0, resources: 0 };
             
