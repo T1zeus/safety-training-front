@@ -67,16 +67,7 @@ function LearningRecord() {
       
       setRecords(responseData);
     } catch (error) {
-      console.error('加载学习记录失败:', error);
-      
-      // 如果是500错误，可能是后端问题，但不影响显示空列表
-      // 只在非500错误时显示错误提示
-      if (error.status !== 500 && error.response?.status !== 500) {
-        console.error('加载学习记录失败:', error.message);
-      } else {
-        // 500错误时静默处理，只显示空列表
-        console.warn('后端返回500错误，显示空列表');
-      }
+      // 静默处理错误，显示空列表
       setRecords([]);
     } finally {
       setLoading(false);

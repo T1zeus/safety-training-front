@@ -84,17 +84,6 @@ class Request {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), requestConfig.timeout);
 
-      // 发起请求前，输出详细的请求信息（仅针对学习记录相关请求）
-      if (requestConfig.url && requestConfig.url.includes('learning-record')) {
-        console.log('🌐 [Request] 学习记录请求详情:', {
-          url: `${requestConfig.baseURL}${requestConfig.url}`,
-          method: requestConfig.method || 'GET',
-          headers: requestConfig.headers,
-          body: requestConfig.data,
-          bodyStringified: requestConfig.data ? JSON.stringify(requestConfig.data) : undefined,
-        });
-      }
-      
       // 发起请求
       const response = await fetch(
         `${requestConfig.baseURL}${requestConfig.url}`,
