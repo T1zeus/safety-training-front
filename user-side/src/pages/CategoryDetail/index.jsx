@@ -1,14 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Card, message, Spin, Tag, Empty, Button } from 'antd';
-import { ArrowLeftOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, BookOutlined, PlayCircleOutlined } from '@ant-design/icons';
 
 import './index.less';
 import { categoryService } from '../../services/category';
 import { courseService } from '../../services/course';
-import { chapterService } from '../../services/chapter';
-import { lessonService } from '../../services/lesson';
-import { resourceService } from '../../services/resource';
 
 const { Meta } = Card;
 
@@ -18,7 +15,6 @@ function CategoryDetail() {
   const location = useLocation();
   const [category, setCategory] = useState(null);
   const [courses, setCourses] = useState([]);
-  const [courseStats, setCourseStats] = useState({});
   const [loading, setLoading] = useState(false);
   const loadingRef = useRef(false); // 防止重复加载
 
@@ -150,9 +146,7 @@ function CategoryDetail() {
       });
 
       setCourses(coursesData);
-      for (const course of coursesData) {
-        await loadCourseStats(course.id);
-      }
+      // 不再在分类详情页加载课程的详细统计信息，改为按需加载
     } catch (error) {
       console.error('加载课程列表失败:', error);
       
@@ -169,82 +163,8 @@ function CategoryDetail() {
     }
   };
 
-  const loadCourseStats = async (courseId) => {
-    try {
-      const chaptersResponse = await chapterService.getChapterList({
-        course_id: courseId,
-        all: true,
-        sort: 'order',
-      });
-      
-      let chaptersData = [];
-      if (Array.isArray(chaptersResponse.data)) {
-        chaptersData = chaptersResponse.data;
-      } else if (chaptersResponse.data && typeof chaptersResponse.data === 'object') {
-        // 支持多种后端数据结构
-        chaptersData = chaptersResponse.data.rows || chaptersResponse.data.data || chaptersResponse.data.items || [];
-      }
-
-      let totalLessons = 0;
-      let totalResources = 0;
-
-      for (const chapter of chaptersData) {
-        const lessonsResponse = await lessonService.getLessonList({
-          chapter_id: chapter.id,
-          all: true,
-          sort: 'order',
-        });
-        
-        let lessonsData = [];
-        if (Array.isArray(lessonsResponse.data)) {
-          lessonsData = lessonsResponse.data;
-        } else if (lessonsResponse.data && typeof lessonsResponse.data === 'object') {
-          // 支持多种后端数据结构
-          lessonsData = lessonsResponse.data.rows || lessonsResponse.data.data || lessonsResponse.data.items || [];
-        }
-
-        totalLessons += lessonsData.length;
-
-        for (const lesson of lessonsData) {
-          const resourcesResponse = await resourceService.getResourceList({
-            related_type: 'lesson',
-            related_id: lesson.id,
-            all: true,
-          });
-          
-          let resourcesData = [];
-          if (Array.isArray(resourcesResponse.data)) {
-            resourcesData = resourcesResponse.data;
-          } else if (resourcesResponse.data && typeof resourcesResponse.data === 'object') {
-            // 支持多种后端数据结构
-            resourcesData = resourcesResponse.data.rows || resourcesResponse.data.data || resourcesResponse.data.items || [];
-          }
-
-          totalResources += resourcesData.length;
-        }
-      }
-
-      setCourseStats(prev => ({
-        ...prev,
-        [courseId]: {
-          chapters: chaptersData.length,
-          lessons: totalLessons,
-          resources: totalResources,
-        },
-      }));
-    } catch (error) {
-      console.error(`加载课程 ${courseId} 统计信息失败:`, error);
-      // 不显示错误消息，避免干扰用户体验，只在控制台记录
-      setCourseStats(prev => ({
-        ...prev,
-        [courseId]: {
-          chapters: 0,
-          lessons: 0,
-          resources: 0,
-        },
-      }));
-    }
-  };
+  // 不再在分类详情页加载课程的详细统计信息
+  // 这些数据将在课程详情页按需加载
 
   const getCourseProgress = (courseId) => {
     const progressKey = `course_progress_${courseId}`;
@@ -264,20 +184,8 @@ function CategoryDetail() {
     navigate(`/course/${courseId}`);
   };
 
-  // 判断课程是否有章节、课时和资源（有视频可看）
-  const hasValidContent = (courseId) => {
-    const stats = courseStats[courseId] || { chapters: 0, lessons: 0, resources: 0 };
-    // 只有当有章节、有课时且有资源时才认为有有效内容
-    return stats.chapters > 0 && stats.lessons > 0 && stats.resources > 0;
-  };
-
-  // 过滤出有有效内容的课程
-  const getValidCourses = (courses) => {
-    return courses.filter(course => hasValidContent(course.id));
-  };
-
-  // 获取有效课程列表
-  const validCourses = getValidCourses(courses);
+  // 分类详情页不再检查课程是否有内容，直接显示所有课程
+  // 详细内容检查在课程详情页进行
 
   if (loading) {
     return (
@@ -303,15 +211,23 @@ function CategoryDetail() {
         <h1 className="category-title">{category?.name || '分类详情'}</h1>
       </div>
 
-      {validCourses.length === 0 ? (
+      {courses.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>
           <Empty description="该分类下暂无课程" />
         </div>
       ) : (
         <div className='course-grid'>
-          {validCourses.map(course => {
-            const progress = getCourseProgress(course.id);
-            const stats = courseStats[course.id] || { chapters: 0, lessons: 0, resources: 0 };
+          {courses.map(course => {
+            // 生成随机背景色和图标
+            const colorSchemes = [
+              { bg: 'linear-gradient(135deg, #FFD89B 0%, #19547B 100%)', icon: <BookOutlined /> },
+              { bg: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', icon: <PlayCircleOutlined /> },
+              { bg: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)', icon: <BookOutlined /> },
+              { bg: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)', icon: <PlayCircleOutlined /> },
+              { bg: 'linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)', icon: <BookOutlined /> },
+            ];
+            const colorScheme = colorSchemes[course.id.charCodeAt(0) % colorSchemes.length];
+            const hasImage = course.coverImage && course.coverImage !== 'https://gw.alipayobjects.com/zos/rmsportal/JiqGstEfoWAOHiTxclqi.png';
             
             return (
               <Card
@@ -320,56 +236,72 @@ function CategoryDetail() {
                 hoverable
                 onClick={() => handleCourseClick(course.id)}
                 cover={
-                  <img
-                    draggable={false}
-                    alt={course.title}
-                    src={course.coverImage}
+                  <div 
+                    className="course-cover"
                     style={{ 
-                      width: '100%', 
-                      height: '200px', 
-                      objectFit: 'cover' 
+                      position: 'relative',
+                      width: '100%',
+                      height: '180px',
+                      overflow: 'hidden',
+                      background: hasImage ? 'transparent' : colorScheme.bg,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
                     }}
-                  />
+                  >
+                    {hasImage ? (
+                      <img
+                        draggable={false}
+                        alt={course.title}
+                        src={course.coverImage}
+                        style={{ 
+                          width: '100%', 
+                          height: '100%', 
+                          objectFit: 'cover',
+                          display: 'block'
+                        }}
+                        onError={(e) => {
+                          e.target.style.display = 'none';
+                          e.target.parentElement.style.background = colorScheme.bg;
+                        }}
+                      />
+                    ) : (
+                      <div style={{
+                        fontSize: '64px',
+                        color: 'rgba(255, 255, 255, 0.9)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}>
+                        {colorScheme.icon}
+                      </div>
+                    )}
+                    <Tag 
+                      className="course-tag"
+                      color="success"
+                      style={{
+                        position: 'absolute',
+                        top: '12px',
+                        right: '12px',
+                        margin: 0,
+                        borderRadius: '12px',
+                        padding: '4px 12px',
+                        border: 'none',
+                        background: 'rgba(82, 196, 26, 0.95)',
+                        color: '#fff',
+                        fontWeight: 600,
+                        fontSize: '12px',
+                        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)'
+                      }}
+                    >
+                      原创课
+                    </Tag>
+                  </div>
                 }
               >
-                <Meta
-                  title={course.title}
-                  description={
-                    <div>
-                      <div style={{ 
-                        marginBottom: 12, 
-                        color: '#666',
-                        fontSize: '13px',
-                        lineHeight: '1.6',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        display: '-webkit-box',
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: 'vertical',
-                        minHeight: '40px',
-                      }}>
-                        {course.description || '暂无描述'}
-                      </div>
-                      <div style={{ marginBottom: 8, fontSize: '12px' }}>
-                        <Tag color="blue" style={{ marginRight: 8 }}>
-                          {stats.chapters} 个章节
-                        </Tag>
-                        <Tag color="green">
-                          {stats.lessons} 个课时
-                        </Tag>
-                      </div>
-                      {progress > 0 && (
-                        <div style={{ 
-                          fontSize: '12px', 
-                          color: '#1890ff',
-                          marginTop: 8,
-                        }}>
-                          学习进度：{progress}%
-                        </div>
-                      )}
-                    </div>
-                  }
-                />
+                <div className="course-content">
+                  <div className="course-title">{course.title}</div>
+                </div>
               </Card>
             );
           })}

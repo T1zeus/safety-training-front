@@ -44,7 +44,8 @@ function MainLayout({ children }) {
   // 基础菜单项
   const baseItems = [
     getItem('首页', '/', <HomeOutlined />),
-    getItem('学习记录', '/learning-record', <FileTextOutlined />),
+    // 学习记录功能已集成到课程列表和视频播放器中，不再需要单独的页面
+    // getItem('学习记录', '/learning-record', <FileTextOutlined />),
   ];
 
   // 如果是管理员，添加员工管理菜单
@@ -241,9 +242,7 @@ function MainLayout({ children }) {
           </Header>
         )}
         <Content className="main-content">
-          <div className="content-wrapper">
-            {children}
-          </div>
+          {children}
         </Content>
         <Footer className="main-footer">
           © {new Date().getFullYear()} BUGBANK（www.bugbank.cn）版权所有

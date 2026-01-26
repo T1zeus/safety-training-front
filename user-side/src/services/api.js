@@ -242,7 +242,24 @@ const errorInterceptor = async (error) => {
         }
         break;
       case 403:
-        console.error('没有权限访问该资源', errorMessage);
+        // 检查是否是订阅相关的错误
+        const errorDataStr = typeof errorData === 'string' ? errorData : JSON.stringify(errorData || {});
+        const isSubscriptionError = errorMessage && (
+          errorMessage.includes('订阅') || 
+          errorMessage.includes('subscription') ||
+          errorDataStr.includes('订阅') ||
+          errorDataStr.includes('subscription') ||
+          errorDataStr.includes('未订阅') ||
+          errorDataStr.includes('已过期')
+        );
+        
+        if (isSubscriptionError) {
+          // 订阅相关错误，显示友好提示
+          message.error('该应用未订阅或订阅已过期，无法使用');
+        } else {
+          // 其他 403 错误
+          message.error(errorMessage || '没有权限访问该资源');
+        }
         break;
       case 404:
         console.error('请求的资源不存在', errorMessage);

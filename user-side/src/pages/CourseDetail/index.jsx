@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Card, Collapse, Tag, Spin, message, Empty, Tabs } from 'antd';
+import { Card, Collapse, Tag, Spin, message, Empty, Tabs, Button, Descriptions, Progress } from 'antd';
 import { 
   FolderOutlined, 
   FileOutlined, 
@@ -8,6 +8,11 @@ import {
   FileTextOutlined,
   BookOutlined,
   FileSearchOutlined,
+  ArrowLeftOutlined,
+  LikeOutlined,
+  HeartOutlined,
+  ShareAltOutlined,
+  CheckCircleOutlined,
 } from '@ant-design/icons';
 
 import './index.less';
@@ -15,6 +20,7 @@ import { courseService } from '../../services/course';
 import { chapterService } from '../../services/chapter';
 import { lessonService } from '../../services/lesson';
 import { resourceService } from '../../services/resource';
+import { learningRecordService } from '../../services/learningRecord';
 import Exam from '../Exam';
 
 const { Panel } = Collapse;
@@ -26,6 +32,9 @@ function CourseDetail() {
   const [chapters, setChapters] = useState([]);
   const [lessons, setLessons] = useState({}); // { chapterId: [lessons] }
   const [resources, setResources] = useState({}); // { lessonId: [resources] }
+  const [resourceProgress, setResourceProgress] = useState({}); // { resourceId: progressPercentage }
+  const [courseStats, setCourseStats] = useState({ chapters: 0, lessons: 0, resources: 0 }); // 课程统计信息
+  const [allResources, setAllResources] = useState([]); // 所有资源列表（扁平化，用于课程目录显示）
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('courseware'); // 'courseware' 或 'exam'
   const loadingRef = useRef(false); // 防止重复加载
@@ -42,6 +51,8 @@ function CourseDetail() {
     setChapters([]);
     setLessons({});
     setResources({});
+    setAllResources([]);
+    setCourseStats({ chapters: 0, lessons: 0, resources: 0 });
     // 加载新的课程数据
     loadCourseDetail();
 
@@ -50,6 +61,65 @@ function CourseDetail() {
       loadingRef.current = false;
     };
   }, [courseId]);
+
+  // 当章节、课时、资源数据加载完成后，自动构建列表和统计
+  useEffect(() => {
+    if (chapters.length === 0) {
+      return;
+    }
+
+    // 检查是否所有数据都已加载
+    let allDataLoaded = true;
+    let totalLessons = 0;
+    let totalResources = 0;
+    const flatResources = [];
+
+    chapters.forEach(chapter => {
+      const chapterLessons = lessons[chapter.id];
+      if (chapterLessons === undefined) {
+        allDataLoaded = false;
+        return;
+      }
+      
+      totalLessons += chapterLessons.length;
+      
+      chapterLessons.forEach(lesson => {
+        const lessonResources = resources[lesson.id];
+        if (lessonResources === undefined) {
+          allDataLoaded = false;
+          return;
+        }
+        
+        totalResources += lessonResources.length;
+        
+        lessonResources.forEach(resource => {
+          flatResources.push({
+            ...resource,
+            chapterId: chapter.id,
+            chapterTitle: chapter.title,
+            lessonId: lesson.id,
+            lessonTitle: lesson.title,
+          });
+        });
+      });
+    });
+
+    // 只有当所有数据都加载完成后，才更新统计和列表
+    if (allDataLoaded && chapters.length > 0) {
+      setCourseStats({
+        chapters: chapters.length,
+        lessons: totalLessons,
+        resources: totalResources,
+      });
+      setAllResources(flatResources);
+      
+      // 加载学习进度
+      if (courseId) {
+        loadAllResourceProgress();
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapters, lessons, resources, courseId]);
 
   const loadCourseDetail = async () => {
     if (!loadingRef.current) {
@@ -100,6 +170,8 @@ function CourseDetail() {
       for (const chapter of responseData) {
         await loadLessons(chapter.id);
       }
+      
+      // 统计和列表构建由useEffect自动处理
     } catch (error) {
       console.error('加载章节列表失败:', error);
       message.error(error.message || '加载章节列表失败');
@@ -172,11 +244,111 @@ function CourseDetail() {
     }
   };
 
-  const getResourceTypeTag = (type) => {
-    if (type === 1) {
-      return <Tag color="green" icon={<PlayCircleOutlined />}>视频</Tag>;
+
+  // 加载所有资源的学习进度
+  const loadAllResourceProgress = async () => {
+    try {
+      // 获取当前登录用户信息
+      const userInfo = JSON.parse(localStorage.getItem('user_info') || '{}');
+      const userName = userInfo.name || userInfo.username || '';
+      
+      if (!userName || !courseId) {
+        return;
+      }
+
+      // 获取该课程的所有学习记录
+      const response = await learningRecordService.getLearningRecordList({
+        course_id: courseId,
+        user_name: userName,
+      });
+      
+      let records = [];
+      if (response.data && typeof response.data === 'object') {
+        records = response.data.rows || response.data.data || response.data.items || [];
+      } else if (Array.isArray(response.data)) {
+        records = response.data;
+      }
+
+      // 构建资源进度映射
+      const progressMap = {};
+      records.forEach(record => {
+        const resourceId = record.resource_id;
+        
+        // 如果已完成，进度固定为100%
+        if (record.completed_at) {
+          progressMap[resourceId] = 100;
+        } else {
+          // 未完成时，根据 current_position / max_position 计算
+          const current = record.current_position || 0;
+          const max = record.max_position || 0;
+          
+          if (max > 0) {
+            const progress = Math.min(100, Math.round((current / max) * 100));
+            // 如果该资源已有进度记录，取较大值
+            if (!progressMap[resourceId] || progressMap[resourceId] < progress) {
+              progressMap[resourceId] = progress;
+            }
+          }
+        }
+      });
+
+      setResourceProgress(progressMap);
+    } catch (error) {
+      console.error('加载资源进度失败:', error);
+      // 静默处理错误，不影响页面显示
     }
-    return <Tag color="default" icon={<FileTextOutlined />}>文档</Tag>;
+  };
+
+  // 格式化时长（秒转时分秒，精确到秒）
+  const formatDuration = (seconds) => {
+    if (!seconds && seconds !== 0) return '';
+    // 取整到秒，去掉小数部分
+    const totalSeconds = Math.floor(seconds);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const secs = totalSeconds % 60;
+    
+    if (hours > 0) {
+      return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    } else {
+      return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+  };
+
+  // 获取资源图标
+  const getResourceIcon = (type) => {
+    if (type === 1) {
+      return <PlayCircleOutlined style={{ color: '#ff4d4f', fontSize: '16px' }} />;
+    }
+    return <FileTextOutlined style={{ color: '#ff4d4f', fontSize: '16px' }} />;
+  };
+
+  // 开始学习（优先跳转到第一个未完成的视频资源，如果没有则跳转到第一个视频资源）
+  const handleStartLearning = () => {
+    if (allResources.length === 0) {
+      message.info('该课程暂无内容');
+      return;
+    }
+
+    // 优先找第一个未完成的视频资源
+    const firstIncompleteVideo = allResources.find(r => {
+      if (r.type !== 1) return false; // 只找视频资源
+      const progress = resourceProgress[r.id] || 0;
+      return progress < 100; // 未完成
+    });
+
+    if (firstIncompleteVideo) {
+      // 跳转到第一个未完成的视频
+      navigate(`/player/resource/${firstIncompleteVideo.id}`);
+    } else {
+      // 如果都完成了，找第一个视频资源
+      const firstVideoResource = allResources.find(r => r.type === 1);
+      if (firstVideoResource) {
+        navigate(`/player/resource/${firstVideoResource.id}`);
+      } else {
+        message.info('该课程暂无视频内容');
+      }
+    }
   };
 
   const handleResourceClick = (resource) => {
@@ -202,6 +374,9 @@ function CourseDetail() {
     return <Empty description="课程不存在" />;
   }
 
+  const courseCoverImage = course.cover_image || course.cover_url || '';
+  const courseTitle = course.title || '课程';
+
   const tabItems = [
     {
       key: 'courseware',
@@ -216,18 +391,14 @@ function CourseDetail() {
           {chapters.length === 0 ? (
             <Empty description="该课程暂无内容" />
           ) : (
-            <Collapse
-              defaultActiveKey={[chapters[0]?.id]}
-              expandIconPlacement="end"
-              className="course-structure"
-            >
+            <div className="course-directory">
               {chapters.map(chapter => {
                 const chapterLessons = lessons[chapter.id] || [];
-                // 过滤掉没有视频资源的课时（最底层没有视频内容的不显示）
+                
+                // 过滤掉没有资源的课时
                 const validLessons = chapterLessons.filter(lesson => {
                   const lessonResources = resources[lesson.id] || [];
-                  // 只显示有视频资源的课时
-                  return lessonResources.some(resource => resource.type === 1);
+                  return lessonResources.length > 0;
                 });
                 
                 // 如果章节下没有有效的课时，不显示该章节
@@ -236,49 +407,69 @@ function CourseDetail() {
                 }
                 
                 return (
-                  <Panel
-                    key={chapter.id}
-                    header={
-                      <div className="panel-header">
-                        <span>{chapter.title}</span>
-                      </div>
-                    }
-                  >
+                  <div key={chapter.id} className="chapter-section">
+                    <div className="chapter-title">{chapter.title}</div>
                     {validLessons.map(lesson => {
                       const lessonResources = resources[lesson.id] || [];
-                      // 只显示视频资源
-                      const videoResources = lessonResources.filter(resource => resource.type === 1);
                       
-                      if (videoResources.length === 0) {
+                      if (lessonResources.length === 0) {
                         return null;
                       }
                       
                       return (
-                        <div key={lesson.id} className="lesson-item">
-                          <div className="lesson-header">
-                            <span className="lesson-title">{lesson.title}</span>
-                          </div>
-                          {videoResources.length > 0 && (
-                            <div className="resources-list">
-                              {videoResources.map(resource => (
+                        <div key={lesson.id} className="lesson-section">
+                          <div className="lesson-title">{lesson.title}</div>
+                          <div className="resources-list">
+                            {lessonResources.map(resource => {
+                              const progress = resourceProgress[resource.id] || 0;
+                              const isCompleted = progress >= 100;
+                              const duration = resource.duration || resource.duration_seconds || 0;
+                              
+                              return (
                                 <div
                                   key={resource.id}
                                   className={`resource-item ${resource.type === 1 ? 'resource-video' : 'resource-doc'}`}
                                   onClick={() => handleResourceClick(resource)}
                                 >
-                                  {getResourceTypeTag(resource.type)}
-                                  <span className="resource-title">{resource.title}</span>
+                                  <div className="resource-icon">
+                                    {getResourceIcon(resource.type)}
+                                  </div>
+                                  <div className="resource-info">
+                                    {duration > 0 && (
+                                      <div className="resource-duration">{formatDuration(duration)}</div>
+                                    )}
+                                  </div>
+                                  <div className="resource-progress">
+                                    {isCompleted && (
+                                      <CheckCircleOutlined style={{ color: '#52c41a', fontSize: '16px', marginRight: '8px' }} />
+                                    )}
+                                    {progress > 0 && (
+                                      <>
+                                        <Progress 
+                                          percent={progress} 
+                                          showInfo={false} 
+                                          strokeColor={{
+                                            '0%': '#1890ff',
+                                            '100%': '#096dd9',
+                                          }}
+                                          style={{ width: '120px', marginRight: '8px' }}
+                                        />
+                                        <span className="progress-text">{progress}%</span>
+                                      </>
+                                    )}
+                                    {progress === 0 && <span className="progress-text">0%</span>}
+                                  </div>
                                 </div>
-                              ))}
-                            </div>
-                          )}
+                              );
+                            })}
+                          </div>
                         </div>
                       );
                     })}
-                  </Panel>
+                  </div>
                 );
               })}
-            </Collapse>
+            </div>
           )}
         </div>
       ),
@@ -296,12 +487,62 @@ function CourseDetail() {
   ];
 
   return (
-    <Tabs
-      activeKey={activeTab}
-      onChange={setActiveTab}
-      items={tabItems}
-      className="course-detail-tabs"
-    />
+    <div className="course-detail">
+      {/* 返回按钮 */}
+      <div className="back-header">
+        <Button 
+          type="text" 
+          icon={<ArrowLeftOutlined />} 
+          onClick={() => navigate(-1)}
+          className="back-button"
+        >
+          返回
+        </Button>
+      </div>
+
+      {/* 课程头部信息 */}
+      <div className="course-header">
+        <div className="course-cover-section">
+          {courseCoverImage ? (
+            <img 
+              src={courseCoverImage} 
+              alt={courseTitle}
+              className="course-cover-image"
+            />
+          ) : (
+            <div className="course-cover-placeholder">
+              <BookOutlined style={{ fontSize: '48px', color: '#8c8c8c' }} />
+            </div>
+          )}
+        </div>
+        <div className="course-info-section">
+          <h2 className="course-name">{courseTitle}</h2>
+          <div className="course-stats">
+            <Descriptions column={2} size="small" className="course-stats-desc">
+              <Descriptions.Item label="课件数">{courseStats.resources || 0}</Descriptions.Item>
+            </Descriptions>
+          </div>
+          <div className="course-actions">
+            <Button 
+              type="primary" 
+              size="large"
+              onClick={handleStartLearning}
+              className="start-learning-btn"
+            >
+              开始学习
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* 标签页内容 */}
+      <Tabs
+        activeKey={activeTab}
+        onChange={setActiveTab}
+        items={tabItems}
+        className="course-detail-tabs"
+      />
+    </div>
   );
 }
 

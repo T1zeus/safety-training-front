@@ -18,16 +18,24 @@ import {
   LeftOutlined,
   RightOutlined,
 } from '@ant-design/icons';
+import dayjs from 'dayjs';
 
 import './index.less';
 import { examRecordService } from '../../services/examRecord';
 import { examService } from '../../services/exam';
+import { courseService } from '../../services/course';
+import { chapterService } from '../../services/chapter';
+import { lessonService } from '../../services/lesson';
 
 const { Option } = Select;
 
 function ExamRecords() {
   const [records, setRecords] = useState([]);
   const [exams, setExams] = useState([]);
+  const [examMap, setExamMap] = useState({}); // { examId: { title, related_type, related_id, ... } }
+  const [courseMap, setCourseMap] = useState({}); // { courseId: { title, ... } }
+  const [chapterMap, setChapterMap] = useState({}); // { chapterId: { title, course_id, ... } }
+  const [lessonMap, setLessonMap] = useState({}); // { lessonId: { title, chapter_id, ... } }
   const [loading, setLoading] = useState(false);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [viewingRecord, setViewingRecord] = useState(null);
@@ -136,6 +144,24 @@ function ExamRecords() {
       }
 
       setRecords(responseData);
+      
+      // 调试：打印考试记录数据结构
+      if (responseData.length > 0) {
+        console.log('考试记录示例数据:', responseData[0]);
+        console.log('考试记录所有字段:', Object.keys(responseData[0]));
+        console.log('exam_id 字段值:', responseData[0].exam_id);
+        console.log('用户名字段值:', {
+          user_name: responseData[0].user_name,
+          username: responseData[0].username,
+          user: responseData[0].user,
+          name: responseData[0].name,
+          userName: responseData[0].userName,
+        });
+      }
+      
+      // 加载考试详情
+      await loadExamDetails(responseData);
+      
       setPagination({
         current: page,
         pageSize,
@@ -259,30 +285,225 @@ function ExamRecords() {
     return colorMap[status] || 'default';
   };
 
+  // 加载考试详情
+  const loadExamDetails = async (records) => {
+    const examIds = new Set();
+    const courseIds = new Set();
+    const chapterIds = new Set();
+    const lessonIds = new Set();
+    
+    // 收集所有需要加载的考试ID
+    records.forEach(record => {
+      // 尝试多种可能的字段名
+      const examId = record.exam_id || record.examId || record.exam;
+      if (examId) {
+        examIds.add(examId);
+      }
+    });
+    
+    // 加载考试信息
+    const examMapData = {};
+    for (const examId of examIds) {
+      // 先检查是否已经在 exams 列表中
+      const existingExam = exams.find(e => e.id === examId);
+      if (existingExam) {
+        examMapData[examId] = existingExam;
+        // 收集关联对象的ID
+        if (existingExam.related_type === 'course' && existingExam.related_id) {
+          courseIds.add(existingExam.related_id);
+        } else if (existingExam.related_type === 'chapter' && existingExam.related_id) {
+          chapterIds.add(existingExam.related_id);
+        } else if (existingExam.related_type === 'lesson' && existingExam.related_id) {
+          lessonIds.add(existingExam.related_id);
+        }
+      } else {
+        // 如果不在列表中，尝试加载详情
+        try {
+          const response = await examService.getExamDetail(examId);
+          if (response.data) {
+            examMapData[examId] = response.data;
+            // 收集关联对象的ID
+            if (response.data.related_type === 'course' && response.data.related_id) {
+              courseIds.add(response.data.related_id);
+            } else if (response.data.related_type === 'chapter' && response.data.related_id) {
+              chapterIds.add(response.data.related_id);
+            } else if (response.data.related_type === 'lesson' && response.data.related_id) {
+              lessonIds.add(response.data.related_id);
+            }
+          }
+        } catch (error) {
+          console.error(`加载考试 ${examId} 详情失败:`, error);
+        }
+      }
+    }
+    
+    setExamMap(examMapData);
+    
+    // 第一步：加载章节信息（章节包含 course_id）
+    const chapterMapData = {};
+    for (const chapterId of chapterIds) {
+      try {
+        const response = await chapterService.getChapterDetail(chapterId);
+        if (response.data) {
+          chapterMapData[chapterId] = response.data;
+          // 收集课程ID
+          if (response.data.course_id) {
+            courseIds.add(response.data.course_id);
+          }
+        }
+      } catch (error) {
+        console.error(`加载章节 ${chapterId} 详情失败:`, error);
+      }
+    }
+    setChapterMap(chapterMapData);
+    
+    // 第二步：加载课时信息（课时包含 chapter_id）
+    const lessonMapData = {};
+    for (const lessonId of lessonIds) {
+      try {
+        const response = await lessonService.getLessonDetail(lessonId);
+        if (response.data) {
+          lessonMapData[lessonId] = response.data;
+          // 收集章节ID
+          if (response.data.chapter_id) {
+            chapterIds.add(response.data.chapter_id);
+            // 如果章节还没加载，需要加载章节以获取课程ID
+            if (!chapterMapData[response.data.chapter_id]) {
+              try {
+                const chapterResponse = await chapterService.getChapterDetail(response.data.chapter_id);
+                if (chapterResponse.data) {
+                  chapterMapData[response.data.chapter_id] = chapterResponse.data;
+                  if (chapterResponse.data.course_id) {
+                    courseIds.add(chapterResponse.data.course_id);
+                  }
+                }
+              } catch (error) {
+                console.error(`加载章节 ${response.data.chapter_id} 详情失败:`, error);
+              }
+            }
+          }
+        }
+      } catch (error) {
+        console.error(`加载课时 ${lessonId} 详情失败:`, error);
+      }
+    }
+    setLessonMap(lessonMapData);
+    // 更新章节映射（包含新加载的章节）
+    setChapterMap(chapterMapData);
+    
+    // 第三步：加载课程信息
+    const courseMapData = {};
+    for (const courseId of courseIds) {
+      try {
+        const response = await courseService.getCourseDetail(courseId);
+        if (response.data) {
+          courseMapData[courseId] = response.data;
+        }
+      } catch (error) {
+        console.error(`加载课程 ${courseId} 详情失败:`, error);
+      }
+    }
+    setCourseMap(courseMapData);
+  };
+
   const getExamName = (examId) => {
+    // 先检查 examMap
+    if (examId && examMap[examId]) {
+      return examMap[examId].title || '-';
+    }
+    // 再检查 exams 列表
     const exam = exams.find(e => e.id === examId);
-    return exam ? exam.title : examId;
+    if (exam) {
+      return exam.title;
+    }
+    return examId || '-';
+  };
+
+  const getRelatedCourseName = (examId) => {
+    const exam = examMap[examId] || exams.find(e => e.id === examId);
+    if (!exam) return '-';
+    
+    // 如果关联的是课程，直接显示课程名称
+    if (exam.related_type === 'course' && exam.related_id) {
+      const course = courseMap[exam.related_id];
+      if (course && course.title) {
+        return course.title;
+      }
+      return exam.related_id;
+    }
+    
+    // 如果关联的是章节，通过章节找到课程
+    if (exam.related_type === 'chapter' && exam.related_id) {
+      const chapter = chapterMap[exam.related_id];
+      if (chapter && chapter.course_id) {
+        const course = courseMap[chapter.course_id];
+        if (course && course.title) {
+          return course.title;
+        }
+      }
+      return '-';
+    }
+    
+    // 如果关联的是课时，通过课时->章节->课程找到课程
+    if (exam.related_type === 'lesson' && exam.related_id) {
+      const lesson = lessonMap[exam.related_id];
+      if (lesson && lesson.chapter_id) {
+        const chapter = chapterMap[lesson.chapter_id];
+        if (chapter && chapter.course_id) {
+          const course = courseMap[chapter.course_id];
+          if (course && course.title) {
+            return course.title;
+          }
+        }
+      }
+      return '-';
+    }
+    
+    return '-';
+  };
+
+  const formatDateTime = (dateTimeStr) => {
+    if (!dateTimeStr) return '-';
+    try {
+      return dayjs(dateTimeStr).format('YYYY-MM-DD HH:mm:ss');
+    } catch (error) {
+      return dateTimeStr;
+    }
   };
 
   const columns = [
     {
-      title: 'ID',
-      dataIndex: 'id',
-      key: 'id',
-      width: 100,
-      ellipsis: true,
-    },
-    {
-      title: '考试',
-      key: 'exam',
-      width: 200,
-      render: (_, record) => getExamName(record.exam_id),
-    },
-    {
       title: '用户名',
-      dataIndex: 'user_name',
       key: 'user_name',
       width: 150,
+      render: (_, record) => {
+        // 尝试多种可能的字段名
+        const userName = record.user_name || record.username || record.user || record.name || record.userName;
+        // 如果 user_name 为空或未定义，显示 '-'
+        return userName && String(userName).trim() ? String(userName).trim() : '-';
+      },
+    },
+    {
+      title: '考试名称',
+      key: 'exam',
+      width: 200,
+      ellipsis: true,
+      render: (_, record) => {
+        // 尝试多种可能的字段名
+        const examId = record.exam_id || record.examId || record.exam;
+        return getExamName(examId);
+      },
+    },
+    {
+      title: '关联课程',
+      key: 'related_course',
+      width: 200,
+      ellipsis: true,
+      render: (_, record) => {
+        // 尝试多种可能的字段名
+        const examId = record.exam_id || record.examId || record.exam;
+        return getRelatedCourseName(examId);
+      },
     },
     {
       title: '得分',
@@ -307,18 +528,21 @@ function ExamRecords() {
       dataIndex: 'started_at',
       key: 'started_at',
       width: 180,
+      render: (value) => formatDateTime(value),
     },
     {
       title: '提交时间',
       dataIndex: 'submitted_at',
       key: 'submitted_at',
       width: 180,
+      render: (value) => formatDateTime(value),
     },
     {
       title: '创建时间',
       dataIndex: 'created_at',
       key: 'created_at',
       width: 180,
+      render: (value) => formatDateTime(value),
     },
     {
       title: '操作',
@@ -436,10 +660,16 @@ function ExamRecords() {
                   {viewingRecord.id}
                 </Descriptions.Item>
                 <Descriptions.Item label="考试">
-                  {getExamName(viewingRecord.exam_id)}
+                  {(() => {
+                    const examId = viewingRecord.exam_id || viewingRecord.examId || viewingRecord.exam;
+                    return getExamName(examId);
+                  })()}
                 </Descriptions.Item>
                 <Descriptions.Item label="用户名">
-                  {viewingRecord.user_name}
+                  {(() => {
+                    const userName = viewingRecord.user_name || viewingRecord.username || viewingRecord.user || viewingRecord.name || viewingRecord.userName;
+                    return userName && String(userName).trim() ? String(userName).trim() : '-';
+                  })()}
                 </Descriptions.Item>
                 <Descriptions.Item label="得分">
                   {viewingRecord.score !== null && viewingRecord.score !== undefined 
@@ -459,13 +689,13 @@ function ExamRecords() {
                   </Tag>
                 </Descriptions.Item>
                 <Descriptions.Item label="开始时间">
-                  {viewingRecord.started_at || '-'}
+                  {formatDateTime(viewingRecord.started_at)}
                 </Descriptions.Item>
                 <Descriptions.Item label="提交时间">
-                  {viewingRecord.submitted_at || '-'}
+                  {formatDateTime(viewingRecord.submitted_at)}
                 </Descriptions.Item>
                 <Descriptions.Item label="创建时间">
-                  {viewingRecord.created_at || '-'}
+                  {formatDateTime(viewingRecord.created_at)}
                 </Descriptions.Item>
               </Descriptions>
 

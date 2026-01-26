@@ -86,6 +86,7 @@
       .player-wrapper {
         flex: 1;
         display: flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
         position: relative;
@@ -98,6 +99,47 @@
           // 移动端调整
           @media (max-width: 767px) {
             max-height: calc(100vh - 160px);
+          }
+        }
+
+        .watch-progress-info {
+          width: 100%;
+          padding: 12px 24px;
+          background: rgba(0, 0, 0, 0.7);
+          color: #fff;
+          position: absolute;
+          bottom: 0;
+          left: 0;
+          z-index: 10;
+
+          @media (max-width: 767px) {
+            padding: 8px 16px;
+          }
+
+          .watch-progress-text {
+            font-size: 14px;
+            margin-bottom: 8px;
+            font-weight: 500;
+
+            @media (max-width: 767px) {
+              font-size: 12px;
+              margin-bottom: 6px;
+            }
+          }
+
+          .watch-progress-bar {
+            width: 100%;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 2px;
+            overflow: hidden;
+
+            .watch-progress-fill {
+              height: 100%;
+              background: linear-gradient(90deg, #1890ff 0%, #096dd9 100%);
+              border-radius: 2px;
+              transition: width 0.3s ease;
+            }
           }
         }
       }

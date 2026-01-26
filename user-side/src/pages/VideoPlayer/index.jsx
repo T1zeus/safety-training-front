@@ -34,6 +34,7 @@ const VideoPlayer = () => {
   const [lastProgress, setLastProgress] = useState(0);
   const [loading, setLoading] = useState(false);
   const [learningRecord, setLearningRecord] = useState(null); // 学习记录信息
+  const [watchProgress, setWatchProgress] = useState(0); // 观看进度百分比
 
   useEffect(() => {
     if (resourceId) {
@@ -250,7 +251,7 @@ const VideoPlayer = () => {
         const latestRecord = records[0]; // 假设按时间倒序排列
         setLearningRecord(latestRecord);
         
-        // 不管什么状态，只要有学习位置就设置
+        // 不管什么状态，只要有学习位置就设置（用于续看）
         if (latestRecord.current_position && latestRecord.current_position > 0) {
           setLastProgress(latestRecord.current_position);
           // 同时保存到 ref，避免闭包问题
@@ -259,11 +260,24 @@ const VideoPlayer = () => {
           setLastProgress(0);
           learningRecordPositionRef.current = 0;
         }
+        
+        // 计算观看进度百分比
+        // 如果已完成，进度固定为100%
+        if (latestRecord.completed_at) {
+          setWatchProgress(100);
+        } else if (latestRecord.max_position && latestRecord.max_position > 0) {
+          // 未完成时，根据 current_position / max_position 计算
+          const progress = Math.min(100, Math.round((latestRecord.current_position / latestRecord.max_position) * 100));
+          setWatchProgress(progress);
+        } else {
+          setWatchProgress(0);
+        }
       } else {
         // 没有学习记录
         setLearningRecord(null);
         setLastProgress(0);
         learningRecordPositionRef.current = 0;
+        setWatchProgress(0);
       }
     } catch (error) {
       // 静默处理错误，不影响视频播放
@@ -660,7 +674,7 @@ const VideoPlayer = () => {
       }
       // 如果是百分比，需要视频时长才能转换，会在下面处理
     }
-    
+
     try {
       const duration = playerInstance.current.getDuration();
       
@@ -724,16 +738,25 @@ const VideoPlayer = () => {
       if (playerInstance.current && currentResource) {
         const currentTime = playerInstance.current.getCurrentTime();
         const duration = playerInstance.current.getDuration();
-        const progress = duration > 0 ? Math.round((currentTime / duration) * 100) : 0;
         
+        // 如果学习记录已完成，进度固定为100%
+        if (learningRecord && learningRecord.completed_at) {
+          setWatchProgress(100);
+          // 已完成时，仍然保存当前播放位置（用于续看），但进度显示为100%
+          updateVideoProgress(100, currentTime);
+        } else {
+          // 未完成时，根据当前播放位置计算进度
+        const progress = duration > 0 ? Math.round((currentTime / duration) * 100) : 0;
+          setWatchProgress(progress);
         updateVideoProgress(progress, currentTime);
+        }
         
         // 如果已经开始学习，更新心跳（心跳定时器会单独处理，这里只是确保进度同步）
         if (hasStartedLearning.current && currentTime > 0) {
           // 心跳由独立的定时器处理，这里不需要重复调用
         }
       }
-    }, 5000);
+    }, 1000); // 改为每秒更新一次，使进度显示更流畅
   };
 
   const updateVideoProgress = (progress, currentTime) => {
@@ -859,6 +882,15 @@ const VideoPlayer = () => {
       
       await learningRecordService.completeLearning(params);
       
+      // 更新学习记录状态，标记为已完成
+      setLearningRecord(prev => ({
+        ...prev,
+        completed_at: new Date().toISOString(),
+      }));
+      
+      // 进度固定为100%
+      setWatchProgress(100);
+      
       // 停止心跳
       if (heartbeatTimer.current) {
         clearInterval(heartbeatTimer.current);
@@ -931,6 +963,18 @@ const VideoPlayer = () => {
               id="player-container"
               className="player-container"
             />
+            {/* 观看进度显示 */}
+            {watchProgress > 0 && (
+              <div className="watch-progress-info">
+                <div className="watch-progress-text">观看进度：{watchProgress}%</div>
+                <div className="watch-progress-bar">
+                  <div 
+                    className="watch-progress-fill"
+                    style={{ width: `${watchProgress}%` }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -253,15 +253,30 @@ function Login() {
           
           // 尝试解析错误信息
           let errorMessage = '登录失败，请重试';
+          let isSubscriptionError = false;
+          
           if (err.data) {
             // 如果 data 是对象，尝试获取错误信息
             if (typeof err.data === 'object') {
               // OAuth2 错误格式：{ error: "invalid_grant", error_description: "..." }
               const oauthError = err.data.error;
               const oauthErrorDesc = err.data.error_description;
+              const errorMsg = err.data.message || err.data.error || '';
               
-              // 将 OAuth2 错误代码转换为友好的中文消息
-              if (oauthError) {
+              // 检查是否是订阅相关的错误
+              const errorDataStr = JSON.stringify(err.data);
+              isSubscriptionError = (
+                errorMsg.includes('订阅') || 
+                errorMsg.includes('subscription') ||
+                errorDataStr.includes('订阅') ||
+                errorDataStr.includes('subscription') ||
+                (err.status === 403 && (errorMsg.includes('未订阅') || errorMsg.includes('已过期')))
+              );
+              
+              if (isSubscriptionError) {
+                errorMessage = '该应用未订阅或订阅已过期，无法使用';
+              } else if (oauthError) {
+                // 将 OAuth2 错误代码转换为友好的中文消息
                 const errorMessages = {
                   'invalid_grant': '授权码无效或已过期，请重新登录',
                   'invalid_client': '客户端认证失败',
@@ -286,8 +301,20 @@ function Login() {
                 const parsed = JSON.parse(err.data);
                 const oauthError = parsed.error;
                 const oauthErrorDesc = parsed.error_description;
+                const errorMsg = parsed.message || parsed.error || '';
                 
-                if (oauthError) {
+                // 检查是否是订阅相关的错误
+                isSubscriptionError = (
+                  errorMsg.includes('订阅') || 
+                  errorMsg.includes('subscription') ||
+                  err.data.includes('订阅') ||
+                  err.data.includes('subscription') ||
+                  (err.status === 403 && (errorMsg.includes('未订阅') || errorMsg.includes('已过期')))
+                );
+                
+                if (isSubscriptionError) {
+                  errorMessage = '该应用未订阅或订阅已过期，无法使用';
+                } else if (oauthError) {
                   const errorMessages = {
                     'invalid_grant': '授权码无效或已过期，请重新登录',
                     'invalid_client': '客户端认证失败',
@@ -307,14 +334,38 @@ function Login() {
                     || err.data;
                 }
               } catch {
-                errorMessage = err.data;
+                // 如果解析失败，检查原始字符串是否包含订阅相关关键词
+                isSubscriptionError = (
+                  err.data.includes('订阅') || 
+                  err.data.includes('subscription') ||
+                  (err.status === 403 && (err.data.includes('未订阅') || err.data.includes('已过期')))
+                );
+                errorMessage = isSubscriptionError 
+                  ? '该应用未订阅或订阅已过期，无法使用'
+                  : err.data;
               }
             }
           } else if (err.message) {
-            errorMessage = err.message;
+            // 检查错误消息中是否包含订阅相关信息
+            isSubscriptionError = (
+              err.message.includes('订阅') || 
+              err.message.includes('subscription') ||
+              (err.status === 403 && (err.message.includes('未订阅') || err.message.includes('已过期')))
+            );
+            errorMessage = isSubscriptionError 
+              ? '该应用未订阅或订阅已过期，无法使用'
+              : err.message;
           }
           
-          message.error(errorMessage);
+          // 如果是订阅错误，使用更明显的提示
+          if (isSubscriptionError) {
+            message.error({
+              content: '该应用未订阅或订阅已过期，无法使用',
+              duration: 5, // 显示 5 秒
+            });
+          } else {
+            message.error(errorMessage);
+          }
           // 清除 URL 参数
           window.history.replaceState({}, '', '/login');
           // 清除已处理的 code 标记（即使失败也要清除，避免永久阻塞）

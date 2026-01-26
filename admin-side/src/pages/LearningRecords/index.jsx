@@ -10,6 +10,7 @@ import {
   Spin,
   Tag,
   Empty,
+  Select,
 } from 'antd';
 import { 
   SearchOutlined,
@@ -19,19 +20,28 @@ import dayjs from 'dayjs';
 
 import './index.less';
 import { learningRecordService } from '../../services/learningRecord';
+import { courseService } from '../../services/course';
+import { chapterService } from '../../services/chapter';
+import { lessonService } from '../../services/lesson';
+import { resourceService } from '../../services/resource';
 
 function LearningRecords() {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
+  const [courseMap, setCourseMap] = useState({}); // { courseId: { title, ... } }
+  const [chapterMap, setChapterMap] = useState({}); // { chapterId: { title, course_id, ... } }
+  const [lessonMap, setLessonMap] = useState({}); // { lessonId: { title, chapter_id, ... } }
+  const [resourceMap, setResourceMap] = useState({}); // { resourceId: { title, ... } }
   
   // 筛选条件
   const [filters, setFilters] = useState({
-    lesson_id: null,
-    resource_id: null,
+    user_name: null,
     course_id: null,
     chapter_id: null,
-    user_name: null,
+    lesson_id: null,
+    resource_id: null,
+    status: null, // 状态筛选：'completed' 已完成, 'learning' 学习中, 'started' 已开始
   });
 
   useEffect(() => {
@@ -45,11 +55,8 @@ function LearningRecords() {
       const params = {};
       
       // 只添加非空的筛选条件
-      if (filters.lesson_id && filters.lesson_id.trim()) {
-        params.lesson_id = filters.lesson_id.trim();
-      }
-      if (filters.resource_id && filters.resource_id.trim()) {
-        params.resource_id = filters.resource_id.trim();
+      if (filters.user_name && filters.user_name.trim()) {
+        params.user_name = filters.user_name.trim();
       }
       if (filters.course_id && filters.course_id.trim()) {
         params.course_id = filters.course_id.trim();
@@ -57,9 +64,13 @@ function LearningRecords() {
       if (filters.chapter_id && filters.chapter_id.trim()) {
         params.chapter_id = filters.chapter_id.trim();
       }
-      if (filters.user_name && filters.user_name.trim()) {
-        params.user_name = filters.user_name.trim();
+      if (filters.lesson_id && filters.lesson_id.trim()) {
+        params.lesson_id = filters.lesson_id.trim();
       }
+      if (filters.resource_id && filters.resource_id.trim()) {
+        params.resource_id = filters.resource_id.trim();
+      }
+      // 状态筛选在前端处理（因为后端可能不支持状态筛选）
 
       const response = await learningRecordService.getLearningRecordList(params);
       
@@ -73,7 +84,38 @@ function LearningRecords() {
         responseData = response.data;
       }
       
-      setRecords(responseData);
+      // 前端状态筛选
+      let filteredData = responseData;
+      if (filters.status) {
+        filteredData = responseData.filter(record => {
+          if (filters.status === 'completed') {
+            return record.completed_at;
+          } else if (filters.status === 'learning') {
+            return record.heartbeat_at && !record.completed_at;
+          } else if (filters.status === 'started') {
+            return record.started_at && !record.heartbeat_at && !record.completed_at;
+          }
+          return true;
+        });
+      }
+      
+      setRecords(filteredData);
+      
+      // 调试：打印学习记录数据结构
+      if (filteredData.length > 0) {
+        console.log('学习记录示例数据:', filteredData[0]);
+        console.log('学习记录所有字段:', Object.keys(filteredData[0]));
+        console.log('用户名字段值:', {
+          user_name: filteredData[0].user_name,
+          username: filteredData[0].username,
+          user: filteredData[0].user,
+          name: filteredData[0].name,
+          userName: filteredData[0].userName,
+        });
+      }
+      
+      // 加载课程、课时、资源的详细信息
+      await loadRecordDetails(filteredData);
     } catch (error) {
       console.error('加载学习记录失败:', error);
       
@@ -93,11 +135,12 @@ function LearningRecords() {
 
   const handleSearch = (values) => {
     const newFilters = {
-      lesson_id: values.lesson_id?.trim() || null,
-      resource_id: values.resource_id?.trim() || null,
+      user_name: values.user_name?.trim() || null,
       course_id: values.course_id?.trim() || null,
       chapter_id: values.chapter_id?.trim() || null,
-      user_name: values.user_name?.trim() || null,
+      lesson_id: values.lesson_id?.trim() || null,
+      resource_id: values.resource_id?.trim() || null,
+      status: values.status || null,
     };
     setFilters(newFilters);
   };
@@ -105,11 +148,12 @@ function LearningRecords() {
   const handleReset = () => {
     form.resetFields();
     setFilters({
-      lesson_id: null,
-      resource_id: null,
+      user_name: null,
       course_id: null,
       chapter_id: null,
-      user_name: null,
+      lesson_id: null,
+      resource_id: null,
+      status: null,
     });
   };
 
@@ -137,6 +181,88 @@ function LearningRecords() {
     }
   };
 
+  // 加载学习记录的详细信息（课程、课时、资源名称）
+  const loadRecordDetails = async (records) => {
+    const lessonIds = new Set();
+    const resourceIds = new Set();
+    
+    // 收集所有需要加载的ID
+    records.forEach(record => {
+      if (record.lesson_id) lessonIds.add(record.lesson_id);
+      if (record.resource_id) resourceIds.add(record.resource_id);
+    });
+    
+    // 第一步：加载课时信息（课时包含 chapter_id）
+    const lessonMapData = {};
+    const chapterIds = new Set();
+    for (const lessonId of lessonIds) {
+      try {
+        const response = await lessonService.getLessonDetail(lessonId);
+        if (response.data) {
+          lessonMapData[lessonId] = response.data;
+          // 收集章节ID
+          if (response.data.chapter_id) {
+            chapterIds.add(response.data.chapter_id);
+          }
+        }
+      } catch (error) {
+        console.error(`加载课时 ${lessonId} 详情失败:`, error);
+        // 如果加载失败，仍然保留 lessonId，避免后续查找失败
+        lessonMapData[lessonId] = null;
+      }
+    }
+    setLessonMap(lessonMapData);
+    
+    // 第二步：加载章节信息（章节包含 course_id）
+    const chapterMapData = {};
+    const courseIds = new Set();
+    for (const chapterId of chapterIds) {
+      try {
+        const response = await chapterService.getChapterDetail(chapterId);
+        if (response.data) {
+          chapterMapData[chapterId] = response.data;
+          // 收集课程ID
+          if (response.data.course_id) {
+            courseIds.add(response.data.course_id);
+          }
+        }
+      } catch (error) {
+        console.error(`加载章节 ${chapterId} 详情失败:`, error);
+        // 如果加载失败，仍然保留 chapterId，避免后续查找失败
+        chapterMapData[chapterId] = null;
+      }
+    }
+    setChapterMap(chapterMapData);
+    
+    // 第三步：加载课程信息
+    const courseMapData = {};
+    for (const courseId of courseIds) {
+      try {
+        const response = await courseService.getCourseDetail(courseId);
+        if (response.data) {
+          courseMapData[courseId] = response.data;
+        }
+      } catch (error) {
+        console.error(`加载课程 ${courseId} 详情失败:`, error);
+      }
+    }
+    setCourseMap(courseMapData);
+    
+    // 第四步：加载资源信息
+    const resourceMapData = {};
+    for (const resourceId of resourceIds) {
+      try {
+        const response = await resourceService.getResourceDetail(resourceId);
+        if (response.data) {
+          resourceMapData[resourceId] = response.data;
+        }
+      } catch (error) {
+        console.error(`加载资源 ${resourceId} 详情失败:`, error);
+      }
+    }
+    setResourceMap(resourceMapData);
+  };
+
   const getStatusTag = (record) => {
     if (record.completed_at) {
       return <Tag color="success">已完成</Tag>;
@@ -152,23 +278,63 @@ function LearningRecords() {
   const columns = [
     {
       title: '用户名',
-      dataIndex: 'user_name',
       key: 'user_name',
       width: 120,
+      render: (_, record) => {
+        // 尝试多种可能的字段名
+        const userName = record.user_name || record.username || record.user || record.name || record.userName;
+        // 如果 user_name 为空或未定义，显示 '-'
+        return userName && String(userName).trim() ? String(userName).trim() : '-';
+      },
     },
     {
-      title: '课时ID',
-      dataIndex: 'lesson_id',
-      key: 'lesson_id',
+      title: '课程名称',
+      key: 'course_name',
       width: 200,
       ellipsis: true,
+      render: (_, record) => {
+        // 通过 lesson_id -> chapter_id -> course_id 来查找课程
+        if (record.lesson_id) {
+          const lesson = lessonMap[record.lesson_id];
+          if (lesson && lesson.chapter_id) {
+            const chapter = chapterMap[lesson.chapter_id];
+            if (chapter && chapter.course_id) {
+              const course = courseMap[chapter.course_id];
+              if (course && course.title) {
+                return course.title;
+              }
+            }
+          }
+        }
+        // 如果学习记录直接包含 course_id，也尝试使用
+        if (record.course_id) {
+          const course = courseMap[record.course_id];
+          if (course && course.title) {
+            return course.title;
+          }
+        }
+        return '-';
+      },
     },
     {
-      title: '资源ID',
-      dataIndex: 'resource_id',
-      key: 'resource_id',
+      title: '课时名称',
+      key: 'lesson_name',
       width: 200,
       ellipsis: true,
+      render: (_, record) => {
+        const lesson = lessonMap[record.lesson_id];
+        return lesson ? lesson.title : (record.lesson_id || '-');
+      },
+    },
+    {
+      title: '视频名称',
+      key: 'resource_name',
+      width: 200,
+      ellipsis: true,
+      render: (_, record) => {
+        const resource = resourceMap[record.resource_id];
+        return resource ? resource.title : (record.resource_id || '-');
+      },
     },
     {
       title: '当前学习位置',
@@ -189,6 +355,12 @@ function LearningRecords() {
       key: 'progress',
       width: 120,
       render: (_, record) => {
+        // 如果已完成，进度固定为100%
+        if (record.completed_at) {
+          return '100%';
+        }
+        
+        // 未完成时，根据 current_position / max_position 计算
         if (!record.max_position || record.max_position === 0) {
           return '-';
         }
@@ -237,6 +409,20 @@ function LearningRecords() {
             <Input 
               placeholder="请输入用户名" 
               allowClear
+              style={{ width: 150 }}
+            />
+          </Form.Item>
+          <Form.Item name="course_id" label="课程ID">
+            <Input 
+              placeholder="请输入课程ID" 
+              allowClear
+              style={{ width: 200 }}
+            />
+          </Form.Item>
+          <Form.Item name="chapter_id" label="章节ID">
+            <Input 
+              placeholder="请输入章节ID" 
+              allowClear
               style={{ width: 200 }}
             />
           </Form.Item>
@@ -254,19 +440,16 @@ function LearningRecords() {
               style={{ width: 200 }}
             />
           </Form.Item>
-          <Form.Item name="course_id" label="课程ID">
-            <Input 
-              placeholder="请输入课程ID" 
+          <Form.Item name="status" label="状态">
+            <Select 
+              placeholder="全部状态" 
               allowClear
-              style={{ width: 200 }}
-            />
-          </Form.Item>
-          <Form.Item name="chapter_id" label="章节ID">
-            <Input 
-              placeholder="请输入章节ID" 
-              allowClear
-              style={{ width: 200 }}
-            />
+              style={{ width: 120 }}
+            >
+              <Select.Option value="completed">已完成</Select.Option>
+              <Select.Option value="learning">学习中</Select.Option>
+              <Select.Option value="started">已开始</Select.Option>
+            </Select>
           </Form.Item>
           <Form.Item>
             <Space>

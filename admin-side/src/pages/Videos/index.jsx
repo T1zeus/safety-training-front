@@ -82,6 +82,10 @@ function Courses() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [videoFile, setVideoFile] = useState(null);
   
+  // 课时视频文件（用于在添加课时时上传）
+  const [lessonVideoFile, setLessonVideoFile] = useState(null);
+  const [lessonUploadProgress, setLessonUploadProgress] = useState(0);
+  
   const [form] = Form.useForm();
   const [pagination, setPagination] = useState({
     current: 1,
@@ -89,8 +93,6 @@ function Courses() {
     total: 0,
   });
   const [selectedCategory, setSelectedCategory] = useState(null);
-  const [coverResources, setCoverResources] = useState([]); // 图片资源列表（用于封面选择）
-  const [coverResourcesLoading, setCoverResourcesLoading] = useState(false);
   const [coverUploading, setCoverUploading] = useState(false); // 封面图片上传状态
   const [coverFile, setCoverFile] = useState(null); // 待上传的封面图片文件
   const [coverPreview, setCoverPreview] = useState(null); // 封面预览图URL
@@ -99,35 +101,8 @@ function Courses() {
     // 只在组件挂载时加载一次
     loadCategories();
     loadCourses(pagination.current, pagination.pageSize, selectedCategory);
-    loadCoverResources(); // 加载图片资源列表
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const loadCoverResources = async () => {
-    setCoverResourcesLoading(true);
-    try {
-      // 根据 API 文档：GET /api/v1/resource
-      // Query参数：related_type, related_id, all, page, page_size, sort, type
-      const response = await resourceService.getResourceList({
-        type: 2, // 图片类型：2=图片
-        all: true,
-      });
-      
-      // 根据 API 文档，响应格式为：{ code, message, data: { page_info: {...}, rows: [...] } }
-      let responseData = [];
-      if (response.data && typeof response.data === 'object') {
-        // 严格按照 API 文档格式解析
-        responseData = response.data.rows || [];
-      }
-      
-      setCoverResources(responseData);
-    } catch (error) {
-      console.error('加载图片资源列表失败:', error);
-      setCoverResources([]);
-    } finally {
-      setCoverResourcesLoading(false);
-    }
-  };
 
   const loadCategories = async () => {
     setCategoryLoading(true);
@@ -614,9 +589,6 @@ function Courses() {
               // 上传成功，设置封面ID
               form.setFieldsValue({ cover_id: resourceId });
               message.success('封面图片上传成功');
-              
-              // 重新加载图片资源列表
-              await loadCoverResources();
             } else {
               throw new Error('上传凭证信息不完整');
             }
@@ -625,17 +597,11 @@ function Courses() {
             console.error('上传到阿里云VOD出错:', uploadError);
             form.setFieldsValue({ cover_id: resourceId });
             message.warning('资源已创建，但图片上传到阿里云VOD出错: ' + (uploadError.message || '未知错误'));
-            
-            // 重新加载图片资源列表
-            await loadCoverResources();
           }
         } else {
           // 如果没有上传凭证，直接设置资源ID
           form.setFieldsValue({ cover_id: resourceId });
           message.success('封面资源已创建');
-          
-          // 重新加载图片资源列表
-          await loadCoverResources();
         }
       } else {
         throw new Error('创建资源失败：未返回资源ID');
@@ -957,6 +923,8 @@ function Courses() {
   const handleEditLesson = async (lesson) => {
     setEditingLesson(lesson);
     setSelectedChapterId(lesson.chapter_id);
+    setLessonVideoFile(null);
+    setLessonUploadProgress(0);
     try {
       // 根据 API 文档：GET /api/v1/lesson/{id}
       // 获取课时详情以确保数据是最新的
@@ -968,6 +936,10 @@ function Courses() {
         description: lessonData.description || lesson.description,
         order: lessonData.order !== undefined ? lessonData.order : (lesson.order || 0),
       });
+      
+      // 加载该课时下的资源
+      await loadResources(lesson.id);
+      
       setLessonModalVisible(true);
     } catch (error) {
       // 如果获取详情失败，使用列表中的数据
@@ -977,12 +949,37 @@ function Courses() {
         description: lesson.description,
         order: lesson.order || 0,
       });
+      
+      // 尝试加载资源
+      try {
+        await loadResources(lesson.id);
+      } catch (resourceError) {
+        console.error('加载资源失败:', resourceError);
+      }
+      
       setLessonModalVisible(true);
     }
   };
 
   const handleDeleteLesson = async (lessonId, chapterId) => {
     try {
+      // 先删除该课时下的所有资源
+      try {
+        const lessonResources = resources[lessonId] || [];
+        for (const resource of lessonResources) {
+          try {
+            await resourceService.deleteResource(resource.id);
+          } catch (resourceError) {
+            console.error(`删除资源 ${resource.id} 失败:`, resourceError);
+            // 继续删除其他资源，不中断流程
+          }
+        }
+      } catch (error) {
+        console.error('删除资源时出错:', error);
+        // 继续删除课时，不中断流程
+      }
+      
+      // 删除课时
       await lessonService.deleteLesson(lessonId);
       message.success('删除成功');
       await loadLessons(chapterId);
@@ -1042,16 +1039,109 @@ function Courses() {
           updateParams.cover_id = values.cover_id;
         }
         
-        // 如果没有需要更新的字段，提示用户
-        if (Object.keys(updateParams).length === 0) {
-          message.warning('没有需要更新的字段');
-          return;
+        // 更新课时信息
+        if (Object.keys(updateParams).length > 0) {
+          await lessonService.updateLesson(editingLesson.id, updateParams);
         }
         
-        await lessonService.updateLesson(editingLesson.id, updateParams);
-        message.success('更新成功');
+        // 如果上传了新视频，处理资源
+        if (lessonVideoFile) {
+          try {
+            // 先删除该课时下的所有旧资源
+            const lessonResources = resources[editingLesson.id] || [];
+            for (const resource of lessonResources) {
+              try {
+                await resourceService.deleteResource(resource.id);
+              } catch (resourceError) {
+                console.error(`删除资源 ${resource.id} 失败:`, resourceError);
+                // 继续删除其他资源，不中断流程
+              }
+            }
+            
+            // 创建新资源
+            const createResourceParams = {
+              title: values.title || editingLesson.title, // 使用课时标题作为资源标题（API要求title不能为空）
+              type: 1, // 视频类型
+              source: 'vod', // 阿里云VOD
+              file_name: lessonVideoFile.name,
+              related_type: 'lesson',
+              related_id: editingLesson.id,
+            };
+            
+            const resourceResponse = await resourceService.createResource(createResourceParams);
+            
+            if (resourceResponse.data && resourceResponse.data.id) {
+              const resourceId = resourceResponse.data.id;
+              const uploadAddress = resourceResponse.data.upload_address;
+              const uploadAuth = resourceResponse.data.upload_auth;
+              
+              // 如果有上传凭证和视频文件，自动上传视频
+              if (uploadAddress && uploadAuth && lessonVideoFile) {
+                try {
+                  const decodedAddress = atob(uploadAddress);
+                  const addressData = JSON.parse(decodedAddress);
+                  
+                  const decodedAuth = atob(uploadAuth);
+                  const authData = JSON.parse(decodedAuth);
+                  
+                  const endpoint = addressData.Endpoint || addressData.endpoint;
+                  const bucket = addressData.Bucket || addressData.bucket;
+                  const object = addressData.Object || addressData.object || addressData.FileName || addressData.fileName;
+                  
+                  const accessKeyId = authData.AccessKeyId || authData.accessKeyId;
+                  const accessKeySecret = authData.AccessKeySecret || authData.accessKeySecret;
+                  const securityToken = authData.SecurityToken || authData.securityToken;
+                  
+                  if (endpoint && bucket && object && accessKeyId && accessKeySecret && securityToken) {
+                    const client = new OSS({
+                      region: addressData.Region || addressData.region || 'cn-shanghai',
+                      accessKeyId: accessKeyId,
+                      accessKeySecret: accessKeySecret,
+                      stsToken: securityToken,
+                      bucket: bucket,
+                      endpoint: endpoint,
+                    });
+                    
+                    setLessonUploadProgress(0);
+                    message.info('开始上传视频文件...');
+                    
+                    await client.put(object, lessonVideoFile, {
+                      mime: lessonVideoFile.type || 'video/mp4',
+                      progress: (p, c, t) => {
+                        const percent = Math.round((c / t) * 100);
+                        setLessonUploadProgress(percent);
+                      },
+                    });
+                    
+                    message.success('课时更新成功，视频已替换');
+                  } else {
+                    throw new Error('上传凭证信息不完整');
+                  }
+                } catch (uploadError) {
+                  console.error('上传视频到阿里云VOD出错:', uploadError);
+                  message.warning('课时已更新，资源已创建，但视频上传到阿里云VOD出错: ' + (uploadError.message || '未知错误'));
+                }
+              } else {
+                message.success('课时更新成功，资源已创建');
+              }
+            }
+          } catch (resourceError) {
+            console.error('处理资源失败:', resourceError);
+            message.warning('课时已更新，但资源处理失败: ' + (resourceError.message || '未知错误'));
+          }
+        } else {
+          // 如果没有上传新视频，只更新课时信息
+          if (Object.keys(updateParams).length === 0) {
+            message.warning('没有需要更新的字段');
+            return;
+          }
+          message.success('更新成功');
+        }
+        
         setLessonModalVisible(false);
         lessonForm.resetFields();
+        setLessonVideoFile(null);
+        setLessonUploadProgress(0);
         await loadLessons(selectedChapterId);
       } else {
         // 根据 API 文档：POST /api/v1/lesson
@@ -1109,10 +1199,90 @@ function Courses() {
           createParams.order = values.order;
         }
         
-        await lessonService.createLesson(createParams);
-        message.success('创建成功');
+        const lessonResponse = await lessonService.createLesson(createParams);
+        const createdLessonId = lessonResponse.data?.id;
+        
+        // 如果有视频文件，自动创建资源
+        if (lessonVideoFile && createdLessonId) {
+          try {
+            const createResourceParams = {
+              title: values.title, // 使用课时标题作为资源标题（API要求title不能为空）
+              type: 1, // 视频类型
+              source: 'vod', // 阿里云VOD
+              file_name: lessonVideoFile.name,
+              related_type: 'lesson',
+              related_id: createdLessonId,
+            };
+            
+            const resourceResponse = await resourceService.createResource(createResourceParams);
+            
+            if (resourceResponse.data && resourceResponse.data.id) {
+              const resourceId = resourceResponse.data.id;
+              const uploadAddress = resourceResponse.data.upload_address;
+              const uploadAuth = resourceResponse.data.upload_auth;
+              
+              // 如果有上传凭证和视频文件，自动上传视频
+              if (uploadAddress && uploadAuth && lessonVideoFile) {
+                try {
+                  const decodedAddress = atob(uploadAddress);
+                  const addressData = JSON.parse(decodedAddress);
+                  
+                  const decodedAuth = atob(uploadAuth);
+                  const authData = JSON.parse(decodedAuth);
+                  
+                  const endpoint = addressData.Endpoint || addressData.endpoint;
+                  const bucket = addressData.Bucket || addressData.bucket;
+                  const object = addressData.Object || addressData.object || addressData.FileName || addressData.fileName;
+                  
+                  const accessKeyId = authData.AccessKeyId || authData.accessKeyId;
+                  const accessKeySecret = authData.AccessKeySecret || authData.accessKeySecret;
+                  const securityToken = authData.SecurityToken || authData.securityToken;
+                  
+                  if (endpoint && bucket && object && accessKeyId && accessKeySecret && securityToken) {
+                    const client = new OSS({
+                      region: addressData.Region || addressData.region || 'cn-shanghai',
+                      accessKeyId: accessKeyId,
+                      accessKeySecret: accessKeySecret,
+                      stsToken: securityToken,
+                      bucket: bucket,
+                      endpoint: endpoint,
+                    });
+                    
+                    setLessonUploadProgress(0);
+                    message.info('开始上传视频文件...');
+                    
+                    await client.put(object, lessonVideoFile, {
+                      mime: lessonVideoFile.type || 'video/mp4',
+                      progress: (p, c, t) => {
+                        const percent = Math.round((c / t) * 100);
+                        setLessonUploadProgress(percent);
+                      },
+                    });
+                    
+                    message.success('课时和视频创建成功');
+                  } else {
+                    throw new Error('上传凭证信息不完整');
+                  }
+                } catch (uploadError) {
+                  console.error('上传视频到阿里云VOD出错:', uploadError);
+                  message.warning('课时已创建，资源已创建，但视频上传到阿里云VOD出错: ' + (uploadError.message || '未知错误'));
+                }
+              } else {
+                message.success('课时和资源创建成功');
+              }
+            }
+          } catch (resourceError) {
+            console.error('创建资源失败:', resourceError);
+            message.warning('课时创建成功，但资源创建失败: ' + (resourceError.message || '未知错误'));
+          }
+        } else {
+          message.success('创建成功');
+        }
+        
         setLessonModalVisible(false);
         lessonForm.resetFields();
+        setLessonVideoFile(null);
+        setLessonUploadProgress(0);
         await loadLessons(selectedChapterId);
       }
     } catch (error) {
@@ -1147,18 +1317,10 @@ function Courses() {
       const response = await resourceService.getResourceDetail(resource.id);
       const resourceData = response.data || {};
       
-      resourceForm.setFieldsValue({
-        title: resourceData.title || resource.title,
-        description: resourceData.description || resource.description,
-      });
       setResourceModalVisible(true);
     } catch (error) {
-      // 如果获取详情失败，使用列表中的数据
-      console.error('获取资源详情失败，使用列表数据:', error);
-      resourceForm.setFieldsValue({
-        title: resource.title,
-        description: resource.description,
-      });
+      // 如果获取详情失败，仍然打开编辑弹窗
+      console.error('获取资源详情失败:', error);
       setResourceModalVisible(true);
     }
   };
@@ -1177,55 +1339,14 @@ function Courses() {
   const handleResourceSubmit = async (values) => {
     try {
       if (editingResource) {
-        // 根据 API 文档：PATCH /api/v1/resource/{id}
-        // Body参数：title（可选，<=120字符）, description（可选）, related_type（可选，枚举：chapter, course, lesson）, related_id（可选，UUID格式）
-        // 只发送有值的字段
-        const updateParams = {};
-        
-        if (values.title !== undefined && values.title !== null && values.title !== '') {
-          // 验证长度：<=120字符
-          if (values.title.length > 120) {
-            message.error('资源标题不能超过120个字符');
-            return;
-          }
-          updateParams.title = values.title;
-        }
-        
-        if (values.description !== undefined && values.description !== null) {
-          updateParams.description = values.description;
-        }
-        
-        // related_type 和 related_id 是可选的，只有在需要更改关联时才发送
-        // 这里暂时不处理，因为通常资源不会更改所属课时
-        
-        // 如果没有需要更新的字段，提示用户
-        if (Object.keys(updateParams).length === 0) {
-          message.warning('没有需要更新的字段');
-          return;
-        }
-        
-        await resourceService.updateResource(editingResource.id, updateParams);
-        message.success('更新成功');
+        // 编辑资源时，不需要更新任何字段（资源标题和描述已移除）
+        message.info('资源信息无需更新');
         setResourceModalVisible(false);
         resourceForm.resetFields();
         await loadResources(selectedLessonId);
       } else {
         // 根据 API 文档：POST /api/v1/resource
-        // Body参数：title（必需，<=120字符）, description（可选）, related_type（可选，枚举：chapter, course, lesson）, related_id（可选，UUID格式）, type（必需，枚举：1=视频, 2=图片）, source（必需，枚举：vod=阿里云VOD）, file_name（必需）
-        // 验证必需字段
-        if (!values.title || values.title.trim() === '') {
-          message.error('资源标题不能为空');
-          return;
-        }
-        
-        // 验证长度：title <=120字符
-        if (values.title.length > 120) {
-          message.error('资源标题不能超过120个字符');
-          return;
-        }
-        
         // 验证 file_name 是必需字段
-        // file_name 可以从表单值或上传的文件中获取
         let fileName = values.file_name;
         if (!fileName && videoFile) {
           fileName = videoFile.name;
@@ -1246,23 +1367,23 @@ function Courses() {
           return;
         }
         
+        // 获取课时标题作为资源标题（API要求title不能为空）
+        let resourceTitle = '';
+        try {
+          const lessonResponse = await lessonService.getLessonDetail(selectedLessonId);
+          resourceTitle = lessonResponse.data?.title || '';
+        } catch (error) {
+          console.error('获取课时标题失败:', error);
+        }
+        
         const createParams = {
-          title: values.title, // 必需字段
+          title: resourceTitle || '视频资源', // 使用课时标题作为资源标题，如果获取失败则使用默认值
           type: values.type || 1, // 必需字段：1=视频, 2=图片
           source: values.source || 'vod', // 必需字段：vod=阿里云VOD
-          file_name: fileName, // 必需字段（从表单或上传文件获取）
+          file_name: fileName, // 必需字段
+          related_type: 'lesson', // 默认关联类型：课时
+          related_id: selectedLessonId, // 关联ID：课时ID（UUID格式）
         };
-        
-        // description 是可选的，只有在有值时才添加
-        if (values.description !== undefined && values.description !== null && values.description !== '') {
-          createParams.description = values.description;
-        }
-        
-        // related_type 和 related_id 是可选的，但通常需要设置
-        if (values.related_type || selectedLessonId) {
-          createParams.related_type = values.related_type || 'lesson'; // 默认关联类型：课时
-          createParams.related_id = selectedLessonId; // 关联ID：课时ID（UUID格式）
-        }
         
         const response = await resourceService.createResource(createParams);
         
@@ -1571,21 +1692,7 @@ function Courses() {
           <Form.Item
             label="封面图片"
             name="cover_id"
-            tooltip="可以上传图片文件（自动创建资源），或选择已有图片资源，或输入资源ID（UUID格式）"
-            rules={[
-              {
-                validator: (_, value) => {
-                  if (!value) {
-                    return Promise.resolve(); // 允许为空
-                  }
-                  // 根据API文档，cover_id 的匹配模式：^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
-                  if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) {
-                    return Promise.resolve();
-                  }
-                  return Promise.reject(new Error('请输入有效的资源ID（UUID格式）'));
-                },
-              },
-            ]}
+            tooltip="可以上传图片文件（自动创建资源），或输入资源ID"
           >
             <Space orientation="vertical" style={{ width: '100%' }} size="middle">
               {/* 图片上传组件 */}
@@ -1656,46 +1763,6 @@ function Courses() {
                   </div>
                 )}
               </Upload>
-              
-              {/* 选择已有资源或输入资源ID */}
-              <Select
-                placeholder="或选择已有图片资源/输入资源ID"
-                allowClear
-                showSearch
-                filterOption={(input, option) => {
-                  const label = option?.label || '';
-                  const value = option?.value || '';
-                  return label.toLowerCase().includes(input.toLowerCase()) || 
-                         value.toLowerCase().includes(input.toLowerCase());
-                }}
-                loading={coverResourcesLoading}
-                notFoundContent={coverResourcesLoading ? <Spin size="small" /> : '暂无图片资源'}
-                value={form.getFieldValue('cover_id')}
-                onChange={(value) => {
-                  // 设置表单字段值
-                  form.setFieldsValue({ cover_id: value || undefined });
-                  // 如果选择了资源，清空上传的文件
-                  if (value) {
-                    setCoverFile(null);
-                    // 如果选择了已有资源，显示预览图
-                    const selectedResource = coverResources.find(r => r.id === value);
-                    if (selectedResource && selectedResource.url) {
-                      setCoverPreview(selectedResource.url);
-                    } else {
-                      setCoverPreview(null);
-                    }
-                  } else {
-                    // 清空时，也清空预览
-                    setCoverPreview(null);
-                  }
-                }}
-              >
-                {coverResources.map(resource => (
-                  <Option key={resource.id} value={resource.id} label={resource.name || resource.title || resource.id}>
-                    {resource.name || resource.title || resource.id}
-                  </Option>
-                ))}
-              </Select>
             </Space>
           </Form.Item>
           <Form.Item
@@ -1843,14 +1910,6 @@ function Courses() {
                                       <Button 
                                         type="link" 
                                         size="small"
-                                        icon={<PlusOutlined />}
-                                        onClick={() => handleAddResource(lesson.id)}
-                                      >
-                                        添加资源
-                                      </Button>
-                                      <Button 
-                                        type="link" 
-                                        size="small"
                                         icon={<EditOutlined />}
                                         onClick={() => handleEditLesson(lesson)}
                                       >
@@ -1878,36 +1937,9 @@ function Courses() {
                                     <div style={{ marginLeft: 24 }}>
                                       {lessonResources.map(resource => (
                                         <div key={resource.id} style={{ marginBottom: 8, padding: 8, background: '#fff', borderRadius: 4 }}>
-                                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <span>
-                                              <PlayCircleOutlined style={{ marginRight: 8 }} />
-                                              {resource.title}
-                                            </span>
-                                            <Space size="small">
-                                              <Button 
-                                                type="link" 
-                                                size="small"
-                                                icon={<EditOutlined />}
-                                                onClick={() => handleEditResource(resource)}
-                                              >
-                                                编辑
-                                              </Button>
-                                              <Popconfirm
-                                                title="确定要删除这个资源吗？"
-                                                onConfirm={() => handleDeleteResource(resource.id, lesson.id)}
-                                                okText="确定"
-                                                cancelText="取消"
-                                              >
-                                                <Button 
-                                                  type="link" 
-                                                  size="small"
-                                                  danger
-                                                  icon={<DeleteOutlined />}
-                                                >
-                                                  删除
-                                                </Button>
-                                              </Popconfirm>
-                                            </Space>
+                                          <div style={{ display: 'flex', alignItems: 'center' }}>
+                                            <PlayCircleOutlined style={{ marginRight: 8, color: '#ff4d4f' }} />
+                                            <span style={{ color: '#8c8c8c', fontSize: '13px' }}>视频资源</span>
                                           </div>
                                         </div>
                                       ))}
@@ -1993,6 +2025,8 @@ function Courses() {
         onCancel={() => {
           setLessonModalVisible(false);
           lessonForm.resetFields();
+          setLessonVideoFile(null);
+          setLessonUploadProgress(0);
         }}
         onOk={() => lessonForm.submit()}
         okText="确定"
@@ -2022,6 +2056,74 @@ function Courses() {
             ]}
           >
             <TextArea placeholder="请输入课时描述" rows={4} />
+          </Form.Item>
+          <Form.Item
+            label={editingLesson ? "替换视频文件（可选）" : "视频文件"}
+            name="video"
+            help={editingLesson ? "上传新视频将替换现有视频资源" : undefined}
+          >
+            {editingLesson && resources[editingLesson.id] && resources[editingLesson.id].length > 0 && (
+              <div style={{ marginBottom: 16, padding: 12, background: '#f5f5f5', borderRadius: 4 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>
+                    <PlayCircleOutlined style={{ marginRight: 8, color: '#ff4d4f' }} />
+                    <span style={{ color: '#8c8c8c', fontSize: '13px' }}>当前视频资源</span>
+                  </span>
+                  <Popconfirm
+                    title="确定要删除这个视频资源吗？"
+                    description="删除后可以上传新视频替换"
+                    onConfirm={async () => {
+                      try {
+                        const lessonResources = resources[editingLesson.id] || [];
+                        for (const resource of lessonResources) {
+                          await resourceService.deleteResource(resource.id);
+                        }
+                        await loadResources(editingLesson.id);
+                        message.success('视频资源已删除');
+                      } catch (error) {
+                        console.error('删除资源失败:', error);
+                        message.error('删除资源失败: ' + (error.message || '未知错误'));
+                      }
+                    }}
+                    okText="确定"
+                    cancelText="取消"
+                  >
+                    <Button 
+                      type="link" 
+                      size="small"
+                      danger
+                      icon={<DeleteOutlined />}
+                    >
+                      删除
+                    </Button>
+                  </Popconfirm>
+                </div>
+              </div>
+            )}
+            <Dragger
+              accept="video/*"
+              maxCount={1}
+              beforeUpload={(file) => {
+                setLessonVideoFile(file);
+                return false; // 阻止自动上传
+              }}
+              fileList={lessonVideoFile ? [lessonVideoFile] : []}
+              onRemove={() => {
+                setLessonVideoFile(null);
+              }}
+            >
+              <p className="ant-upload-drag-icon">
+                <InboxOutlined />
+              </p>
+              <p className="ant-upload-text">点击或拖拽文件到此区域上传视频</p>
+              <p className="ant-upload-hint">
+                支持单个视频文件上传，文件将上传到阿里云VOD
+                {editingLesson && "，上传新视频将替换现有视频"}
+              </p>
+            </Dragger>
+            {lessonUploadProgress > 0 && lessonUploadProgress < 100 && (
+              <Progress percent={lessonUploadProgress} style={{ marginTop: 8 }} />
+            )}
           </Form.Item>
           <Form.Item
             label="排序顺序"
@@ -2058,22 +2160,6 @@ function Courses() {
           layout="vertical"
           onFinish={handleResourceSubmit}
         >
-          <Form.Item
-            label="资源标题"
-            name="title"
-            rules={[
-              { required: true, message: '请输入资源标题' },
-              { max: 120, message: '资源标题不能超过120个字符' },
-            ]}
-          >
-            <Input placeholder="请输入资源标题" />
-          </Form.Item>
-          <Form.Item
-            label="资源描述"
-            name="description"
-          >
-            <TextArea placeholder="请输入资源描述" rows={4} />
-          </Form.Item>
           {!editingResource && (
             <Form.Item
               label="视频文件"

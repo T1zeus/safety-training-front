@@ -1,6 +1,6 @@
 .category-detail {
   padding: 24px;
-  background: #fff;
+  background: transparent;
   min-height: calc(100vh - 64px);
 
   // 移动端调整
@@ -81,44 +81,47 @@
 
     .course-item {
       cursor: pointer;
-      transition: all 0.3s ease;
-      border-radius: 8px;
+      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+      border-radius: 16px;
       overflow: hidden;
+      background: #fff;
+      border: none;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      position: relative;
 
       &:hover {
-        transform: translateY(-4px);
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        transform: translateY(-8px) scale(1.02);
+        box-shadow: 0 16px 32px rgba(0, 0, 0, 0.15), 0 4px 8px rgba(24, 144, 255, 0.1);
+      }
+
+      .course-cover {
+        position: relative;
+        
+        .course-tag {
+          z-index: 2;
+        }
+      }
+
+      .course-content {
+        padding: 16px;
+
+        .course-title {
+          font-size: 16px;
+          font-weight: 600;
+          color: #262626;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          line-height: 1.5;
+          min-height: 48px;
+        }
       }
 
       :global {
         .ant-card-body {
-          padding: 16px;
-
-          @media (max-width: 767px) {
-            padding: 12px;
-          }
-        }
-
-        .ant-card-meta-title {
-          font-size: 16px;
-          font-weight: 500;
-          margin-bottom: 8px;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-
-          @media (max-width: 767px) {
-            font-size: 14px;
-          }
-        }
-
-        .ant-card-meta-description {
-          font-size: 13px;
-          color: #666;
-
-          @media (max-width: 767px) {
-            font-size: 12px;
-          }
+          padding: 0;
         }
       }
     }
