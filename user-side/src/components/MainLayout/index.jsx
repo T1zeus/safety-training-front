@@ -122,10 +122,10 @@ function MainLayout({ children }) {
           // 即使调用失败，也清除本地token
         } finally {
           // 清除所有认证信息
-          authService.clearToken();
-          message.success('已退出登录');
+        authService.clearToken();
+        message.success('已退出登录');
           // 标记为"强制重新登录"，让鉴权页必须重新输入账号密码
-          navigate('/login?force=1', { replace: true });
+        navigate('/login?force=1', { replace: true });
         }
       },
     });
@@ -242,7 +242,7 @@ function MainLayout({ children }) {
           </Header>
         )}
         <Content className="main-content">
-          {children}
+            {children}
         </Content>
         <Footer className="main-footer">
           © {new Date().getFullYear()} BUGBANK（www.bugbank.cn）版权所有

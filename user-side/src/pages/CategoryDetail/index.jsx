@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { Card, message, Spin, Tag, Empty, Button } from 'antd';
+import { Card, message, Spin, Empty, Button } from 'antd';
 import { ArrowLeftOutlined, BookOutlined, PlayCircleOutlined } from '@ant-design/icons';
 
 import './index.less';
@@ -276,26 +276,6 @@ function CategoryDetail() {
                         {colorScheme.icon}
                       </div>
                     )}
-                    <Tag 
-                      className="course-tag"
-                      color="success"
-                      style={{
-                        position: 'absolute',
-                        top: '12px',
-                        right: '12px',
-                        margin: 0,
-                        borderRadius: '12px',
-                        padding: '4px 12px',
-                        border: 'none',
-                        background: 'rgba(82, 196, 26, 0.95)',
-                        color: '#fff',
-                        fontWeight: 600,
-                        fontSize: '12px',
-                        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)'
-                      }}
-                    >
-                      原创课
-                    </Tag>
                   </div>
                 }
               >

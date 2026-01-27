@@ -1131,11 +1131,11 @@ function Courses() {
           }
         } else {
           // 如果没有上传新视频，只更新课时信息
-          if (Object.keys(updateParams).length === 0) {
-            message.warning('没有需要更新的字段');
-            return;
-          }
-          message.success('更新成功');
+        if (Object.keys(updateParams).length === 0) {
+          message.warning('没有需要更新的字段');
+          return;
+        }
+        message.success('更新成功');
         }
         
         setLessonModalVisible(false);
@@ -1276,7 +1276,7 @@ function Courses() {
             message.warning('课时创建成功，但资源创建失败: ' + (resourceError.message || '未知错误'));
           }
         } else {
-          message.success('创建成功');
+        message.success('创建成功');
         }
         
         setLessonModalVisible(false);

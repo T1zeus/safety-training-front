@@ -18,18 +18,94 @@ function Login() {
   const isProcessingRef = useRef(false); // 防止重复执行
   const processedCodeRef = useRef(null); // 记录已处理的 code，避免重复处理
   
-  // 初始化组织名称：优先使用 URL 参数，其次使用之前登录用户的组织信息
+  // 初始化组织名称：优先使用 URL 参数，其次使用 sessionStorage（从应用大平台传递），最后使用 localStorage，最后使用之前登录用户的组织信息
   useEffect(() => {
+    // 尝试从 sessionStorage 获取企业标识（从应用大平台传递）
+    const appOrganization = sessionStorage.getItem('app_organization');
+    
     if (organizationFromUrl) {
       setOrganization(organizationFromUrl);
+      // 保存到 localStorage，供下次使用
+      localStorage.setItem('last_organization', organizationFromUrl);
+      // 清除 sessionStorage 中的企业标识（已使用）
+      if (appOrganization) {
+        sessionStorage.removeItem('app_organization');
+      }
+    } else if (appOrganization) {
+      // 如果 URL 参数中没有，但 sessionStorage 中有（从应用大平台传递）
+      setOrganization(appOrganization);
+      // 保存到 localStorage，供下次使用
+      localStorage.setItem('last_organization', appOrganization);
+      // 清除 sessionStorage 中的企业标识（已使用）
+      sessionStorage.removeItem('app_organization');
     } else {
-      // 尝试从之前登录的用户信息中获取组织
-      const previousUserInfo = authService.getUserInfo();
-      if (previousUserInfo && previousUserInfo.owner && previousUserInfo.owner !== 'built-in') {
-        setOrganization(previousUserInfo.owner);
+      // 尝试从 localStorage 中获取上次使用的企业标识
+      const lastOrganization = localStorage.getItem('last_organization');
+      if (lastOrganization) {
+        setOrganization(lastOrganization);
+      } else {
+        // 尝试从之前登录的用户信息中获取组织
+        const previousUserInfo = authService.getUserInfo();
+        if (previousUserInfo && previousUserInfo.owner && previousUserInfo.owner !== 'built-in') {
+          setOrganization(previousUserInfo.owner);
+          // 保存到 localStorage，供下次使用
+          localStorage.setItem('last_organization', previousUserInfo.owner);
+        }
       }
     }
   }, [organizationFromUrl]);
+
+  // 自动登录：如果从 URL 参数中获取到了企业标识，且不是 OAuth2 回调，自动触发登录
+  useEffect(() => {
+    // 如果正在处理 OAuth2 回调，不自动登录
+    if (code || isProcessingRef.current) {
+      return;
+    }
+
+    // 检查是否有有效的 token，如果有则直接跳转到首页
+    const token = authService.getToken();
+    const isExpired = authService.isTokenExpired();
+    
+    if (token && !isExpired) {
+      // 已有有效 token，直接跳转到首页
+      const from = location.state?.from?.pathname || '/';
+      navigate(from, { replace: true });
+      return;
+    }
+
+    // 尝试从多个来源获取企业标识：
+    // 1. URL 参数（从后端重定向传递）
+    // 2. sessionStorage（从应用大平台传递，跨域可能无法共享）
+    // 3. localStorage（之前手动输入保存的）
+    const appOrganization = sessionStorage.getItem('app_organization');
+    const lastOrganization = localStorage.getItem('last_organization');
+    const finalOrganization = organizationFromUrl || appOrganization || lastOrganization;
+    
+    // 如果从任何来源获取到了企业标识，立即自动触发登录
+    if (finalOrganization && finalOrganization.trim()) {
+      const orgName = finalOrganization.trim();
+      
+      // 保存企业标识到 localStorage
+      localStorage.setItem('last_organization', orgName);
+      
+      // 清除 sessionStorage 中的企业标识（已使用）
+      if (appOrganization) {
+        sessionStorage.removeItem('app_organization');
+      }
+      
+      // 跳转到 OAuth2 授权端点
+      // 确保 redirect_uri 包含 organization 参数，这样回调时还能获取到
+      const redirectUri = `${window.location.origin}/login?organization=${encodeURIComponent(orgName)}`;
+      const authorizeUrl = authService.getAuthorizeUrl({
+        client_id: orgName,
+        redirect_uri: redirectUri,
+      });
+      
+      // 立即跳转到授权页面
+      window.location.href = authorizeUrl;
+      return;
+    }
+  }, [organizationFromUrl, code, navigate, location]);
 
   // 页面加载时，确保清除所有残留的认证信息
   useEffect(() => {
@@ -123,6 +199,10 @@ function Login() {
               };
               
               authService.saveUserInfo(userInfo);
+              // 保存企业标识到 localStorage，供下次使用
+              if (userInfo.owner && userInfo.owner !== 'built-in') {
+                localStorage.setItem('last_organization', userInfo.owner);
+              }
             } else {
               // Token 中没有 user_info，尝试从 JWT token 中解析用户名，然后调用用户详情接口
               // 尝试解析 JWT token 获取用户名
@@ -160,6 +240,10 @@ function Login() {
                     };
                     
                     authService.saveUserInfo(fullUserInfo);
+                    // 保存企业标识到 localStorage，供下次使用
+                    if (fullUserInfo.owner && fullUserInfo.owner !== 'built-in') {
+                      localStorage.setItem('last_organization', fullUserInfo.owner);
+                    }
                   } else {
                     throw new Error('用户详情接口返回数据为空');
                   }
@@ -179,6 +263,10 @@ function Login() {
                       };
                       
                       authService.saveUserInfo(fallbackUserInfo);
+                      // 保存企业标识到 localStorage，供下次使用
+                      if (fallbackUserInfo.owner && fallbackUserInfo.owner !== 'built-in') {
+                        localStorage.setItem('last_organization', fallbackUserInfo.owner);
+                      }
                     }
                   } catch (jwtErr) {
                     // 如果都失败，使用默认值
@@ -232,6 +320,10 @@ function Login() {
                            err.data.user_info.is_admin === '1',
                 };
                 authService.saveUserInfo(userInfo);
+                // 保存企业标识到 localStorage，供下次使用
+                if (userInfo.owner && userInfo.owner !== 'built-in') {
+                  localStorage.setItem('last_organization', userInfo.owner);
+                }
               } else {
                 authService.saveUserInfo({
                   name: '用户',
@@ -387,14 +479,16 @@ function Login() {
     };
   }, [code, state, error, navigate, location]);
 
-  // 如果正在处理回调，显示加载状态
-  if (code) {
+  // 如果正在处理回调，或者有 organization 参数（自动登录中），显示加载状态
+  if (code || (organizationFromUrl && organizationFromUrl.trim())) {
     return (
       <div className='login'>
         <div className='title'>漏洞银行安全培训平台</div>
         <div style={{ textAlign: 'center', padding: '40px 0' }}>
           <Spin size="large" />
-          <div style={{ marginTop: 16, color: '#666' }}>正在登录...</div>
+          <div style={{ marginTop: 16, color: '#666' }}>
+            {code ? '正在登录...' : '正在自动登录...'}
+          </div>
         </div>
       </div>
     );
@@ -407,6 +501,9 @@ function Login() {
       message.error('请输入企业标识');
       return;
     }
+    
+    // 保存企业标识到 localStorage，供下次使用
+    localStorage.setItem('last_organization', orgName);
     
     // 跳转到 OAuth2 授权端点
     const redirectUri = window.location.origin + '/login';

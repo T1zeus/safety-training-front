@@ -3,6 +3,11 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { Button, Spin, message } from 'antd';
 import {
   ArrowLeftOutlined,
+  PlayCircleOutlined,
+  FileTextOutlined,
+  CheckCircleOutlined,
+  LeftOutlined,
+  RightOutlined,
 } from '@ant-design/icons';
 
 import './index.less';
@@ -33,14 +38,49 @@ const VideoPlayer = () => {
   const [currentCourseId, setCurrentCourseId] = useState(null);
   const [lastProgress, setLastProgress] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [directoryLoading, setDirectoryLoading] = useState(false); // 目录数据加载状态
   const [learningRecord, setLearningRecord] = useState(null); // 学习记录信息
   const [watchProgress, setWatchProgress] = useState(0); // 观看进度百分比
+  const [resourceProgress, setResourceProgress] = useState({}); // { resourceId: progressPercentage }
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false); // 侧边栏收放状态
 
   useEffect(() => {
     if (resourceId) {
       loadResourceDetail();
     }
   }, [resourceId]);
+
+  // 当章节、课时、资源数据加载完成后，自动加载进度
+  useEffect(() => {
+    if (chapters.length === 0 || !currentCourseId) {
+      return;
+    }
+
+    // 检查是否所有数据都已加载完成
+    let allDataLoaded = true;
+    
+    chapters.forEach(chapter => {
+      const chapterLessons = lessons[chapter.id];
+      if (chapterLessons === undefined) {
+        allDataLoaded = false;
+        return;
+      }
+      
+      chapterLessons.forEach(lesson => {
+        const lessonResources = resources[lesson.id];
+        if (lessonResources === undefined) {
+          allDataLoaded = false;
+          return;
+        }
+      });
+    });
+
+    // 只有当所有数据都加载完成后，才加载进度
+    if (allDataLoaded && chapters.length > 0) {
+      loadAllResourceProgress();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapters, lessons, resources, currentCourseId]);
 
   useEffect(() => {
     if (currentResource && currentResource.type === 1) {
@@ -128,12 +168,17 @@ const VideoPlayer = () => {
       // 先加载课时信息（在获取播放凭证之前，确保课时数据可用）
       if (lessonId) {
         try {
+          console.log('[目录加载] 开始加载课时和课程信息，lessonId:', lessonId);
           await loadLessonAndCourse(lessonId);
+          console.log('[目录加载] 课时和课程信息加载完成');
         } catch (error) {
-          // 静默处理错误，不影响视频播放
+          console.error('[目录加载] 加载课时和课程信息失败:', error);
+          // 不静默处理，让用户知道目录加载失败
+          message.warning('目录加载失败，可能无法显示课程目录');
         }
       } else {
-        message.warning('无法获取课时信息，学习记录功能可能无法正常使用');
+        console.warn('[目录加载] 无法获取课时ID，无法加载目录');
+        message.warning('无法获取课时信息，目录功能可能无法正常使用');
       }
       
       // 如果资源有 source_id，先获取视频播放凭证，然后再设置资源数据
@@ -188,46 +233,65 @@ const VideoPlayer = () => {
 
   const loadLessonAndCourse = async (lessonId) => {
     if (!lessonId) {
+      console.warn('[目录加载] lessonId 为空，无法加载');
       return;
     }
     
     try {
+      console.log('[目录加载] 加载课时详情，lessonId:', lessonId);
       // 加载课时详情
       const lessonResponse = await lessonService.getLessonDetail(lessonId);
       const lessonData = lessonResponse.data;
       
       if (!lessonData) {
+        console.error('[目录加载] 课时数据为空');
         message.error('课时不存在');
         return;
       }
 
+      console.log('[目录加载] 课时详情加载成功:', lessonData.title);
       setCurrentLesson(lessonData);
 
       const chapterId = lessonData.chapter_id;
+      console.log('[目录加载] 章节ID:', chapterId);
       if (chapterId) {
         // 加载章节详情
         const chapterResponse = await chapterService.getChapterDetail(chapterId);
         const chapterData = chapterResponse.data;
         
         if (!chapterData) {
+          console.error('[目录加载] 章节数据为空');
           message.error('章节不存在');
           return;
         }
 
+        console.log('[目录加载] 章节详情加载成功:', chapterData.title);
         setCurrentChapter(chapterData);
 
         const courseId = chapterData.course_id;
+        console.log('[目录加载] 课程ID:', courseId);
         if (courseId) {
           setCurrentCourseId(courseId);
           // 加载课程详情和完整结构
+          console.log('[目录加载] 开始加载课程结构');
           await loadCourseStructure(courseId);
+        } else {
+          console.warn('[目录加载] 章节数据中没有 course_id');
         }
+      } else {
+        console.warn('[目录加载] 课时数据中没有 chapter_id');
       }
     } catch (error) {
-      console.error('加载课时和课程信息失败:', error);
+      console.error('[目录加载] 加载课时和课程信息失败:', error);
+      console.error('[目录加载] 错误详情:', {
+        message: error.message,
+        status: error.status,
+        data: error.data,
+      });
       message.error(error.message || '加载课时和课程信息失败');
       setCurrentLesson(null);
       setCurrentChapter(null);
+      throw error; // 重新抛出错误，让调用者知道失败
     }
   };
 
@@ -288,17 +352,23 @@ const VideoPlayer = () => {
   };
 
   const loadCourseStructure = async (courseId) => {
+    console.log('[目录加载] loadCourseStructure 开始，courseId:', courseId);
+    setDirectoryLoading(true); // 开始加载目录
     try {
       // 加载课程详情
+      console.log('[目录加载] 加载课程详情');
       const courseResponse = await courseService.getCourseDetail(courseId);
       const courseData = courseResponse.data;
       if (!courseData) {
+        console.error('[目录加载] 课程数据为空');
         message.error('课程不存在');
         return;
       }
+      console.log('[目录加载] 课程详情加载成功:', courseData.title);
       setCourseInfo(courseData);
 
       // 加载章节
+      console.log('[目录加载] 加载章节列表');
       const chaptersResponse = await chapterService.getChapterList({
         course_id: courseId,
         all: true,
@@ -309,25 +379,49 @@ const VideoPlayer = () => {
       if (Array.isArray(chaptersResponse.data)) {
         chaptersData = chaptersResponse.data;
       } else if (chaptersResponse.data && typeof chaptersResponse.data === 'object') {
-        chaptersData = chaptersResponse.data.data || chaptersResponse.data.items || [];
+        // 支持多种后端数据结构，优先使用 rows（分页格式）
+        chaptersData = chaptersResponse.data.rows || chaptersResponse.data.data || chaptersResponse.data.items || [];
       }
 
+      console.log('[目录加载] 章节列表加载成功，数量:', chaptersData.length, chaptersData);
       setChapters(chaptersData);
 
       // 加载每个章节的课时和资源
+      console.log('[目录加载] 开始加载课时和资源');
       for (const chapter of chaptersData) {
+        console.log('[目录加载] 加载章节的课时，chapterId:', chapter.id, 'title:', chapter.title);
         await loadLessonsForChapter(chapter.id);
       }
+      
+      console.log('[目录加载] 所有课时和资源加载完成');
+      console.log('[目录加载] 当前状态:', {
+        chapters: chapters.length,
+        lessons: Object.keys(lessons).length,
+        resources: Object.keys(resources).length,
+      });
+      
+      // 所有数据加载完成后，加载进度信息
+      await loadAllResourceProgress();
+      console.log('[目录加载] 进度信息加载完成');
     } catch (error) {
-      console.error('加载课程结构失败:', error);
+      console.error('[目录加载] 加载课程结构失败:', error);
+      console.error('[目录加载] 错误详情:', {
+        message: error.message,
+        status: error.status,
+        data: error.data,
+      });
       message.error(error.message || '加载课程结构失败');
       setCourseInfo(null);
       setChapters([]);
+    } finally {
+      setDirectoryLoading(false); // 目录加载完成
+      console.log('[目录加载] loadCourseStructure 完成');
     }
   };
 
   const loadLessonsForChapter = async (chapterId) => {
     try {
+      console.log('[目录加载] 加载课时列表，chapterId:', chapterId);
       const response = await lessonService.getLessonList({
         chapter_id: chapterId,
         all: true,
@@ -342,6 +436,7 @@ const VideoPlayer = () => {
         lessonsData = response.data.rows || response.data.data || response.data.items || [];
       }
 
+      console.log('[目录加载] 课时列表加载成功，数量:', lessonsData.length, lessonsData);
       setLessons(prev => ({
         ...prev,
         [chapterId]: lessonsData,
@@ -349,10 +444,17 @@ const VideoPlayer = () => {
 
       // 加载每个课时的资源
       for (const lesson of lessonsData) {
+        console.log('[目录加载] 加载课时的资源，lessonId:', lesson.id, 'title:', lesson.title);
         await loadResourcesForLesson(lesson.id);
       }
     } catch (error) {
-      console.error('加载课时列表失败:', error);
+      console.error('[目录加载] 加载课时列表失败:', error);
+      console.error('[目录加载] 错误详情:', {
+        chapterId,
+        message: error.message,
+        status: error.status,
+        data: error.data,
+      });
       message.error(error.message || '加载课时列表失败');
       setLessons(prev => ({
         ...prev,
@@ -363,6 +465,7 @@ const VideoPlayer = () => {
 
   const loadResourcesForLesson = async (lessonId) => {
     try {
+      console.log('[目录加载] 加载资源列表，lessonId:', lessonId);
       const response = await resourceService.getResourceList({
         related_type: 'lesson',
         related_id: lessonId,
@@ -377,12 +480,19 @@ const VideoPlayer = () => {
         resourcesData = response.data.rows || response.data.data || response.data.items || [];
       }
 
+      console.log('[目录加载] 资源列表加载成功，数量:', resourcesData.length, resourcesData);
       setResources(prev => ({
         ...prev,
         [lessonId]: resourcesData,
       }));
     } catch (error) {
-      console.error('加载资源列表失败:', error);
+      console.error('[目录加载] 加载资源列表失败:', error);
+      console.error('[目录加载] 错误详情:', {
+        lessonId,
+        message: error.message,
+        status: error.status,
+        data: error.data,
+      });
       message.error(error.message || '加载资源列表失败');
       setResources(prev => ({
         ...prev,
@@ -391,6 +501,59 @@ const VideoPlayer = () => {
     }
   };
 
+  // 加载所有资源的学习进度
+  const loadAllResourceProgress = async () => {
+    try {
+      // 获取当前登录用户信息
+      const userInfo = JSON.parse(localStorage.getItem('user_info') || '{}');
+      const userName = userInfo.name || userInfo.username || '';
+      
+      if (!userName || !currentCourseId) {
+        return;
+      }
+
+      // 获取该课程的所有学习记录
+      const response = await learningRecordService.getLearningRecordList({
+        course_id: currentCourseId,
+        user_name: userName,
+      });
+      
+      let records = [];
+      if (response.data && typeof response.data === 'object') {
+        records = response.data.rows || response.data.data || response.data.items || [];
+      } else if (Array.isArray(response.data)) {
+        records = response.data;
+      }
+
+      // 构建资源进度映射
+      const progressMap = {};
+      records.forEach(record => {
+        const resourceId = record.resource_id;
+        
+        // 如果已完成，进度固定为100%
+        if (record.completed_at) {
+          progressMap[resourceId] = 100;
+        } else {
+          // 未完成时，根据 current_position / max_position 计算
+          const current = record.current_position || 0;
+          const max = record.max_position || 0;
+          
+          if (max > 0) {
+            const progress = Math.min(100, Math.round((current / max) * 100));
+            // 如果该资源已有进度记录，取较大值
+            if (!progressMap[resourceId] || progressMap[resourceId] < progress) {
+              progressMap[resourceId] = progress;
+            }
+          }
+        }
+      });
+
+      setResourceProgress(progressMap);
+    } catch (error) {
+      console.error('加载资源进度失败:', error);
+      // 静默处理错误，不影响页面显示
+    }
+  };
 
   const loadVideoProgress = () => {
     if (!currentResource) return;
@@ -526,13 +689,14 @@ const VideoPlayer = () => {
       // 构建播放器配置
       const playerConfig = {
         id: 'player-container',
-        height: '600px',
+        height: '100%',
         width: '100%',
         autoplay: false,
         isLive: false,
         controlBarVisibility: 'hover',
         useH5Prism: true,
         skinLayout: getSkinLayout(),
+        playsinline: true,
       };
       
       // 根据是否有 vid 和 playAuth 来决定使用哪种播放方式
@@ -931,51 +1095,202 @@ const VideoPlayer = () => {
     );
   }
 
-  // 构建所有课时的扁平列表（用于下拉框）
-  const allLessons = chapters.flatMap(chapter => {
+  // 格式化时长（秒转时分秒，精确到秒）
+  const formatDuration = (seconds) => {
+    if (!seconds && seconds !== 0) return '';
+    const totalSeconds = Math.floor(seconds);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const secs = totalSeconds % 60;
+    
+    if (hours > 0) {
+      return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    } else {
+      return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+  };
+
+  // 获取资源图标
+  const getResourceIcon = (type) => {
+    if (type === 1) {
+      return <PlayCircleOutlined style={{ color: '#ff4d4f', fontSize: '16px' }} />;
+    }
+    return <FileTextOutlined style={{ color: '#ff4d4f', fontSize: '16px' }} />;
+  };
+
+  // 处理资源点击
+  const handleResourceItemClick = (resource) => {
+    if (resource.type === 1) {
+      navigate(`/player/resource/${resource.id}`);
+    }
+  };
+
+  // 构建扁平化的资源列表（用于目录显示）
+  const allResourcesFlat = chapters.flatMap(chapter => {
     const chapterLessons = lessons[chapter.id] || [];
-    return chapterLessons.map(lesson => ({
-      ...lesson,
-      chapterTitle: chapter.title,
-      chapterId: chapter.id,
-    }));
+    return chapterLessons.flatMap(lesson => {
+      const lessonResources = resources[lesson.id] || [];
+      return lessonResources.map(resource => ({
+        ...resource,
+        chapterId: chapter.id,
+        chapterTitle: chapter.title,
+        lessonId: lesson.id,
+        lessonTitle: lesson.title,
+      }));
+    });
   });
 
   return (
     <div className="video-player-page">
-      <div className="player-layout">
-        {/* 顶部返回按钮 */}
-        <div className="player-header">
+      {/* 顶部导航栏 */}
+      <div className="player-top-nav">
+        <div className="nav-left">
           <Button 
             icon={<ArrowLeftOutlined />} 
             onClick={handleGoBack}
             type="text"
+            className="back-btn"
           >
-            返回
+            返回课程
           </Button>
+          {courseInfo && (
+            <span className="course-breadcrumb">
+              | {courseInfo.title}
+            </span>
+          )}
         </div>
+      </div>
 
-        {/* 右侧播放器 */}
-        <div className="player-main">
+      {/* 主内容区域：左侧播放器 + 右侧目录 */}
+      <div className="player-content-layout">
+        {/* 左侧播放器区域 */}
+        <div className="player-main-area">
           <div className="player-wrapper">
             <div 
               ref={playerRef}
               id="player-container"
               className="player-container"
             />
-            {/* 观看进度显示 */}
-            {watchProgress > 0 && (
-              <div className="watch-progress-info">
-                <div className="watch-progress-text">观看进度：{watchProgress}%</div>
-                <div className="watch-progress-bar">
-                  <div 
-                    className="watch-progress-fill"
-                    style={{ width: `${watchProgress}%` }}
-                  />
-                </div>
+          </div>
+        </div>
+
+        {/* 右侧目录区域 */}
+        <div className={`player-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
+          <div className="sidebar-header">
+            <Button
+              type="text"
+              icon={sidebarCollapsed ? <RightOutlined /> : <LeftOutlined />}
+              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+              className="sidebar-toggle-btn"
+              title={sidebarCollapsed ? '展开目录' : '收起目录'}
+            />
+            {!sidebarCollapsed && <span className="sidebar-title">目录</span>}
+          </div>
+          {!sidebarCollapsed && (
+            <div className="sidebar-content">
+            {directoryLoading ? (
+              <div className="empty-directory">
+                <Spin size="small" /> 加载中...
+              </div>
+            ) : chapters.length === 0 ? (
+              <div className="empty-directory">
+                暂无目录
+                {currentCourseId && (
+                  <div style={{ fontSize: '11px', color: '#666', marginTop: '8px' }}>
+                    课程ID: {currentCourseId}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="directory-list">
+                {(() => {
+                  console.log('[目录渲染] 开始渲染目录，chapters:', chapters.length, 'lessons keys:', Object.keys(lessons), 'resources keys:', Object.keys(resources));
+                  return null;
+                })()}
+                {chapters.map((chapter, chapterIndex) => {
+                  const chapterLessons = lessons[chapter.id] || [];
+                  console.log('[目录渲染] 章节:', chapter.title, '课时数量:', chapterLessons.length);
+                  
+                  // 过滤掉没有资源的课时
+                  const validLessons = chapterLessons.filter(lesson => {
+                    const lessonResources = resources[lesson.id] || [];
+                    return lessonResources.length > 0;
+                  });
+                  
+                  // 如果章节下没有有效的课时，不显示该章节
+                  if (validLessons.length === 0) {
+                    return null;
+                  }
+                  
+                  return (
+                    <div key={chapter.id} className="directory-chapter">
+                      {/* 显示章节标题 */}
+                      <div className="chapter-header">
+                        <div className="chapter-number">{chapterIndex + 1}.</div>
+                        <div className="chapter-title">{chapter.title}</div>
+                      </div>
+                      
+                      {/* 显示课时和资源 - 合并到一行 */}
+                      {validLessons.map(lesson => {
+                        const lessonResources = resources[lesson.id] || [];
+                        
+                        if (lessonResources.length === 0) {
+                          return null;
+                        }
+                        
+                        // 每个课时只显示第一个资源（课时和资源合并到一行）
+                        const firstResource = lessonResources[0];
+                        const isActive = firstResource.id === resourceId;
+                        const duration = firstResource.duration || firstResource.duration_seconds || 0;
+                        const progress = resourceProgress[firstResource.id] || 0;
+                        const isCompleted = progress >= 100;
+                        
+                        return (
+                          <div
+                            key={lesson.id}
+                            className={`resource-item ${isActive ? 'active' : ''} ${firstResource.type === 1 ? 'resource-video' : 'resource-doc'}`}
+                            onClick={() => handleResourceItemClick(firstResource)}
+                          >
+                            <div className="resource-icon">
+                              {getResourceIcon(firstResource.type)}
+                            </div>
+                            <div className="resource-title">
+                              {lesson.title}
+                            </div>
+                            <div className="resource-info">
+                              {duration > 0 && (
+                                <div className="resource-duration">{formatDuration(duration)}</div>
+                              )}
+                            </div>
+                            <div className="resource-progress">
+                              {isCompleted && (
+                                <CheckCircleOutlined 
+                                  style={{ color: '#52c41a', fontSize: '12px', marginRight: '4px' }} 
+                                />
+                              )}
+                              {progress > 0 && (
+                                <>
+                                  <div className="progress-bar">
+                                    <div 
+                                      className="progress-fill"
+                                      style={{ width: `${progress}%` }}
+                                    />
+                                  </div>
+                                  <span className="progress-text">{progress}%</span>
+                                </>
+                              )}
+                              {progress === 0 && <span className="progress-text">0%</span>}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
               </div>
             )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

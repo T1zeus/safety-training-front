@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, message, Spin, Tag, Empty } from 'antd';
+import { Card, message, Spin, Empty } from 'antd';
 import { 
   BookOutlined, 
   PlayCircleOutlined
@@ -278,26 +278,6 @@ function Home() {
                                   {colorScheme.icon}
                                 </div>
                               )}
-                              <Tag 
-                                className="course-tag"
-                                color="success"
-                                style={{
-                                  position: 'absolute',
-                                  top: '12px',
-                                  right: '12px',
-                                  margin: 0,
-                                  borderRadius: '12px',
-                                  padding: '4px 12px',
-                                  border: 'none',
-                                  background: 'rgba(82, 196, 26, 0.95)',
-                                  color: '#fff',
-                                  fontWeight: 600,
-                                  fontSize: '12px',
-                                  boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)'
-                                }}
-                              >
-                                原创课
-                              </Tag>
                             </div>
                           }
                         >

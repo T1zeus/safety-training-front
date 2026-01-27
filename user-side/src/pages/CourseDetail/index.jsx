@@ -383,7 +383,7 @@ function CourseDetail() {
       label: (
         <span className="tab-label">
           <BookOutlined className="tab-icon" />
-          <span className="tab-text">课件</span>
+          <span className="tab-text">课程</span>
         </span>
       ),
       children: (
@@ -519,7 +519,7 @@ function CourseDetail() {
           <h2 className="course-name">{courseTitle}</h2>
           <div className="course-stats">
             <Descriptions column={2} size="small" className="course-stats-desc">
-              <Descriptions.Item label="课件数">{courseStats.resources || 0}</Descriptions.Item>
+              <Descriptions.Item label="课时数">{courseStats.lessons || 0}</Descriptions.Item>
             </Descriptions>
           </div>
           <div className="course-actions">
