@@ -110,7 +110,11 @@ function UserManagement() {
     try {
       // 获取用户详情
       // 根据 API 文档，返回字段：id, name, display_name, owner, is_admin, blocked, created_at, updated_at
-      const response = await userService.getUserDetail(record.username);
+      const owner = record.owner;
+      if (!owner) {
+        throw new Error('缺少所属组织信息');
+      }
+      const response = await userService.getUserDetail(owner, record.username);
       const userData = response.data || {};
       
       form.setFieldsValue({
@@ -142,7 +146,12 @@ function UserManagement() {
         blocked: values.blocked || false,
       };
       
-      await userService.updateUser(editingUser.username, updateParams);
+      const owner = editingUser.owner;
+      if (!owner) {
+        message.error('缺少所属组织信息');
+        return;
+      }
+      await userService.updateUser(owner, editingUser.username, updateParams);
       message.success('更新成功');
       setModalVisible(false);
       form.resetFields();

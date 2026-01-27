@@ -26,6 +26,7 @@ import { examService } from '../../services/exam';
 import { courseService } from '../../services/course';
 import { chapterService } from '../../services/chapter';
 import { lessonService } from '../../services/lesson';
+import { organizationService } from '../../services/organization';
 
 const { Option } = Select;
 
@@ -36,6 +37,7 @@ function ExamRecords() {
   const [courseMap, setCourseMap] = useState({}); // { courseId: { title, ... } }
   const [chapterMap, setChapterMap] = useState({}); // { chapterId: { title, course_id, ... } }
   const [lessonMap, setLessonMap] = useState({}); // { lessonId: { title, chapter_id, ... } }
+  const [organizations, setOrganizations] = useState([]); // 组织列表
   const [loading, setLoading] = useState(false);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [viewingRecord, setViewingRecord] = useState(null);
@@ -54,11 +56,13 @@ function ExamRecords() {
   const [filters, setFilters] = useState({
     exam_id: null,
     user_name: null,
+    owner: null, // 所属组织
     status: null,
   });
 
   useEffect(() => {
     loadExams();
+    loadOrganizations();
     loadRecords(pagination.current, pagination.pageSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -80,6 +84,27 @@ function ExamRecords() {
     } catch (error) {
       console.error('加载考试列表失败:', error);
       setExams([]);
+    }
+  };
+
+  const loadOrganizations = async () => {
+    try {
+      const response = await organizationService.getOrganizationList({
+        all: true,
+        sort: 'name',
+      });
+      
+      let responseData = [];
+      if (Array.isArray(response.data)) {
+        responseData = response.data;
+      } else if (response.data && typeof response.data === 'object') {
+        responseData = response.data.rows || response.data.data || response.data.items || [];
+      }
+      
+      setOrganizations(responseData);
+    } catch (error) {
+      console.error('加载组织列表失败:', error);
+      setOrganizations([]);
     }
   };
 
@@ -116,6 +141,9 @@ function ExamRecords() {
       }
       if (activeFilters.user_name) {
         params.user_name = activeFilters.user_name;
+      }
+      if (activeFilters.owner) {
+        params.owner = activeFilters.owner;
       }
       // 状态筛选：0 是有效值，需要明确判断
       if (activeFilters.status !== null && activeFilters.status !== undefined && activeFilters.status !== '') {
@@ -185,6 +213,7 @@ function ExamRecords() {
     const clearedFilters = {
       exam_id: null,
       user_name: null,
+      owner: null,
       status: null,
     };
     setFilters(clearedFilters);
@@ -484,6 +513,18 @@ function ExamRecords() {
       },
     },
     {
+      title: '所属组织',
+      dataIndex: 'owner',
+      key: 'owner',
+      width: 150,
+      ellipsis: true,
+      render: (value) => {
+        // 尝试从组织列表中查找显示名称
+        const org = organizations.find(o => o.name === value);
+        return org ? (org.display_name || org.name) : (value || '-');
+      },
+    },
+    {
       title: '考试名称',
       key: 'exam',
       width: 200,
@@ -596,6 +637,25 @@ function ExamRecords() {
               onChange={(e) => handleFilterChange('user_name', e.target.value || null)}
               allowClear
             />
+          </Form.Item>
+          <Form.Item label="所属组织">
+            <Select
+              placeholder="全部组织"
+              allowClear
+              showSearch
+              filterOption={(input, option) =>
+                (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+              style={{ width: 200 }}
+              value={filters.owner}
+              onChange={(value) => handleFilterChange('owner', value || null)}
+            >
+              {organizations.map(org => (
+                <Option key={org.name} value={org.name} label={org.display_name || org.name}>
+                  {org.display_name || org.name}
+                </Option>
+              ))}
+            </Select>
           </Form.Item>
           <Form.Item label="状态">
             <Select

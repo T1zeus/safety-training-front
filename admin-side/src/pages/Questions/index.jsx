@@ -19,6 +19,7 @@ import {
 import { PlusOutlined, EditOutlined, DeleteOutlined, EyeOutlined, TagOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons';
 
 import './index.less';
+import dayjs from 'dayjs';
 import { questionService } from '../../services/question';
 import { tagService } from '../../services/tag';
 
@@ -845,6 +846,15 @@ function Questions() {
     return colorMap[type] || 'default';
   };
 
+  const formatDateTime = (dateTimeStr) => {
+    if (!dateTimeStr) return '-';
+    try {
+      return dayjs(dateTimeStr).format('YYYY-MM-DD HH:mm:ss');
+    } catch (error) {
+      return dateTimeStr;
+    }
+  };
+
   const formatCorrectAnswer = (correctAnswer, type, options = []) => {
     if (type === 1 || type === 2) {
       // 单选题和多选题：统一使用数组格式处理
@@ -1001,6 +1011,7 @@ function Questions() {
       dataIndex: 'createTime',
       key: 'createTime',
       width: 180,
+      render: (value) => formatDateTime(value),
     },
     {
       title: '操作',
@@ -1524,7 +1535,7 @@ function Questions() {
               )}
             </Descriptions.Item>
             <Descriptions.Item label="创建时间">
-              {viewingQuestion.createTime}
+              {formatDateTime(viewingQuestion.createTime)}
             </Descriptions.Item>
           </Descriptions>
         ) : null}

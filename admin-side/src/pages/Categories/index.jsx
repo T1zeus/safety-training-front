@@ -12,6 +12,7 @@ import {
   Spin,
 } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
+import dayjs from 'dayjs';
 
 import './index.less';
 import { categoryService } from '../../services/category';
@@ -218,6 +219,15 @@ function Categories() {
     loadCategories(newPagination.current, newPagination.pageSize, sortField, sortOrder);
   };
 
+  const formatDateTime = (dateTimeStr) => {
+    if (!dateTimeStr) return '-';
+    try {
+      return dayjs(dateTimeStr).format('YYYY-MM-DD HH:mm:ss');
+    } catch (error) {
+      return dateTimeStr;
+    }
+  };
+
   const columns = [
     {
       title: '分类名称',
@@ -241,6 +251,7 @@ function Categories() {
       dataIndex: 'createTime',
       key: 'createTime',
       width: 180,
+      render: (value) => formatDateTime(value),
     },
     {
       title: '操作',

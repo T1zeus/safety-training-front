@@ -24,6 +24,7 @@ import { courseService } from '../../services/course';
 import { chapterService } from '../../services/chapter';
 import { lessonService } from '../../services/lesson';
 import { resourceService } from '../../services/resource';
+import { organizationService } from '../../services/organization';
 
 function LearningRecords() {
   const [records, setRecords] = useState([]);
@@ -33,21 +34,41 @@ function LearningRecords() {
   const [chapterMap, setChapterMap] = useState({}); // { chapterId: { title, course_id, ... } }
   const [lessonMap, setLessonMap] = useState({}); // { lessonId: { title, chapter_id, ... } }
   const [resourceMap, setResourceMap] = useState({}); // { resourceId: { title, ... } }
+  const [organizations, setOrganizations] = useState([]); // 组织列表
   
   // 筛选条件
   const [filters, setFilters] = useState({
     user_name: null,
-    course_id: null,
-    chapter_id: null,
-    lesson_id: null,
-    resource_id: null,
+    owner: null, // 所属组织
     status: null, // 状态筛选：'completed' 已完成, 'learning' 学习中, 'started' 已开始
   });
 
   useEffect(() => {
+    loadOrganizations();
     loadRecords();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters]);
+
+  const loadOrganizations = async () => {
+    try {
+      const response = await organizationService.getOrganizationList({
+        all: true,
+        sort: 'name',
+      });
+      
+      let responseData = [];
+      if (Array.isArray(response.data)) {
+        responseData = response.data;
+      } else if (response.data && typeof response.data === 'object') {
+        responseData = response.data.rows || response.data.data || response.data.items || [];
+      }
+      
+      setOrganizations(responseData);
+    } catch (error) {
+      console.error('加载组织列表失败:', error);
+      setOrganizations([]);
+    }
+  };
 
   const loadRecords = async () => {
     setLoading(true);
@@ -58,17 +79,8 @@ function LearningRecords() {
       if (filters.user_name && filters.user_name.trim()) {
         params.user_name = filters.user_name.trim();
       }
-      if (filters.course_id && filters.course_id.trim()) {
-        params.course_id = filters.course_id.trim();
-      }
-      if (filters.chapter_id && filters.chapter_id.trim()) {
-        params.chapter_id = filters.chapter_id.trim();
-      }
-      if (filters.lesson_id && filters.lesson_id.trim()) {
-        params.lesson_id = filters.lesson_id.trim();
-      }
-      if (filters.resource_id && filters.resource_id.trim()) {
-        params.resource_id = filters.resource_id.trim();
+      if (filters.owner) {
+        params.owner = filters.owner;
       }
       // 状态筛选在前端处理（因为后端可能不支持状态筛选）
 
@@ -136,11 +148,17 @@ function LearningRecords() {
   const handleSearch = (values) => {
     const newFilters = {
       user_name: values.user_name?.trim() || null,
-      course_id: values.course_id?.trim() || null,
-      chapter_id: values.chapter_id?.trim() || null,
-      lesson_id: values.lesson_id?.trim() || null,
-      resource_id: values.resource_id?.trim() || null,
+      owner: values.owner || null,
       status: values.status || null,
+    };
+    setFilters(newFilters);
+  };
+
+  // 处理筛选条件变化，立即触发请求（用于 Select 组件的 onChange）
+  const handleFilterChange = (key, value) => {
+    const newFilters = {
+      ...filters,
+      [key]: value,
     };
     setFilters(newFilters);
   };
@@ -149,10 +167,7 @@ function LearningRecords() {
     form.resetFields();
     setFilters({
       user_name: null,
-      course_id: null,
-      chapter_id: null,
-      lesson_id: null,
-      resource_id: null,
+      owner: null,
       status: null,
     });
   };
@@ -288,6 +303,18 @@ function LearningRecords() {
       },
     },
     {
+      title: '所属组织',
+      dataIndex: 'owner',
+      key: 'owner',
+      width: 150,
+      ellipsis: true,
+      render: (value) => {
+        // 尝试从组织列表中查找显示名称
+        const org = organizations.find(o => o.name === value);
+        return org ? (org.display_name || org.name) : (value || '-');
+      },
+    },
+    {
       title: '课程名称',
       key: 'course_name',
       width: 200,
@@ -324,16 +351,6 @@ function LearningRecords() {
       render: (_, record) => {
         const lesson = lessonMap[record.lesson_id];
         return lesson ? lesson.title : (record.lesson_id || '-');
-      },
-    },
-    {
-      title: '视频名称',
-      key: 'resource_name',
-      width: 200,
-      ellipsis: true,
-      render: (_, record) => {
-        const resource = resourceMap[record.resource_id];
-        return resource ? resource.title : (record.resource_id || '-');
       },
     },
     {
@@ -412,33 +429,26 @@ function LearningRecords() {
               style={{ width: 150 }}
             />
           </Form.Item>
-          <Form.Item name="course_id" label="课程ID">
-            <Input 
-              placeholder="请输入课程ID" 
+          <Form.Item name="owner" label="所属组织">
+            <Select 
+              placeholder="全部组织" 
               allowClear
+              showSearch
+              filterOption={(input, option) =>
+                (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+              }
               style={{ width: 200 }}
-            />
-          </Form.Item>
-          <Form.Item name="chapter_id" label="章节ID">
-            <Input 
-              placeholder="请输入章节ID" 
-              allowClear
-              style={{ width: 200 }}
-            />
-          </Form.Item>
-          <Form.Item name="lesson_id" label="课时ID">
-            <Input 
-              placeholder="请输入课时ID" 
-              allowClear
-              style={{ width: 200 }}
-            />
-          </Form.Item>
-          <Form.Item name="resource_id" label="资源ID">
-            <Input 
-              placeholder="请输入资源ID" 
-              allowClear
-              style={{ width: 200 }}
-            />
+              onChange={(value) => {
+                form.setFieldsValue({ owner: value });
+                handleFilterChange('owner', value || null);
+              }}
+            >
+              {organizations.map(org => (
+                <Select.Option key={org.name} value={org.name} label={org.display_name || org.name}>
+                  {org.display_name || org.name}
+                </Select.Option>
+              ))}
+            </Select>
           </Form.Item>
           <Form.Item name="status" label="状态">
             <Select 
@@ -473,7 +483,20 @@ function LearningRecords() {
         <Table
           columns={columns}
           dataSource={records}
-          rowKey={(record) => `${record.lesson_id}_${record.resource_id}_${record.user_name || 'unknown'}`}
+          rowKey={(record, index) => {
+            // 优先使用 id 字段（如果存在）
+            if (record.id) {
+              return record.id;
+            }
+            // 否则使用组合字段，并添加索引确保唯一性
+            const user = record.user_name || record.user || record.username || record.name || 'unknown';
+            const lessonId = record.lesson_id || 'no-lesson';
+            const resourceId = record.resource_id || 'no-resource';
+            const owner = record.owner || 'no-owner';
+            // 添加 started_at 或索引来确保唯一性
+            const timestamp = record.started_at || record.heartbeat_at || record.completed_at || index;
+            return `${owner}_${user}_${lessonId}_${resourceId}_${timestamp}_${index}`;
+          }}
           loading={loading}
           scroll={{ x: 1500 }}
           pagination={{

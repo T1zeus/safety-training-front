@@ -27,6 +27,7 @@ import {
 } from '@ant-design/icons';
 
 import './index.less';
+import dayjs from 'dayjs';
 import { examService } from '../../services/exam';
 import { questionService } from '../../services/question';
 import { tagService } from '../../services/tag';
@@ -782,6 +783,15 @@ function Exams() {
     return `${typeMap[exam.relatedType]}: ${name}`;
   };
 
+  const formatDateTime = (dateTimeStr) => {
+    if (!dateTimeStr) return '-';
+    try {
+      return dayjs(dateTimeStr).format('YYYY-MM-DD HH:mm:ss');
+    } catch (error) {
+      return dateTimeStr;
+    }
+  };
+
   const columns = [
     {
       title: '考试标题',
@@ -824,6 +834,7 @@ function Exams() {
       dataIndex: 'createTime',
       key: 'createTime',
       width: 180,
+      render: (value) => formatDateTime(value),
     },
     {
       title: '操作',
@@ -1192,7 +1203,7 @@ function Exams() {
               {viewingExam.isOptionRandom ? '是' : '否'}
             </Descriptions.Item>
             <Descriptions.Item label="创建时间">
-              {viewingExam.createTime}
+              {formatDateTime(viewingExam.createTime)}
             </Descriptions.Item>
           </Descriptions>
         ) : null}

@@ -34,6 +34,7 @@ import {
 } from '@ant-design/icons';
 
 import './index.less';
+import dayjs from 'dayjs';
 import { courseService } from '../../services/course';
 import { categoryService } from '../../services/category';
 import { chapterService } from '../../services/chapter';
@@ -1508,6 +1509,15 @@ function Courses() {
     }).join(', ');
   };
 
+  const formatDateTime = (dateTimeStr) => {
+    if (!dateTimeStr) return '-';
+    try {
+      return dayjs(dateTimeStr).format('YYYY-MM-DD HH:mm:ss');
+    } catch (error) {
+      return dateTimeStr;
+    }
+  };
+
   const columns = [
     {
       title: '课程标题',
@@ -1545,6 +1555,7 @@ function Courses() {
       dataIndex: 'createTime',
       key: 'createTime',
       width: 180,
+      render: (value) => formatDateTime(value),
     },
     {
       title: '操作',
@@ -1816,7 +1827,7 @@ function Courses() {
                   {getCategoryNames(viewingCourse.categoryIds)}
                 </Descriptions.Item>
                 <Descriptions.Item label="创建时间">
-                  {viewingCourse.createTime}
+                  {formatDateTime(viewingCourse.createTime)}
                 </Descriptions.Item>
               </Descriptions>
         ) : null}

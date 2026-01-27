@@ -221,7 +221,29 @@ function Login() {
               // 如果有用户名，调用用户详情接口获取完整信息
               if (username) {
                 try {
-                  const userDetailResponse = await userService.getUserDetail(username);
+                  // 先从 JWT token 中提取 owner（如果存在）
+                  let owner = null;
+                  try {
+                    const accessToken = tokenData.access_token || tokenData.accessToken;
+                    if (accessToken) {
+                      const payload = JSON.parse(atob(accessToken.split('.')[1]));
+                      owner = payload.owner;
+                    }
+                  } catch (jwtErr) {
+                    // 解析失败，忽略
+                  }
+                  
+                  // 如果从 token 中获取不到 owner，尝试从 user_info 中获取
+                  if (!owner && tokenData.user_info && tokenData.user_info.owner) {
+                    owner = tokenData.user_info.owner;
+                  }
+                  
+                  // 如果还是没有 owner，无法调用用户详情接口
+                  if (!owner) {
+                    throw new Error('无法获取所属组织信息');
+                  }
+                  
+                  const userDetailResponse = await userService.getUserDetail(owner, username);
                   
                   if (userDetailResponse && userDetailResponse.data) {
                     // 保存完整的用户信息，包括 owner 和 is_admin
@@ -229,7 +251,7 @@ function Login() {
                       name: userDetailResponse.data.name || username,
                       display_name: userDetailResponse.data.display_name || userDetailResponse.data.name || username,
                       username: userDetailResponse.data.name || username,
-                      owner: userDetailResponse.data.owner || undefined, // 保存 owner 字段
+                      owner: userDetailResponse.data.owner || owner, // 保存 owner 字段
                       is_admin: userDetailResponse.data.is_admin === true || 
                                userDetailResponse.data.is_admin === 1 || 
                                userDetailResponse.data.is_admin === 'true' || 
