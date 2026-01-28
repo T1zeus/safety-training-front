@@ -84,18 +84,27 @@ class Request {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), requestConfig.timeout);
 
+      // 确定请求方法
+      const method = (requestConfig.method || 'GET').toUpperCase();
+      
+      // GET 和 HEAD 请求不能有 body
+      const requestOptions = {
+        method: method,
+        headers: requestConfig.headers,
+        signal: controller.signal,
+        credentials: 'include', // 携带 Cookie，包括 HttpOnly Cookie
+        ...requestConfig.extraOptions,
+      };
+      
+      // 只有非 GET/HEAD 请求才添加 body
+      if (method !== 'GET' && method !== 'HEAD' && requestConfig.data) {
+        requestOptions.body = JSON.stringify(requestConfig.data);
+      }
+      
       // 发起请求
-      // 设置 credentials: 'include' 以携带 Cookie（包括 HttpOnly Cookie）
       const response = await fetch(
         `${requestConfig.baseURL}${requestConfig.url}`,
-        {
-          method: requestConfig.method || 'GET',
-          headers: requestConfig.headers,
-          body: requestConfig.data ? JSON.stringify(requestConfig.data) : undefined,
-          signal: controller.signal,
-          credentials: 'include', // 携带 Cookie，包括 HttpOnly Cookie
-          ...requestConfig.extraOptions,
-        }
+        requestOptions
       );
 
       clearTimeout(timeoutId);

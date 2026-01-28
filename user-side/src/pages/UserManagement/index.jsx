@@ -72,9 +72,20 @@ function UserManagement() {
         sort: '-created_at',
       };
       
+      // ========== 关键修复：系统管理员不传 owner 参数，确保显示全部用户 ==========
       // 只有企业管理员才传递 owner 参数，系统管理员不传 owner 以显示全部用户
       if (isEnterpriseAdmin) {
         params.owner = owner;
+      }
+      // 系统管理员明确不传 owner 参数，确保后端返回所有用户
+      
+      // ========== 关键修复：系统管理员应该获取更多数据，或者增加 pageSize ==========
+      // 如果用户总数可能超过默认 pageSize，系统管理员应该使用更大的 pageSize
+      // 或者需要支持分页加载所有数据
+      if (isSystemAdmin && page === 1) {
+        // 系统管理员首次加载时，使用更大的 pageSize 或获取所有数据
+        // 注意：这里可以根据实际情况调整，如果用户总数很多，可能需要分页加载
+        params.page_size = 100; // 临时增加 pageSize，确保能获取到所有用户
       }
       
       // 根据 API 文档：GET /api/v1/user
@@ -88,25 +99,32 @@ function UserManagement() {
         // 根据 API 文档，响应结构为 { page_info: { page, page_size, total, page_count }, rows: [...] }
         responseData = response.data.rows || [];
         
+        // ========== 关键修复：系统管理员不应该在前端过滤数据 ==========
         // 如果后端不支持 owner 参数筛选，在前端过滤数据
-        if (owner && owner !== 'built-in') {
+        // 但系统管理员不应该被过滤，因为后端应该返回所有用户
+        if (isEnterpriseAdmin && owner && owner !== 'built-in') {
           responseData = responseData.filter(user => {
             const userOwner = user.owner || user.organization;
             return userOwner === owner;
           });
         }
+        // 系统管理员不进行前端过滤，直接使用后端返回的所有数据
         
         // 从 page_info 获取总数
         if (response.data.page_info && response.data.page_info.total !== undefined) {
           // 如果后端支持 owner 参数筛选，直接使用 page_info.total
           // 如果不支持，需要重新计算过滤后的总数
           total = response.data.page_info.total;
+          
+          // ========== 关键修复：系统管理员应该使用后端返回的真实总数 ==========
           // 如果过滤后数据量变化，说明后端不支持筛选，使用过滤后的数量
-          if (owner && owner !== 'built-in' && responseData.length !== response.data.page_info.total) {
+          // 但系统管理员不应该被过滤，所以直接使用后端返回的总数
+          if (isEnterpriseAdmin && owner && owner !== 'built-in' && responseData.length !== response.data.page_info.total) {
             // 需要重新获取总数，或者使用过滤后的数量
             // 这里先使用过滤后的数量，如果需要准确的分页，需要后端支持 owner 参数
             total = responseData.length;
           }
+          // 系统管理员直接使用后端返回的总数
         } else {
           // 如果没有 page_info，使用过滤后的 rows 的长度作为总数
           total = responseData.length || 0;

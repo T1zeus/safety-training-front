@@ -504,6 +504,66 @@
         }
       }
 
+      // 多选题选项组垂直布局（与单选题一致）
+      .multiple-choice-group {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+
+        :global {
+          .ant-checkbox-wrapper {
+            display: inline-flex !important;
+            align-items: flex-start !important;
+            margin: 0 !important;
+            font-size: 14px;
+            color: #595959;
+            padding: 8px 0 !important;
+            cursor: pointer;
+            line-height: 1.6 !important;
+            white-space: normal;
+            width: 100%;
+            min-height: 32px;
+
+            @media (max-width: 767px) {
+              font-size: 13px;
+              padding: 6px 0 !important;
+              min-height: 28px;
+            }
+
+            &:hover {
+              color: #1d39c4;
+            }
+
+            // 与单选题和判断题保持统一的间距
+            &:not(:last-child) {
+              margin-bottom: 12px !important;
+
+              @media (max-width: 767px) {
+                margin-bottom: 10px !important;
+              }
+            }
+
+            &:last-child {
+              margin-bottom: 0 !important;
+            }
+
+            // 确保复选框和文本在同一行
+            .ant-checkbox {
+              flex-shrink: 0 !important;
+              margin-top: 2px;
+              margin-right: 0 !important;
+            }
+
+            .ant-checkbox + span {
+              margin-left: 8px;
+              word-break: break-word;
+              padding-top: 0;
+              padding-bottom: 0;
+            }
+          }
+        }
+      }
+
       .question-result {
         margin-top: 12px;
         padding: 12px;

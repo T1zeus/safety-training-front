@@ -349,9 +349,68 @@ function ExamTaking() {
         const questionType = questionData.type || eq.type;
         const questionTitle = questionData.title || questionData.content || eq.title || eq.content;
         const questionOptions = questionData.options || eq.options || [];
-        const questionCorrectAnswer = questionData.correct_answer || eq.correct_answer;
+        // 注意：correct_answer 可能为 false（判断题），不能直接用 ||，否则会被当成无值
+        let questionCorrectAnswer = 
+          questionData.correct_answer !== undefined && questionData.correct_answer !== null
+            ? questionData.correct_answer
+            : eq.correct_answer;
         const questionPoints = eq.points || eq.score || 0;
         const questionOrder = eq.order || index + 1;
+        
+        // 处理correct_answer格式：如果是JSON字符串，解析它
+        if (typeof questionCorrectAnswer === 'string') {
+          try {
+            const parsed = JSON.parse(questionCorrectAnswer);
+            questionCorrectAnswer = parsed;
+          } catch (e) {
+            // 不是JSON字符串，保持原值
+          }
+        }
+        
+        // 如果correct_answer是选项的label（具体内容），需要转换为对应的value（A、B、C等）
+        // 根据API文档，correct_answer应该是选项的value（A、B、C等），但可能后端返回的是label
+        if (questionOptions && questionOptions.length > 0 && questionCorrectAnswer !== null && questionCorrectAnswer !== undefined) {
+          const convertAnswerToValue = (answer) => {
+            // 如果是布尔值（判断题），直接返回
+            if (typeof answer === 'boolean') {
+              return answer;
+            }
+            
+            // 查找匹配的选项
+            const matchedOption = questionOptions.find(opt => {
+              // 先尝试匹配value（选项标签A、B、C等）
+              if (opt.value !== undefined && opt.value !== null && opt.value !== '') {
+                if (String(opt.value) === String(answer)) {
+                  return true;
+                }
+              }
+              // 再尝试匹配label（选项内容）
+              if (opt.label !== undefined && opt.label !== null && opt.label !== '') {
+                if (String(opt.label) === String(answer)) {
+                  return true;
+                }
+              }
+              return false;
+            });
+            
+            if (matchedOption) {
+              // 如果找到匹配的选项，返回其value（选项标签）
+              // 如果value为空，则返回label（兼容旧数据）
+              return matchedOption.value !== undefined && matchedOption.value !== null && matchedOption.value !== ''
+                ? matchedOption.value
+                : matchedOption.label;
+            }
+            
+            // 如果找不到匹配的选项，返回原值（可能是已经是value格式）
+            return answer;
+          };
+          
+          if (Array.isArray(questionCorrectAnswer)) {
+            questionCorrectAnswer = questionCorrectAnswer.map(convertAnswerToValue);
+          } else {
+            questionCorrectAnswer = convertAnswerToValue(questionCorrectAnswer);
+          }
+        }
         
         // 转换题目类型：如果是数字，转换为字符串；如果已经是字符串，保持不变
         let finalQuestionType = questionType;
@@ -706,13 +765,30 @@ function ExamTaking() {
       let isCorrect = false;
       let score = 0;
 
+      // 处理correctAnswer格式：可能是字符串、数组或JSON字符串
+      let correctAnswer = question.correctAnswer;
+      if (typeof correctAnswer === 'string') {
+        // 尝试解析JSON字符串（如 "[\"A\"]"）
+        try {
+          const parsed = JSON.parse(correctAnswer);
+          correctAnswer = parsed;
+        } catch (e) {
+          // 不是JSON字符串，保持原值
+        }
+      }
+
       if (question.type === 'single' || question.type === 'truefalse') {
-        isCorrect = userAnswer === question.correctAnswer;
+        // 单选题和判断题：直接比较
+        // 确保类型一致（都转为字符串比较）
+        isCorrect = String(userAnswer) === String(correctAnswer);
       } else if (question.type === 'multiple') {
-        const userAnswers = Array.isArray(userAnswer) ? userAnswer.sort() : [];
-        const correctAnswers = Array.isArray(question.correctAnswer) 
-          ? question.correctAnswer.sort() 
-          : [question.correctAnswer];
+        // 多选题：比较数组
+        const userAnswers = Array.isArray(userAnswer) 
+          ? userAnswer.map(a => String(a)).sort() 
+          : [String(userAnswer)].filter(a => a !== 'undefined' && a !== 'null');
+        const correctAnswers = Array.isArray(correctAnswer) 
+          ? correctAnswer.map(a => String(a)).sort() 
+          : [String(correctAnswer)].filter(a => a !== 'undefined' && a !== 'null');
         isCorrect = JSON.stringify(userAnswers) === JSON.stringify(correctAnswers);
       }
 
@@ -726,7 +802,7 @@ function ExamTaking() {
         examQuestionId: question.examQuestionId,
         questionTitle: question.title,
         userAnswer,
-        correctAnswer: question.correctAnswer,
+        correctAnswer: correctAnswer,
         isCorrect,
         score,
         totalScore: question.score,
@@ -955,6 +1031,7 @@ function ExamTaking() {
           id={`question-${question.id}`}
         >
           <div className="question-title">
+            <Tag color="blue" style={{ marginRight: 8 }}>单选题</Tag>
             {index + 1}. {question.title}（{question.score}分）
           </div>
           <Radio.Group
@@ -972,12 +1049,15 @@ function ExamTaking() {
             disabled={isSubmitted || isPreviewMode}
           >
             {question.options.map((option, optIndex) => {
-              // 支持多种选项格式：{label, value} 或 {id, text}
-              // label 是选项标签（A, B, C...），value 是选项内容
-              const optionLabel = option.label || option.id || String.fromCharCode(65 + optIndex); // A, B, C...
-              const optionValue = option.value !== undefined ? option.value : (option.id !== undefined ? option.id : option.text);
-              // 选项内容应该是 value，如果没有 value 则使用 text
-              const optionText = option.value !== undefined ? String(option.value) : (option.text || option.label || optionLabel);
+              // 根据API文档：label是选项内容（如"2021年11月1日"），value是选项标签（如"A"、"B"、"C"、"D"）
+              // 如果没有value，则使用label作为标签（兼容旧数据）
+              const optionValue = option.value !== undefined && option.value !== null && option.value !== '' 
+                ? option.value 
+                : (option.label || String.fromCharCode(65 + optIndex)); // 选项标签（A, B, C...）
+              const optionText = option.label || option.text || option.value || ''; // 选项内容（如"2021年11月1日"）
+              const optionLabel = option.value !== undefined && option.value !== null && option.value !== ''
+                ? option.value
+                : String.fromCharCode(65 + optIndex); // 显示用的标签（A, B, C...）
               
               return (
                 <Radio 
@@ -1007,7 +1087,13 @@ function ExamTaking() {
                 {examResult.questionResults[index]?.isCorrect ? '✓ 正确' : '✗ 错误'}
               </span>
               <span className="answer-info">
-                正确答案：{question.correctAnswer}
+                正确答案：{(() => {
+                  // correctAnswer应该是选项的value（如"A"、"B"等），需要显示为选项标签
+                  const correctAnswer = question.correctAnswer;
+                  if (correctAnswer === null || correctAnswer === undefined) return '';
+                  // 如果correctAnswer已经是选项标签格式（单个字符或字符串），直接显示
+                  return String(correctAnswer);
+                })()}
               </span>
             </div>
           )}
@@ -1026,23 +1112,28 @@ function ExamTaking() {
           id={`question-${question.id}`}
         >
           <div className="question-title">
+            <Tag color="green" style={{ marginRight: 8 }}>多选题</Tag>
             {index + 1}. {question.title}（{question.score}分）
           </div>
           <Checkbox.Group
             value={currentAnswers[question.id] || []}
             onChange={(values) => handleAnswerChange(question.id, values)}
             disabled={isSubmitted || isPreviewMode}
+            className="multiple-choice-group"
           >
             {question.options.map((option, optIndex) => {
-              // 支持多种选项格式：{label, value} 或 {id, text}
-              // label 是选项标签（A, B, C...），value 是选项内容
-              const optionLabel = option.label || option.id || String.fromCharCode(65 + optIndex); // A, B, C...
-              const optionValue = option.value !== undefined ? option.value : (option.id !== undefined ? option.id : option.text);
-              // 选项内容应该是 value，如果没有 value 则使用 text
-              const optionText = option.value !== undefined ? String(option.value) : (option.text || option.label || optionLabel);
+              // 根据API文档：label是选项内容（如"2021年11月1日"），value是选项标签（如"A"、"B"、"C"、"D"）
+              // 如果没有value，则使用label作为标签（兼容旧数据）
+              const optionValue = option.value !== undefined && option.value !== null && option.value !== '' 
+                ? option.value 
+                : (option.label || String.fromCharCode(65 + optIndex)); // 选项标签（A, B, C...）
+              const optionText = option.label || option.text || option.value || ''; // 选项内容（如"2021年11月1日"）
+              const optionLabel = option.value !== undefined && option.value !== null && option.value !== ''
+                ? option.value
+                : String.fromCharCode(65 + optIndex); // 显示用的标签（A, B, C...）
               
               return (
-                <Checkbox key={optIndex} value={optionValue} className="question-option">
+                <Checkbox key={optIndex} value={optionValue}>
                   {optionLabel}. {optionText}
                 </Checkbox>
               );
@@ -1054,7 +1145,13 @@ function ExamTaking() {
                 {examResult.questionResults[index]?.isCorrect ? '✓ 正确' : '✗ 错误'}
               </span>
               <span className="answer-info">
-                正确答案：{Array.isArray(question.correctAnswer) ? question.correctAnswer.join('、') : question.correctAnswer}
+                正确答案：{(() => {
+                  // correctAnswer应该是选项的value数组（如["A", "B"]），需要显示为选项标签
+                  const correctAnswer = question.correctAnswer;
+                  if (correctAnswer === null || correctAnswer === undefined) return '';
+                  const answerArray = Array.isArray(correctAnswer) ? correctAnswer : [correctAnswer];
+                  return answerArray.map(ans => String(ans)).join('、');
+                })()}
               </span>
             </div>
           )}
@@ -1073,6 +1170,7 @@ function ExamTaking() {
           id={`question-${question.id}`}
         >
           <div className="question-title">
+            <Tag color="orange" style={{ marginRight: 8 }}>判断题</Tag>
             {index + 1}. {question.title}（{question.score}分）
           </div>
           <Radio.Group

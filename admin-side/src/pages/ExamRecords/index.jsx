@@ -708,6 +708,8 @@ function ExamRecords() {
                           const score = answer?.score || 0;
                           
                           // 将答案值转换为选项标签（A、B、C...）
+                          // 根据API文档：label是选项内容，value是选项标签（A、B、C等）
+                          // 答案值应该是选项的value（A、B、C等），显示时也应该显示value
                           const formatAnswerToLabels = (answerValue, options) => {
                             if (!options || !Array.isArray(options)) return '';
                             
@@ -718,19 +720,60 @@ function ExamRecords() {
                               return answerValue ? '正确' : '错误';
                             }
                             
+                            // 处理JSON字符串格式
+                            let processedAnswer = answerValue;
+                            if (typeof answerValue === 'string') {
+                              try {
+                                const parsed = JSON.parse(answerValue);
+                                processedAnswer = parsed;
+                              } catch (e) {
+                                // 不是JSON字符串，保持原值
+                              }
+                            }
+                            
                             // 单选题或多选题：数组或单个值
-                            const answerArray = Array.isArray(answerValue) ? answerValue : [answerValue];
+                            const answerArray = Array.isArray(processedAnswer) ? processedAnswer : [processedAnswer];
                             
                             const labels = answerArray
                               .map(ans => {
                                 // 查找匹配的选项
-                                const matchedOption = options.find(opt => {
-                                  const optValue = opt.value !== undefined ? opt.value : opt.id;
-                                  return String(optValue) === String(ans) || optValue === ans;
+                                // 先尝试匹配value（选项标签A、B、C等）
+                                let matchedOption = options.find(opt => {
+                                  const optValue = opt.value !== undefined && opt.value !== null && opt.value !== ''
+                                    ? opt.value
+                                    : null;
+                                  return optValue !== null && (String(optValue) === String(ans) || optValue === ans);
                                 });
-                                return matchedOption ? matchedOption.label : null;
+                                
+                                // 如果没找到，再尝试匹配label（选项内容，兼容旧数据）
+                                if (!matchedOption) {
+                                  matchedOption = options.find(opt => {
+                                    const optLabel = opt.label !== undefined && opt.label !== null && opt.label !== ''
+                                      ? opt.label
+                                      : null;
+                                    return optLabel !== null && String(optLabel) === String(ans);
+                                  });
+                                  
+                                  // 如果通过label找到，返回其value（选项标签）
+                                  if (matchedOption) {
+                                    return matchedOption.value !== undefined && matchedOption.value !== null && matchedOption.value !== ''
+                                      ? matchedOption.value
+                                      : matchedOption.label;
+                                  }
+                                }
+                                
+                                // 如果找到匹配的选项，返回其value（选项标签）
+                                // 如果value为空，返回label（兼容旧数据）
+                                if (matchedOption) {
+                                  return matchedOption.value !== undefined && matchedOption.value !== null && matchedOption.value !== ''
+                                    ? matchedOption.value
+                                    : matchedOption.label;
+                                }
+                                
+                                // 如果找不到匹配的选项，返回原值（可能已经是value格式）
+                                return String(ans);
                               })
-                              .filter(label => label !== null);
+                              .filter(label => label !== null && label !== undefined);
                             
                             return labels.length > 0 ? labels.join('、') : '';
                           };
@@ -769,7 +812,12 @@ function ExamRecords() {
                                     <div style={{ marginTop: 8 }}>
                                       {question.options.map((option, optIndex) => (
                                         <div key={optIndex} style={{ marginBottom: 4 }}>
-                                          {option.label}: {String(option.value)}
+                                          {/* 显示顺序：value 在前（A/B/C...），label 在后（内容） */}
+                                          {option.value !== undefined && option.value !== null
+                                            ? String(option.value)
+                                            : String.fromCharCode(65 + optIndex)
+                                          }
+                                          ：{option.label}
                                         </div>
                                       ))}
                                     </div>

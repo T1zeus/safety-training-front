@@ -17,7 +17,6 @@ function Exam({ courseId: propCourseId }) {
   const [selectedExamId, setSelectedExamId] = useState(null);
   const [examHistoryScores, setExamHistoryScores] = useState({}); // { examId: { score, records, attemptsCount } }
   const [examExpiredStatus, setExamExpiredStatus] = useState({}); // { examId: { isExpired: boolean, reason: string } }
-  const [examCollapseKeys, setExamCollapseKeys] = useState({}); // { examId: ['1'] | [] } 控制每个考试的展开/收起
   const [loading, setLoading] = useState(false);
   const [recordDetailVisible, setRecordDetailVisible] = useState(false);
   const [viewingRecord, setViewingRecord] = useState(null);
@@ -162,6 +161,52 @@ function Exam({ courseId: propCourseId }) {
       }
 
       if (records.length > 0) {
+        // 检查是否有进行中但时间已用完的记录，自动提交
+        const exam = exams.find(e => e.id === examId);
+        if (exam) {
+          const now = new Date();
+          for (const record of records) {
+            const status = record.status;
+            // 检查是否是进行中的记录
+            if (status === 0 || status === 'ongoing' || status === 'in_progress') {
+              let shouldAutoSubmit = false;
+              
+              // 检查截止时间
+              if (exam.deadline) {
+                const deadline = new Date(exam.deadline);
+                if (now > deadline) {
+                  shouldAutoSubmit = true;
+                }
+              }
+              
+              // 检查考试时长限制
+              if (!shouldAutoSubmit && exam.timeLimit && record.started_at) {
+                const startTime = new Date(record.started_at);
+                const elapsedSeconds = Math.floor((now - startTime) / 1000);
+                if (elapsedSeconds >= exam.timeLimit) {
+                  shouldAutoSubmit = true;
+                }
+              }
+              
+              // 如果时间已用完，自动提交
+              if (shouldAutoSubmit) {
+                try {
+                  // 提交空答案（时间到期自动提交）
+                  await examRecordService.submitExam(record.id, {
+                    answers: [],
+                  });
+                  // 提交成功后，重新加载记录
+                  await loadHistoryScore(examId);
+                  return; // 重新加载后会重新执行，避免重复处理
+                } catch (submitError) {
+                  console.error('自动提交考试失败:', submitError);
+                  // 即使提交失败，也继续处理其他记录
+                }
+              }
+            }
+          }
+        }
+        
         // 找到最高分（只计算已提交或已批阅的记录）
         const completedRecords = records.filter(r => {
           const status = r.status;
@@ -295,6 +340,7 @@ function Exam({ courseId: propCourseId }) {
         if (ongoingRecord) {
           // 检查考试时间是否还在有效期内
           let canContinue = true;
+          let shouldAutoSubmit = false;
           const now = new Date();
           
           // 检查截止时间
@@ -302,7 +348,7 @@ function Exam({ courseId: propCourseId }) {
             const deadline = new Date(exam.deadline);
             if (now > deadline) {
               canContinue = false;
-              message.warning('考试已超过截止时间，无法继续');
+              shouldAutoSubmit = true;
             }
           }
           
@@ -313,8 +359,26 @@ function Exam({ courseId: propCourseId }) {
             
             if (elapsedSeconds >= exam.timeLimit) {
               canContinue = false;
-              message.warning('考试时间已用完，无法继续');
+              shouldAutoSubmit = true;
             }
+          }
+          
+          // 如果时间已用完，自动提交
+          if (shouldAutoSubmit) {
+            try {
+              message.info('考试时间已用完，正在自动提交...');
+              await examRecordService.submitExam(ongoingRecord.id, {
+                answers: [],
+              });
+              message.success('考试已自动提交');
+              // 重新加载历史记录
+              await loadHistoryScore(examId);
+              return; // 重新加载后会刷新状态
+            } catch (submitError) {
+              message.error('自动提交失败，请稍后重试');
+              console.error('自动提交考试失败:', submitError);
+            }
+            return;
           }
           
           // 如果时间有效，直接跳转到该考试记录
@@ -448,6 +512,7 @@ function Exam({ courseId: propCourseId }) {
             const exam = exams.find(e => e.id === examId);
             if (exam) {
               let canContinue = true;
+              let shouldAutoSubmit = false;
               const now = new Date();
               
               // 检查截止时间
@@ -455,7 +520,7 @@ function Exam({ courseId: propCourseId }) {
                 const deadline = new Date(exam.deadline);
                 if (now > deadline) {
                   canContinue = false;
-                  message.warning('考试已超过截止时间，无法继续');
+                  shouldAutoSubmit = true;
                 }
               }
               
@@ -466,8 +531,26 @@ function Exam({ courseId: propCourseId }) {
                 
                 if (elapsedSeconds >= exam.timeLimit) {
                   canContinue = false;
-                  message.warning('考试时间已用完，无法继续');
+                  shouldAutoSubmit = true;
                 }
+              }
+              
+              // 如果时间已用完，自动提交
+              if (shouldAutoSubmit) {
+                try {
+                  message.info('考试时间已用完，正在自动提交...');
+                  await examRecordService.submitExam(ongoingRecord.id, {
+                    answers: [],
+                  });
+                  message.success('考试已自动提交');
+                  // 重新加载历史记录
+                  await loadHistoryScore(examId);
+                  return; // 重新加载后会刷新状态
+                } catch (submitError) {
+                  message.error('自动提交失败，请稍后重试');
+                  console.error('自动提交考试失败:', submitError);
+                }
+                return;
               }
               
               if (canContinue) {
@@ -611,7 +694,6 @@ function Exam({ courseId: propCourseId }) {
     const expiredStatus = examExpiredStatus[exam.id] || { isExpired: false, reason: '' };
     const isExpired = expiredStatus.isExpired || false;
     const isSelected = selectedExamId === exam.id;
-    const collapseKeys = examCollapseKeys[exam.id] || [];
 
     return (
       <Card
@@ -622,45 +704,10 @@ function Exam({ courseId: propCourseId }) {
           height: '100%',
         }}
       >
-        <Collapse 
-          activeKey={collapseKeys}
-          onChange={(keys) => {
-            setExamCollapseKeys(prev => ({
-              ...prev,
-              [exam.id]: keys,
-            }));
-          }}
-          ghost
-        >
-          <Panel
-            header={
-              <div className="exam-header-collapse">
-                <span className="exam-title-text">{exam.title}</span>
-              </div>
-            }
-            key="1"
-          >
-            <div className="exam-details">
-              {exam.deadline && (
-                <div className="detail-item">
-                  <span className="detail-label">试卷提交截止时间:</span>
-                  <span className="detail-value">{formatDateTime(exam.deadline)}</span>
-                </div>
-              )}
-              {exam.deadline && (
-                <div className="detail-warning">
-                  请务必在截止时间前提交,截止时间后提交不再计分
-                </div>
-              )}
-              {exam.resultAnnounceTime && (
-                <div className="detail-item">
-                  <span className="detail-label">成绩公布时间:</span>
-                  <span className="detail-value">{formatDateTime(exam.resultAnnounceTime)}</span>
-                </div>
-              )}
-            </div>
-          </Panel>
-        </Collapse>
+        {/* 只显示考试标题，不需要描述和折叠展开 */}
+        <div className="exam-header-collapse" style={{ marginBottom: 12 }}>
+          <span className="exam-title-text">{exam.title}</span>
+        </div>
 
         <div className="exam-info-card">
           <div className="info-item">
@@ -1015,6 +1062,8 @@ function Exam({ courseId: propCourseId }) {
                           const score = answer?.score || 0;
                           
                           // 将答案值转换为选项标签（A、B、C...）
+                          // 根据API文档：label是选项内容，value是选项标签（A、B、C等）
+                          // 答案值应该是选项的value（A、B、C等），显示时也应该显示value
                           const formatAnswerToLabels = (answerValue, options) => {
                             if (!options || !Array.isArray(options)) return '';
                             
@@ -1025,19 +1074,60 @@ function Exam({ courseId: propCourseId }) {
                               return answerValue ? '正确' : '错误';
                             }
                             
+                            // 处理JSON字符串格式
+                            let processedAnswer = answerValue;
+                            if (typeof answerValue === 'string') {
+                              try {
+                                const parsed = JSON.parse(answerValue);
+                                processedAnswer = parsed;
+                              } catch (e) {
+                                // 不是JSON字符串，保持原值
+                              }
+                            }
+                            
                             // 单选题或多选题：数组或单个值
-                            const answerArray = Array.isArray(answerValue) ? answerValue : [answerValue];
+                            const answerArray = Array.isArray(processedAnswer) ? processedAnswer : [processedAnswer];
                             
                             const labels = answerArray
                               .map(ans => {
                                 // 查找匹配的选项
-                                const matchedOption = options.find(opt => {
-                                  const optValue = opt.value !== undefined ? opt.value : opt.id;
-                                  return String(optValue) === String(ans) || optValue === ans;
+                                // 先尝试匹配value（选项标签A、B、C等）
+                                let matchedOption = options.find(opt => {
+                                  const optValue = opt.value !== undefined && opt.value !== null && opt.value !== ''
+                                    ? opt.value
+                                    : null;
+                                  return optValue !== null && (String(optValue) === String(ans) || optValue === ans);
                                 });
-                                return matchedOption ? matchedOption.label : null;
+                                
+                                // 如果没找到，再尝试匹配label（选项内容，兼容旧数据）
+                                if (!matchedOption) {
+                                  matchedOption = options.find(opt => {
+                                    const optLabel = opt.label !== undefined && opt.label !== null && opt.label !== ''
+                                      ? opt.label
+                                      : null;
+                                    return optLabel !== null && String(optLabel) === String(ans);
+                                  });
+                                  
+                                  // 如果通过label找到，返回其value（选项标签）
+                                  if (matchedOption) {
+                                    return matchedOption.value !== undefined && matchedOption.value !== null && matchedOption.value !== ''
+                                      ? matchedOption.value
+                                      : matchedOption.label;
+                                  }
+                                }
+                                
+                                // 如果找到匹配的选项，返回其value（选项标签）
+                                // 如果value为空，返回label（兼容旧数据）
+                                if (matchedOption) {
+                                  return matchedOption.value !== undefined && matchedOption.value !== null && matchedOption.value !== ''
+                                    ? matchedOption.value
+                                    : matchedOption.label;
+                                }
+                                
+                                // 如果找不到匹配的选项，返回原值（可能已经是value格式）
+                                return String(ans);
                               })
-                              .filter(label => label !== null);
+                              .filter(label => label !== null && label !== undefined);
                             
                             return labels.length > 0 ? labels.join('、') : '';
                           };
