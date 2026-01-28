@@ -1016,11 +1016,11 @@ const VideoPlayer = () => {
       const lessonResources = resources[lesson.id] || [];
       return lessonResources.map(resource => ({
         ...resource,
-        chapterId: chapter.id,
+      chapterId: chapter.id,
         chapterTitle: chapter.title,
         lessonId: lesson.id,
         lessonTitle: lesson.title,
-      }));
+    }));
     });
   });
 
@@ -1043,7 +1043,7 @@ const VideoPlayer = () => {
             </span>
           )}
         </div>
-      </div>
+        </div>
 
       {/* 主内容区域：左侧播放器 + 右侧目录 */}
       <div className="player-content-layout">

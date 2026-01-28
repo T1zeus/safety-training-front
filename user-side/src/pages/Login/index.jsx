@@ -70,22 +70,52 @@ function Login() {
     const lastOrganization = localStorage.getItem('last_organization');
     const finalOrganization = organizationFromUrl || appOrganization || lastOrganization;
     
-    // 如果从应用大平台跳转过来（有新的 organization 参数），清除旧的登录信息
-    // 直接信任应用大平台传递的参数，不再验证组织是否匹配
+    // 如果从应用大平台跳转过来（有新的 organization 参数），需要检查是否需要清除旧的登录信息
     if (organizationFromUrl || appOrganization) {
-      // 清除旧的登录信息，强制使用应用大平台传递的组织参数重新登录
-      authService.clearToken();
+      const newOrgName = (organizationFromUrl || appOrganization).trim();
+      const currentUserInfo = authService.getUserInfo();
+      const currentOwner = currentUserInfo?.owner;
+      
+      // 如果当前登录用户的 owner 与新传入的 organization 不一致，清除旧的登录信息
+      if (currentOwner && currentOwner !== 'built-in' && currentOwner !== newOrgName) {
+        // 清除旧的登录信息，强制重新登录
+        authService.clearToken();
+      }
     }
     
-    // 检查是否有有效的 token，如果没有新的组织参数，直接跳转到首页
+    // 检查是否有有效的 token，如果有且组织信息匹配，则直接跳转到首页
     const token = authService.getToken();
     const isExpired = authService.isTokenExpired();
+    const currentUserInfo = authService.getUserInfo();
+    const currentOwner = currentUserInfo?.owner;
     
-    // 如果没有新的组织参数，且有有效 token，直接跳转
-    if (token && !isExpired && !finalOrganization) {
-      const from = location.state?.from?.pathname || '/';
-      navigate(from, { replace: true });
-      return;
+    // 如果有有效 token 且组织信息匹配（或没有新的组织参数），直接跳转
+    if (token && !isExpired) {
+      // 如果有新的组织参数，需要检查是否匹配
+      if (finalOrganization && finalOrganization.trim()) {
+        const orgName = finalOrganization.trim();
+        // 系统管理员（built-in）可以登录任何组织，直接跳转
+        if (currentOwner === 'built-in') {
+          const from = location.state?.from?.pathname || '/';
+          navigate(from, { replace: true });
+          return;
+        }
+        // 如果当前用户的 owner 与新传入的 organization 不匹配，需要重新登录
+        if (currentOwner && currentOwner !== orgName) {
+          // 组织不匹配，清除旧信息，继续 OAuth2 流程
+          authService.clearToken();
+        } else if (currentOwner === orgName) {
+          // 组织匹配，直接跳转
+          const from = location.state?.from?.pathname || '/';
+          navigate(from, { replace: true });
+          return;
+        }
+      } else {
+        // 没有新的组织参数，直接跳转
+        const from = location.state?.from?.pathname || '/';
+        navigate(from, { replace: true });
+        return;
+      }
     }
     
     // 如果从任何来源获取到了企业标识，立即自动触发登录
@@ -99,15 +129,26 @@ function Login() {
       // 因为如果从应用大平台跳转，可能还没有完成 OAuth2 授权流程
       // 需要在 OAuth2 回调处理时才能清除
       
-      // 从应用大平台跳转时，已经清除了旧的登录信息，直接使用新的组织参数登录
+      // 检查是否需要清除旧的登录信息
+      // 只有在组织不匹配时才清除 token，避免不必要的重新登录
+      const needClearToken = (organizationFromUrl || appOrganization) && 
+                             currentOwner && 
+                             currentOwner !== 'built-in' && 
+                             currentOwner !== orgName;
+      
+      if (needClearToken) {
+        // 组织不匹配，清除旧的登录信息
+        authService.clearToken();
+      }
+      
       // 跳转到 OAuth2 授权端点
       // 确保 redirect_uri 包含 organization 参数，这样回调时还能获取到
       const redirectUri = `${window.location.origin}/login?organization=${encodeURIComponent(orgName)}`;
       const authorizeUrl = authService.getAuthorizeUrl({
         client_id: orgName,
         redirect_uri: redirectUri,
-        // 从应用大平台跳转时，强制重新登录以确保使用正确的账号
-        prompt: 'login',
+        // 只有在需要清除 token 时才强制重新登录
+        ...(needClearToken ? { prompt: 'login' } : {}),
       });
       
       // 立即跳转到授权页面
@@ -129,10 +170,16 @@ function Login() {
         authService.clearToken();
       }
       
-      // 如果从应用大平台跳转过来（有 organization 参数），清除旧的登录信息
-      // 直接信任应用大平台传递的参数，不再验证组织是否匹配
+      // 如果从应用大平台跳转过来（有 organization 参数），且当前有登录信息，检查是否需要清除
       if (organizationFromUrl) {
-        authService.clearToken();
+        const currentUserInfo = authService.getUserInfo();
+        const currentOwner = currentUserInfo?.owner;
+        const newOrgName = organizationFromUrl.trim();
+        
+        // 如果当前登录用户的 owner 与新传入的 organization 不一致，清除旧的登录信息
+        if (currentOwner && currentOwner !== 'built-in' && currentOwner !== newOrgName) {
+          authService.clearToken();
+        }
       }
     }
   }, [code, organizationFromUrl]);
@@ -230,12 +277,24 @@ function Login() {
                          tokenData.user_info.is_admin === '1',
               };
               
-              // 如果从应用大平台传递了 organization 参数，保存它供后续使用
-              // 不再验证组织是否匹配，直接信任应用大平台传递的参数
+              // 如果 URL 中有 organization 参数，验证用户信息是否匹配
+              // 注意：这里使用 finalOrganization 而不是 organizationFromUrl，因为可能从 sessionStorage 获取
               if (finalOrganization) {
-                const orgName = finalOrganization.trim();
-                if (orgName && orgName !== 'built-in') {
-                  localStorage.setItem('last_organization', orgName);
+                const expectedOrg = finalOrganization.trim();
+                const userOwner = userInfo.owner;
+                
+                // 系统管理员（built-in）可以登录任何组织，直接通过
+                if (userOwner === 'built-in') {
+                  // 系统管理员，允许登录
+                } else if (userOwner && userOwner !== expectedOrg) {
+                  // 如果用户不是系统管理员，且组织不匹配，说明登录的用户不对
+                  // 清除刚保存的信息
+                  authService.clearToken();
+                  message.error('登录用户与预期组织不匹配，请使用正确的账号登录');
+                  // 清除 URL 参数，避免循环重定向
+                  window.history.replaceState({}, '', '/login');
+                  isProcessingRef.current = false;
+                  return;
                 }
               }
               
@@ -302,12 +361,25 @@ function Login() {
                       ...userDetailResponse.data,
                     };
                     
-                    // 如果从应用大平台传递了 organization 参数，保存它供后续使用
-                    // 不再验证组织是否匹配，直接信任应用大平台传递的参数
-                    if (finalOrganization || organizationFromUrl) {
-                      const orgName = (finalOrganization || organizationFromUrl).trim();
-                      if (orgName && orgName !== 'built-in') {
-                        localStorage.setItem('last_organization', orgName);
+                    // 如果 URL 中有 organization 参数，验证用户信息是否匹配
+                    // 注意：这里使用 finalOrganization 而不是 organizationFromUrl，因为可能从 sessionStorage 获取
+                    const expectedOrg = finalOrganization || organizationFromUrl;
+                    if (expectedOrg) {
+                      const expectedOrgTrimmed = expectedOrg.trim();
+                      const userOwner = fullUserInfo.owner;
+                      
+                      // 系统管理员（built-in）可以登录任何组织，直接通过
+                      if (userOwner === 'built-in') {
+                        // 系统管理员，允许登录
+                      } else if (userOwner && userOwner !== expectedOrgTrimmed) {
+                        // 如果用户不是系统管理员，且组织不匹配，说明登录的用户不对
+                        // 清除刚保存的信息
+                        authService.clearToken();
+                        message.error('登录用户与预期组织不匹配，请使用正确的账号登录');
+                        // 清除 URL 参数，避免循环重定向
+                        window.history.replaceState({}, '', '/login');
+                        isProcessingRef.current = false;
+                        return;
                       }
                     }
                     
@@ -397,12 +469,24 @@ function Login() {
                            err.data.user_info.is_admin === '1',
                 };
                 
-                // 如果从应用大平台传递了 organization 参数，保存它供后续使用
-                // 不再验证组织是否匹配，直接信任应用大平台传递的参数
+                // 如果 URL 中有 organization 参数，验证用户信息是否匹配
+                // 注意：这里使用 finalOrganization 而不是 organizationFromUrl，因为可能从 sessionStorage 获取
                 if (finalOrganization) {
-                  const orgName = finalOrganization.trim();
-                  if (orgName && orgName !== 'built-in') {
-                    localStorage.setItem('last_organization', orgName);
+                  const expectedOrg = finalOrganization.trim();
+                  const userOwner = userInfo.owner;
+                  
+                  // 系统管理员（built-in）可以登录任何组织，直接通过
+                  if (userOwner === 'built-in') {
+                    // 系统管理员，允许登录
+                  } else if (userOwner && userOwner !== expectedOrg) {
+                    // 如果用户不是系统管理员，且组织不匹配，说明登录的用户不对
+                    // 清除刚保存的信息
+                    authService.clearToken();
+                    message.error('登录用户与预期组织不匹配，请使用正确的账号登录');
+                    // 清除 URL 参数，避免循环重定向
+                    window.history.replaceState({}, '', '/login');
+                    isProcessingRef.current = false;
+                    return;
                   }
                 }
                 
