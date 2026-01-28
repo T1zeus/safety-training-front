@@ -71,58 +71,22 @@ function Companies() {
       // 转换数据格式：后端格式 -> 前端格式
       // 根据API文档，后端返回：name（组织唯一标识符）、max_user_count、blocked 等
       
-      // 批量获取每个组织的用户数量
-      const { userService } = await import('../../services/user');
-      const companiesData = await Promise.all(responseData.map(async (org) => {
-        // 尝试从多个可能的字段名获取用户数量
-        let userCount = org.user_count || org.userCount || org.users_count;
-        
-        // 如果后端没有返回用户数量字段，通过用户列表接口统计
-        if (userCount === undefined || userCount === null) {
-          try {
-            const userResponse = await userService.getUserList({
-              organization: org.name,
-              page: 1,
-              page_size: 1, // 只需要获取总数，不需要实际数据
-            });
-            
-            // 解析用户列表响应获取总数
-            // 根据 API 文档，响应格式为 { page_info: {...}, rows: [...] }
-            let userTotal = 0;
-            if (userResponse.data && typeof userResponse.data === 'object') {
-              // 从 page_info 获取总数
-              if (userResponse.data.page_info && userResponse.data.page_info.total !== undefined) {
-                userTotal = userResponse.data.page_info.total;
-              } else if (userResponse.data.rows) {
-                // 如果没有 page_info，使用 rows 的长度（兼容处理）
-                // 注意：如果使用了 organization 参数筛选，可能需要在前端过滤 rows
-                const rows = userResponse.data.rows || [];
-                if (org.name) {
-                  // 如果后端不支持 organization 参数，在前端过滤
-                  const filteredRows = rows.filter(user => user.owner === org.name);
-                  userTotal = filteredRows.length;
-                } else {
-                  userTotal = rows.length;
-                }
-              }
-            }
-            userCount = userTotal;
-          } catch (error) {
-            userCount = 0; // 如果获取失败，默认为 0
-          }
-        }
+      // 直接使用后端返回的数据，不循环请求用户数
+      const companiesData = responseData.map((org) => {
+        // 尝试从多个可能的字段名获取用户数量，如果后端没有返回则显示 "-"
+        const userCount = org.user_count || org.userCount || org.users_count;
         
         return {
           id: org.name, // 使用 name 作为唯一标识
           name: org.display_name || org.name, // 优先使用显示名称，如果没有则使用标识符
           code: org.name, // 组织唯一标识符
           userLimit: org.max_user_count === -1 ? '无限制' : org.max_user_count, // 最大用户数
-          userCount: userCount || 0, // 当前用户数
+          userCount: userCount !== undefined && userCount !== null ? userCount : '-', // 当前用户数，如果后端没有返回则显示 "-"
           status: org.blocked ? 'inactive' : 'active', // 状态
           createTime: org.created_at || org.create_time || '-', // 创建时间
           blocked: org.blocked || false, // 是否禁用
         };
-      }));
+      });
 
       setCompanies(companiesData);
       setPagination({
@@ -178,46 +142,8 @@ function Companies() {
       const response = await organizationService.getOrganizationDetail(record.code);
       const orgData = response.data || {};
       
-      // 获取用户数量
-      let userCount = orgData.user_count || orgData.userCount || orgData.users_count;
-      
-      // 如果后端没有返回用户数量字段，通过用户列表接口统计
-      if (userCount === undefined || userCount === null) {
-        try {
-          const { userService } = await import('../../services/user');
-          const userResponse = await userService.getUserList({
-            organization: orgData.name || record.code,
-            page: 1,
-            page_size: 1, // 只需要获取总数，不需要实际数据
-          });
-          
-          // 解析用户列表响应获取总数
-          // 根据 API 文档，响应格式为 { page_info: {...}, rows: [...] }
-          let userTotal = 0;
-          if (userResponse.data && typeof userResponse.data === 'object') {
-            // 从 page_info 获取总数
-            if (userResponse.data.page_info && userResponse.data.page_info.total !== undefined) {
-              userTotal = userResponse.data.page_info.total;
-            } else if (userResponse.data.rows) {
-              // 如果没有 page_info，使用 rows 的长度（兼容处理）
-              // 注意：如果使用了 organization 参数筛选，可能需要在前端过滤 rows
-              const rows = userResponse.data.rows || [];
-              if (orgData.name || record.code) {
-                // 如果后端不支持 organization 参数，在前端过滤
-                const orgName = orgData.name || record.code;
-                const filteredRows = rows.filter(user => user.owner === orgName);
-                userTotal = filteredRows.length;
-              } else {
-                userTotal = rows.length;
-              }
-            }
-          }
-          userCount = userTotal;
-        } catch (error) {
-          // 如果获取失败，使用列表中的用户数量
-          userCount = record.userCount || 0;
-        }
-      }
+      // 获取用户数量，直接使用后端返回的数据
+      const userCount = orgData.user_count || orgData.userCount || orgData.users_count || record.userCount || '-';
       
       // 转换数据格式
       const companyData = {
@@ -225,7 +151,7 @@ function Companies() {
         name: orgData.display_name || orgData.name,
         code: orgData.name,
         userLimit: orgData.max_user_count === -1 ? '无限制' : orgData.max_user_count,
-        userCount: userCount || 0,
+        userCount: userCount !== undefined && userCount !== null && userCount !== '-' ? userCount : '-',
         status: orgData.blocked ? 'inactive' : 'active',
         blocked: orgData.blocked || false,
         createTime: orgData.created_at || orgData.create_time || '-',
@@ -302,16 +228,6 @@ function Companies() {
       dataIndex: 'name',
       key: 'name',
       width: 200,
-    },
-    {
-      title: '用户数（当前/最大）',
-      key: 'userCount',
-      width: 180,
-      render: (_, record) => (
-        <span>
-          {record.userCount || 0} / {record.userLimit}
-        </span>
-      ),
     },
     {
       title: '状态',
@@ -467,12 +383,6 @@ function Companies() {
           <Descriptions bordered column={2}>
             <Descriptions.Item label="企业名称">
               {viewingCompany.name || viewingCompany.code}
-            </Descriptions.Item>
-            <Descriptions.Item label="最大用户数">
-              {viewingCompany.userLimit}
-            </Descriptions.Item>
-            <Descriptions.Item label="当前用户数">
-              {viewingCompany.userCount}
             </Descriptions.Item>
             <Descriptions.Item label="状态">
               <Tag color={viewingCompany.status === 'active' ? 'green' : 'default'}>

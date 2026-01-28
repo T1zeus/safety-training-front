@@ -85,6 +85,7 @@ class Request {
       const timeoutId = setTimeout(() => controller.abort(), requestConfig.timeout);
 
       // 发起请求
+      // 设置 credentials: 'include' 以携带 Cookie（包括 HttpOnly Cookie）
       const response = await fetch(
         `${requestConfig.baseURL}${requestConfig.url}`,
         {
@@ -92,6 +93,7 @@ class Request {
           headers: requestConfig.headers,
           body: requestConfig.data ? JSON.stringify(requestConfig.data) : undefined,
           signal: controller.signal,
+          credentials: 'include', // 携带 Cookie，包括 HttpOnly Cookie
           ...requestConfig.extraOptions,
         }
       );

@@ -135,7 +135,6 @@ function Exam({ courseId: propCourseId }) {
         }
       }
     } catch (error) {
-      console.error('加载考试信息失败:', error);
       message.error(error.message || '加载考试信息失败');
       setExamData(null);
     } finally {
@@ -207,7 +206,6 @@ function Exam({ courseId: propCourseId }) {
         }));
       }
     } catch (error) {
-      console.error(`加载考试 ${examId} 历史成绩失败:`, error);
       setExamHistoryScores(prev => ({
         ...prev,
         [examId]: {
@@ -283,7 +281,6 @@ function Exam({ courseId: propCourseId }) {
       }
 
       // 先刷新历史记录，确保获取最新的考试记录状态
-      console.log('刷新考试历史记录...');
       await loadHistoryScore(examId);
       
       // 等待状态更新
@@ -296,7 +293,6 @@ function Exam({ courseId: propCourseId }) {
         const ongoingRecord = historyData.records.find(record => record.status === 0);
         
         if (ongoingRecord) {
-          console.log('找到进行中的考试记录:', ongoingRecord.id);
           // 检查考试时间是否还在有效期内
           let canContinue = true;
           const now = new Date();
@@ -323,7 +319,6 @@ function Exam({ courseId: propCourseId }) {
           
           // 如果时间有效，直接跳转到该考试记录
           if (canContinue) {
-            console.log('发现进行中的考试记录，跳转到:', ongoingRecord.id);
             navigate(`/exam/record/${ongoingRecord.id}/taking`);
             return;
           }
@@ -332,12 +327,9 @@ function Exam({ courseId: propCourseId }) {
 
       // 允许用户多次尝试，不限制尝试次数
       // 如果没有进行中的记录或时间已过期，创建新的考试记录
-      console.log('创建新的考试记录');
       const response = await examRecordService.startExam({
         exam_id: examId,
       });
-      
-      console.log('开始考试接口返回:', response);
       
       // 根据 API 文档，POST /api/v1/exam-record/start 返回格式为：
       // { code: 0, message: "string", data: { id: "string", paper_snapshot: { exam, questions } } }
@@ -358,16 +350,11 @@ function Exam({ courseId: propCourseId }) {
       
       if (recordId) {
         // 跳转到考试答题页面
-        console.log('跳转到考试答题页面，记录ID:', recordId);
         navigate(`/exam/record/${recordId}/taking`);
       } else {
-        console.error('无法获取考试记录ID，完整响应:', JSON.stringify(response, null, 2));
-        message.error('开始考试失败：无法获取考试记录ID，请查看控制台日志');
+        message.error('开始考试失败：无法获取考试记录ID');
       }
     } catch (error) {
-      console.error('开始考试失败，错误详情:', error);
-      console.error('错误对象:', error);
-      console.error('错误响应:', error.response || error.data || error);
       
       // 检查是否是"存在进行中的考试"的错误
       let errorMessage = '开始考试失败，请重试';
@@ -418,8 +405,6 @@ function Exam({ courseId: propCourseId }) {
       
       // 如果是"存在进行中的考试"错误，尝试查找并跳转
       if (isOngoingExamError) {
-        console.log('检测到"存在进行中的考试"错误，尝试查找进行中的记录...');
-        
         // 先检查错误响应中是否包含进行中的考试记录ID
         let ongoingRecordId = null;
         if (error.data && error.data.data) {
@@ -436,7 +421,6 @@ function Exam({ courseId: propCourseId }) {
         
         // 如果从错误响应中找到了记录ID，直接跳转
         if (ongoingRecordId) {
-          console.log('从错误响应中找到进行中的考试记录ID，跳转:', ongoingRecordId);
           navigate(`/exam/record/${ongoingRecordId}/taking`);
           return;
         }
@@ -456,13 +440,10 @@ function Exam({ courseId: propCourseId }) {
             records = myRecordsResponse.data.rows || myRecordsResponse.data.data || myRecordsResponse.data.items || [];
           }
           
-          console.log('获取到的考试记录列表:', records);
-          
           // 查找进行中的考试记录（status = 0）
           const ongoingRecord = records.find(record => record.status === 0);
           
           if (ongoingRecord) {
-            console.log('找到进行中的考试记录，自动跳转:', ongoingRecord.id);
             // 检查考试时间是否还在有效期内
             const exam = exams.find(e => e.id === examId);
             if (exam) {
@@ -499,11 +480,9 @@ function Exam({ courseId: propCourseId }) {
               return;
             }
           } else {
-            console.log('未找到进行中的考试记录');
             message.error('未找到进行中的考试记录，请稍后重试');
           }
         } catch (loadError) {
-          console.error('获取考试记录失败:', loadError);
           // 如果API调用失败，仍然显示原始错误信息
           message.error(errorMessage);
         }
@@ -574,7 +553,6 @@ function Exam({ courseId: propCourseId }) {
               });
             }
           } catch (questionsError) {
-            console.warn('加载考试题目详情失败，使用原始数据:', questionsError);
             // 如果加载失败，继续使用原始数据
           }
         }
@@ -582,7 +560,6 @@ function Exam({ courseId: propCourseId }) {
       
       setViewingRecord(recordData);
     } catch (error) {
-      console.error('加载考试记录详情失败:', error);
       message.error(error.message || '加载考试记录详情失败');
       setViewingRecord(record);
     } finally {
@@ -659,7 +636,6 @@ function Exam({ courseId: propCourseId }) {
             header={
               <div className="exam-header-collapse">
                 <span className="exam-title-text">{exam.title}</span>
-                <span className="exam-total-score">总分: {exam.totalScore}分。</span>
               </div>
             }
             key="1"

@@ -139,7 +139,6 @@ function CourseDetail() {
       // 加载章节
       await loadChapters(courseId);
     } catch (error) {
-      console.error('加载课程详情失败:', error);
       message.error(error.message || '加载课程详情失败');
       setCourse(null);
     } finally {
@@ -173,7 +172,6 @@ function CourseDetail() {
       
       // 统计和列表构建由useEffect自动处理
     } catch (error) {
-      console.error('加载章节列表失败:', error);
       message.error(error.message || '加载章节列表失败');
       setChapters([]);
     }
@@ -205,7 +203,6 @@ function CourseDetail() {
         await loadResources(lesson.id);
       }
     } catch (error) {
-      console.error('加载课时列表失败:', error);
       message.error(error.message || '加载课时列表失败');
       setLessons(prev => ({
         ...prev,
@@ -235,7 +232,6 @@ function CourseDetail() {
         [lessonId]: responseData,
       }));
     } catch (error) {
-      console.error('加载资源列表失败:', error);
       message.error(error.message || '加载资源列表失败');
       setResources(prev => ({
         ...prev,
@@ -294,7 +290,6 @@ function CourseDetail() {
 
       setResourceProgress(progressMap);
     } catch (error) {
-      console.error('加载资源进度失败:', error);
       // 静默处理错误，不影响页面显示
     }
   };

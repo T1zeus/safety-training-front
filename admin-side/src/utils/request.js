@@ -88,6 +88,7 @@ class Request {
       const fullUrl = `${requestConfig.baseURL}${requestConfig.url}`;
       
       // 发起请求
+      // 设置 credentials: 'include' 以携带 Cookie（包括 HttpOnly Cookie）
       const response = await fetch(
         fullUrl,
         {
@@ -95,6 +96,7 @@ class Request {
           headers: requestConfig.headers,
           body: requestConfig.data ? JSON.stringify(requestConfig.data) : undefined,
           signal: controller.signal,
+          credentials: 'include', // 携带 Cookie，包括 HttpOnly Cookie
           ...requestConfig.extraOptions,
         }
       );

@@ -118,7 +118,6 @@ function MainLayout({ children }) {
           // 调用后端 logout 接口，实现应用平台、安全培训系统、鉴权网关的统一登出
           await authService.logout();
         } catch (error) {
-          console.error('退出登录失败:', error);
           // 即使调用失败，也清除本地token
         } finally {
           // 清除所有认证信息

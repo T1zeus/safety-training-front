@@ -43,7 +43,6 @@ function LearningRecord() {
       const userName = userInfo.name || userInfo.username || '';
       
       if (!userName) {
-        console.warn('无法获取当前用户名');
         setRecords([]);
         return;
       }

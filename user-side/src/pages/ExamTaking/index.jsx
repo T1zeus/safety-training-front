@@ -145,7 +145,6 @@ function ExamTaking() {
         }
       }
     } catch (error) {
-      console.error('加载已保存答案失败:', error);
     }
   };
 
@@ -221,7 +220,6 @@ function ExamTaking() {
             questionResults,
           });
         } catch (error) {
-          console.error('加载考试答案失败:', error);
           // 如果加载失败，使用空结果
           setExamResult({
             totalScore: recordData.score || 0,
@@ -282,7 +280,6 @@ function ExamTaking() {
         }
       }
     } catch (error) {
-      console.error('加载考试记录失败:', error);
       message.error(error.message || '加载考试记录失败');
       setExamRecord(null);
     } finally {
@@ -314,7 +311,6 @@ function ExamTaking() {
       setExamData(examDataObj);
       return examInfo; // 返回原始数据用于计算剩余时间
     } catch (error) {
-      console.error('加载考试信息失败:', error);
       message.error(error.message || '加载考试信息失败');
       setExamData(null);
       return null;
@@ -405,7 +401,6 @@ function ExamTaking() {
         setShuffledQuestions(finalQuestions);
       }
     } catch (error) {
-      console.error('加载题目失败:', error);
       message.error(error.message || '加载题目失败');
       setShuffledQuestions([]);
     }
@@ -667,7 +662,6 @@ function ExamTaking() {
       
       message.success('答案已保存');
     } catch (error) {
-      console.error('保存答案失败:', error);
       message.error('保存答案失败');
     }
   };
@@ -785,7 +779,6 @@ function ExamTaking() {
             highestScore = saved.highestScore;
           }
         } catch (error) {
-          console.error('读取历史成绩失败:', error);
         }
       }
 
@@ -844,7 +837,6 @@ function ExamTaking() {
           setExamRecord(updatedRecord);
         }
       } catch (error) {
-        console.warn('获取更新后的考试记录失败，使用提交返回的数据:', error);
       }
       
       // 计算分数（用于显示，但优先使用后端返回的分数）
@@ -913,7 +905,6 @@ function ExamTaking() {
               }
             }
           } catch (error) {
-            console.error('检查批阅状态失败:', error);
           }
         }, 2000);
       } else {
@@ -932,7 +923,6 @@ function ExamTaking() {
         }
       }));
     } catch (error) {
-      console.error('提交考试失败:', error);
       message.error('提交考试失败，请重试');
     } finally {
       setLoading(false);

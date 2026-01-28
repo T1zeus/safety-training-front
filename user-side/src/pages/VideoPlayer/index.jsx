@@ -91,7 +91,7 @@ const VideoPlayer = () => {
         try {
           playerInstance.current.dispose();
         } catch (e) {
-          console.error('销毁播放器失败:', e);
+          // 销毁播放器失败，静默处理
         }
         playerInstance.current = null;
       }
@@ -112,12 +112,12 @@ const VideoPlayer = () => {
               lesson_id: currentLesson.id,
               resource_id: currentResource.id,
               current_position: currentTime,
-            }).catch(err => {
-              console.error('离开页面时心跳上报失败:', err);
+            }).catch(() => {
+              // 离开页面时心跳上报失败，静默处理
             });
           }
         } catch (error) {
-          console.error('离开页面时获取播放位置失败:', error);
+          // 离开页面时获取播放位置失败，静默处理
         }
       }
       
@@ -125,7 +125,7 @@ const VideoPlayer = () => {
         try {
           playerInstance.current.dispose();
         } catch (e) {
-          console.error('清理播放器失败:', e);
+          // 清理播放器失败，静默处理
         }
         playerInstance.current = null;
       }
@@ -168,16 +168,12 @@ const VideoPlayer = () => {
       // 先加载课时信息（在获取播放凭证之前，确保课时数据可用）
       if (lessonId) {
         try {
-          console.log('[目录加载] 开始加载课时和课程信息，lessonId:', lessonId);
           await loadLessonAndCourse(lessonId);
-          console.log('[目录加载] 课时和课程信息加载完成');
         } catch (error) {
-          console.error('[目录加载] 加载课时和课程信息失败:', error);
           // 不静默处理，让用户知道目录加载失败
           message.warning('目录加载失败，可能无法显示课程目录');
         }
       } else {
-        console.warn('[目录加载] 无法获取课时ID，无法加载目录');
         message.warning('无法获取课时信息，目录功能可能无法正常使用');
       }
       
@@ -185,37 +181,24 @@ const VideoPlayer = () => {
       // 这样可以确保 currentResource 状态包含播放凭证，避免播放器初始化时找不到凭证
       if (resourceData.source_id && resourceData.type === 1) {
         try {
-          console.log('📦 [播放凭证] 开始获取视频播放凭证，source_id:', resourceData.source_id);
           const playAuthResponse = await resourceService.getVideoPlayAuth(resourceData.source_id);
-          console.log('📦 [播放凭证] 播放凭证API响应:', playAuthResponse);
           
           // 根据 API 文档，返回格式：{ code, message, data: { play_auth } }
           if (playAuthResponse.data && playAuthResponse.data.play_auth) {
             // 将播放凭证保存到资源数据中
             resourceData.playAuth = playAuthResponse.data.play_auth;
-            console.log('✅ [播放凭证] 播放凭证已获取并保存到资源数据');
           } else if (playAuthResponse.data) {
             // 兼容其他可能的返回格式
             resourceData.playAuth = playAuthResponse.data.playAuth || playAuthResponse.data.play_auth || playAuthResponse.data;
-            console.log('✅ [播放凭证] 播放凭证已获取并保存（兼容格式）');
-          } else {
-            console.warn('⚠️ [播放凭证] 播放凭证响应中没有 data 字段');
           }
         } catch (error) {
-          console.error('❌ [播放凭证] 获取视频播放凭证失败:', error);
-          console.error('❌ [播放凭证] 错误详情:', {
-            message: error.message,
-            status: error.status,
-            statusText: error.statusText,
-            data: error.data,
-          });
+          // 获取视频播放凭证失败，静默处理
           const errorMessage = error.data?.message || '获取视频播放凭证失败';
           message.warning(`获取视频播放凭证失败: ${errorMessage}。视频可能尚未完成处理，请稍后再试。`);
         }
       }
       
       // 设置资源数据（包含播放凭证，如果已获取）
-      console.log('📦 [资源] 设置 currentResource，包含 playAuth:', !!resourceData.playAuth);
       setCurrentResource(resourceData);
       
       // 查询学习记录（如果有课时ID和资源ID）
@@ -223,7 +206,6 @@ const VideoPlayer = () => {
         await loadLearningRecord(lessonId, resourceData.id);
       }
     } catch (error) {
-      console.error('加载资源详情失败:', error);
       message.error(error.message || '加载资源详情失败');
       setCurrentResource(null);
     } finally {
@@ -233,61 +215,42 @@ const VideoPlayer = () => {
 
   const loadLessonAndCourse = async (lessonId) => {
     if (!lessonId) {
-      console.warn('[目录加载] lessonId 为空，无法加载');
       return;
     }
     
     try {
-      console.log('[目录加载] 加载课时详情，lessonId:', lessonId);
       // 加载课时详情
       const lessonResponse = await lessonService.getLessonDetail(lessonId);
       const lessonData = lessonResponse.data;
       
       if (!lessonData) {
-        console.error('[目录加载] 课时数据为空');
         message.error('课时不存在');
         return;
       }
 
-      console.log('[目录加载] 课时详情加载成功:', lessonData.title);
       setCurrentLesson(lessonData);
 
       const chapterId = lessonData.chapter_id;
-      console.log('[目录加载] 章节ID:', chapterId);
       if (chapterId) {
         // 加载章节详情
         const chapterResponse = await chapterService.getChapterDetail(chapterId);
         const chapterData = chapterResponse.data;
         
         if (!chapterData) {
-          console.error('[目录加载] 章节数据为空');
           message.error('章节不存在');
           return;
         }
 
-        console.log('[目录加载] 章节详情加载成功:', chapterData.title);
         setCurrentChapter(chapterData);
 
         const courseId = chapterData.course_id;
-        console.log('[目录加载] 课程ID:', courseId);
         if (courseId) {
           setCurrentCourseId(courseId);
           // 加载课程详情和完整结构
-          console.log('[目录加载] 开始加载课程结构');
           await loadCourseStructure(courseId);
-        } else {
-          console.warn('[目录加载] 章节数据中没有 course_id');
         }
-      } else {
-        console.warn('[目录加载] 课时数据中没有 chapter_id');
       }
     } catch (error) {
-      console.error('[目录加载] 加载课时和课程信息失败:', error);
-      console.error('[目录加载] 错误详情:', {
-        message: error.message,
-        status: error.status,
-        data: error.data,
-      });
       message.error(error.message || '加载课时和课程信息失败');
       setCurrentLesson(null);
       setCurrentChapter(null);
@@ -352,23 +315,18 @@ const VideoPlayer = () => {
   };
 
   const loadCourseStructure = async (courseId) => {
-    console.log('[目录加载] loadCourseStructure 开始，courseId:', courseId);
     setDirectoryLoading(true); // 开始加载目录
     try {
       // 加载课程详情
-      console.log('[目录加载] 加载课程详情');
       const courseResponse = await courseService.getCourseDetail(courseId);
       const courseData = courseResponse.data;
       if (!courseData) {
-        console.error('[目录加载] 课程数据为空');
         message.error('课程不存在');
         return;
       }
-      console.log('[目录加载] 课程详情加载成功:', courseData.title);
       setCourseInfo(courseData);
 
       // 加载章节
-      console.log('[目录加载] 加载章节列表');
       const chaptersResponse = await chapterService.getChapterList({
         course_id: courseId,
         all: true,
@@ -383,45 +341,26 @@ const VideoPlayer = () => {
         chaptersData = chaptersResponse.data.rows || chaptersResponse.data.data || chaptersResponse.data.items || [];
       }
 
-      console.log('[目录加载] 章节列表加载成功，数量:', chaptersData.length, chaptersData);
       setChapters(chaptersData);
 
       // 加载每个章节的课时和资源
-      console.log('[目录加载] 开始加载课时和资源');
       for (const chapter of chaptersData) {
-        console.log('[目录加载] 加载章节的课时，chapterId:', chapter.id, 'title:', chapter.title);
         await loadLessonsForChapter(chapter.id);
       }
       
-      console.log('[目录加载] 所有课时和资源加载完成');
-      console.log('[目录加载] 当前状态:', {
-        chapters: chapters.length,
-        lessons: Object.keys(lessons).length,
-        resources: Object.keys(resources).length,
-      });
-      
       // 所有数据加载完成后，加载进度信息
       await loadAllResourceProgress();
-      console.log('[目录加载] 进度信息加载完成');
     } catch (error) {
-      console.error('[目录加载] 加载课程结构失败:', error);
-      console.error('[目录加载] 错误详情:', {
-        message: error.message,
-        status: error.status,
-        data: error.data,
-      });
       message.error(error.message || '加载课程结构失败');
       setCourseInfo(null);
       setChapters([]);
     } finally {
       setDirectoryLoading(false); // 目录加载完成
-      console.log('[目录加载] loadCourseStructure 完成');
     }
   };
 
   const loadLessonsForChapter = async (chapterId) => {
     try {
-      console.log('[目录加载] 加载课时列表，chapterId:', chapterId);
       const response = await lessonService.getLessonList({
         chapter_id: chapterId,
         all: true,
@@ -436,7 +375,6 @@ const VideoPlayer = () => {
         lessonsData = response.data.rows || response.data.data || response.data.items || [];
       }
 
-      console.log('[目录加载] 课时列表加载成功，数量:', lessonsData.length, lessonsData);
       setLessons(prev => ({
         ...prev,
         [chapterId]: lessonsData,
@@ -444,17 +382,9 @@ const VideoPlayer = () => {
 
       // 加载每个课时的资源
       for (const lesson of lessonsData) {
-        console.log('[目录加载] 加载课时的资源，lessonId:', lesson.id, 'title:', lesson.title);
         await loadResourcesForLesson(lesson.id);
       }
     } catch (error) {
-      console.error('[目录加载] 加载课时列表失败:', error);
-      console.error('[目录加载] 错误详情:', {
-        chapterId,
-        message: error.message,
-        status: error.status,
-        data: error.data,
-      });
       message.error(error.message || '加载课时列表失败');
       setLessons(prev => ({
         ...prev,
@@ -465,7 +395,6 @@ const VideoPlayer = () => {
 
   const loadResourcesForLesson = async (lessonId) => {
     try {
-      console.log('[目录加载] 加载资源列表，lessonId:', lessonId);
       const response = await resourceService.getResourceList({
         related_type: 'lesson',
         related_id: lessonId,
@@ -480,19 +409,11 @@ const VideoPlayer = () => {
         resourcesData = response.data.rows || response.data.data || response.data.items || [];
       }
 
-      console.log('[目录加载] 资源列表加载成功，数量:', resourcesData.length, resourcesData);
       setResources(prev => ({
         ...prev,
         [lessonId]: resourcesData,
       }));
     } catch (error) {
-      console.error('[目录加载] 加载资源列表失败:', error);
-      console.error('[目录加载] 错误详情:', {
-        lessonId,
-        message: error.message,
-        status: error.status,
-        data: error.data,
-      });
       message.error(error.message || '加载资源列表失败');
       setResources(prev => ({
         ...prev,
@@ -550,7 +471,6 @@ const VideoPlayer = () => {
 
       setResourceProgress(progressMap);
     } catch (error) {
-      console.error('加载资源进度失败:', error);
       // 静默处理错误，不影响页面显示
     }
   };
@@ -572,7 +492,6 @@ const VideoPlayer = () => {
           setLastProgress(0);
         }
       } catch (error) {
-        console.error('解析进度数据失败:', error);
         setLastProgress(0);
       }
     } else {
@@ -583,7 +502,6 @@ const VideoPlayer = () => {
   const loadScript = () => {
     // 确保 DOM 元素存在
     if (!playerRef.current && !document.getElementById('player-container')) {
-      console.warn('播放器容器尚未准备好，延迟初始化');
       setTimeout(() => {
         loadScript();
       }, 100);
@@ -620,7 +538,6 @@ const VideoPlayer = () => {
       }, 100);
     };
     script.onerror = () => {
-      console.error('加载 Aliplayer 脚本失败');
       message.error('加载播放器失败，请刷新页面重试');
     };
     document.head.appendChild(script);
@@ -630,7 +547,6 @@ const VideoPlayer = () => {
     // 检查必要的条件
     const container = playerRef.current || document.getElementById('player-container');
     if (!container) {
-      console.warn('播放器容器不存在，延迟初始化');
       setTimeout(() => {
         initPlayer();
       }, 100);
@@ -638,22 +554,19 @@ const VideoPlayer = () => {
     }
 
     if (playerInstance.current) {
-      console.warn('播放器实例已存在，先销毁');
       try {
         playerInstance.current.dispose();
       } catch (e) {
-        console.error('销毁旧播放器失败:', e);
+        // 销毁旧播放器失败，静默处理
       }
       playerInstance.current = null;
     }
 
     if (!currentResource || currentResource.type !== 1) {
-      console.warn('当前资源不是视频类型');
       return;
     }
 
     if (!window.Aliplayer) {
-      console.warn('Aliplayer 未加载，延迟初始化');
       setTimeout(() => {
         initPlayer();
       }, 100);
@@ -669,20 +582,10 @@ const VideoPlayer = () => {
       // 如果有 source_id 和播放凭证，使用阿里云 VOD 播放方式
       videoVid = currentResource.source_id;
       videoPlayAuth = currentResource.playAuth; // playAuth 是字符串
-      console.log('✅ [播放器] 使用阿里云 VOD 播放，vid:', videoVid, 'hasPlayAuth:', !!videoPlayAuth);
     } else if (currentResource.source_id) {
       // 如果没有播放凭证但有 source_id，说明获取播放凭证失败了或还在加载中
-      console.warn('⚠️ [播放器] 有 source_id 但没有播放凭证，无法播放视频');
-      console.warn('⚠️ [播放器] currentResource 状态:', {
-        source_id: currentResource.source_id,
-        playAuth: currentResource.playAuth,
-        type: currentResource.type,
-      });
       message.warning('无法获取视频播放凭证，视频可能尚未完成处理，请稍后再试');
       return; // 不初始化播放器
-    } else {
-      // 默认地址（用于测试）
-      console.warn('⚠️ [播放器] 使用默认测试视频地址');
     }
 
     try {
@@ -706,31 +609,17 @@ const VideoPlayer = () => {
         playerConfig.playauth = videoPlayAuth;
         // 设置加密类型为1，用于播放私有加密视频
         playerConfig.encryptType = 1;
-        console.log('使用阿里云 VOD 播放配置，encryptType=1');
-      } else {
-        // 使用普通视频地址播放（测试用）
-        playerConfig.source = 'https://www.bugbank.cn/video/blockchain.mp4';
-        console.log('使用默认测试视频地址');
       }
       
       playerInstance.current = new window.Aliplayer(playerConfig, () => {
-        console.log('✅ [播放器] 播放器初始化成功');
-        console.log('✅ [播放器] 播放器配置:', {
-          vid: playerConfig.vid || '无',
-          hasPlayAuth: !!playerConfig.playauth,
-          source: playerConfig.source || '无',
-        });
         disableProgressBar();
-        console.log('📝 [播放器] 设置播放器事件监听...');
         setupPlayerEvents();
         startProgressTracking();
         // 恢复播放位置
         restorePlaybackPosition();
         // 注意：学习记录应该在用户真正开始播放视频时才开始，而不是在播放器初始化时
-        console.log('📝 [播放器] 播放器初始化完成，等待用户开始播放...');
       });
     } catch (error) {
-      console.error('初始化播放器失败:', error);
       message.error('初始化播放器失败，请刷新页面重试');
     }
   };
@@ -767,22 +656,17 @@ const VideoPlayer = () => {
 
   const setupPlayerEvents = () => {
     if (!playerInstance.current) {
-      console.warn('⚠️ [播放器] setupPlayerEvents: playerInstance 为空');
       return;
     }
 
-    console.log('📝 [播放器] 开始设置播放器事件监听器');
-
     // 监听视频准备就绪事件
     playerInstance.current.on('ready', () => {
-      console.log('✅ [播放器] 视频准备就绪事件触发');
       // 视频元数据加载完成后，恢复播放位置
       restorePlaybackPosition();
     });
 
     // 监听视频加载完成事件
     playerInstance.current.on('loadedmetadata', () => {
-      console.log('✅ [播放器] 视频元数据加载完成事件触发');
       // 再次尝试恢复播放位置
       restorePlaybackPosition();
     });
@@ -885,11 +769,11 @@ const VideoPlayer = () => {
             hasRestoredPosition.current = true; // 标记为已恢复
           }
         } catch (e) {
-          console.error('跳转到指定时间失败:', e);
+          // 跳转到指定时间失败，静默处理
         }
       }, 300);
     } catch (error) {
-      console.error('恢复播放位置失败:', error);
+      // 恢复播放位置失败，静默处理
     }
   };
 
@@ -961,12 +845,12 @@ const VideoPlayer = () => {
             lesson_id: currentLesson.id,
             resource_id: currentResource.id,
             current_position: finalTime,
-          }).catch(err => {
-            console.error('视频结束时心跳上报失败:', err);
+          }).catch(() => {
+            // 视频结束时心跳上报失败，静默处理
           });
         }
       } catch (error) {
-        console.error('视频结束时处理失败:', error);
+        // 视频结束时处理失败，静默处理
       }
     }
 
@@ -1155,7 +1039,7 @@ const VideoPlayer = () => {
           </Button>
           {courseInfo && (
             <span className="course-breadcrumb">
-              | {courseInfo.title}
+              {courseInfo.title}
             </span>
           )}
         </div>
@@ -1203,13 +1087,8 @@ const VideoPlayer = () => {
               </div>
             ) : (
               <div className="directory-list">
-                {(() => {
-                  console.log('[目录渲染] 开始渲染目录，chapters:', chapters.length, 'lessons keys:', Object.keys(lessons), 'resources keys:', Object.keys(resources));
-                  return null;
-                })()}
                 {chapters.map((chapter, chapterIndex) => {
                   const chapterLessons = lessons[chapter.id] || [];
-                  console.log('[目录渲染] 章节:', chapter.title, '课时数量:', chapterLessons.length);
                   
                   // 过滤掉没有资源的课时
                   const validLessons = chapterLessons.filter(lesson => {

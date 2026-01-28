@@ -50,9 +50,8 @@ api.useRequestInterceptor(async (config) => {
           pendingRequests = [];
           isRefreshing = false;
           refreshPromise = null;
-          // 清除 token 并跳转登录
-          authService.clearToken();
-          window.location.href = '/login';
+          // 不在这里直接跳转登录，让错误拦截器处理401错误
+          // 这样可以避免在请求拦截器中直接跳转，让错误处理更统一
           throw error;
         });
     }
@@ -110,7 +109,6 @@ api.useResponseInterceptor(async (response) => {
       response.data = responseData;
     } catch (e) {
       // 如果解析失败，保持原样
-      console.warn('响应数据不是有效的 JSON:', responseData);
     }
   }
   
@@ -176,6 +174,17 @@ const errorInterceptor = async (error) => {
         // 获取原始请求配置（从错误对象的 config 字段）
         const originalRequest = error.config;
         
+        // 如果当前请求就是刷新token的请求，说明refresh_token也过期了，直接跳转登录
+        const isTokenRequest = originalRequest && originalRequest.url === '/auth/token';
+        if (isTokenRequest) {
+          authService.clearToken();
+          message.error('登录已过期，请重新登录');
+          setTimeout(() => {
+            window.location.href = '/login';
+          }, 1000);
+          break;
+        }
+        
         // 如果正在刷新，将请求加入队列
         if (isRefreshing) {
           return new Promise((resolve, reject) => {
@@ -207,7 +216,9 @@ const errorInterceptor = async (error) => {
             try {
               isRefreshing = true;
               const response = await authService.refreshToken();
-              if (response.data) {
+              
+              if (response && response.data) {
+                // 保存新的access_token和过期时间
                 authService.saveToken(response.data);
                 
                 // 执行所有挂起的请求
@@ -215,19 +226,31 @@ const errorInterceptor = async (error) => {
                 pendingRequests = [];
                 isRefreshing = false;
                 
-                // 重试当前请求
+                // 重试当前请求，使用新的access_token
                 const token = authService.getToken();
                 if (token) {
                   originalRequest.headers = {
                     ...originalRequest.headers,
                     'Authorization': `Bearer ${token}`,
                   };
+                  // 清除重试标记，允许重试
+                  delete originalRequest._retry;
+                  return api.request(originalRequest);
+                } else {
+                  throw new Error('刷新token后未获取到新的access_token');
                 }
-                return api.request(originalRequest);
+              } else {
+                throw new Error('刷新token响应数据无效');
               }
             } catch (refreshError) {
-              console.error('刷新 token 失败:', refreshError);
               // 刷新失败，清除所有挂起的请求
+              pendingRequests.forEach(callback => {
+                try {
+                  callback();
+                } catch (e) {
+                  // 执行挂起请求失败，静默处理
+                }
+              });
               pendingRequests = [];
               isRefreshing = false;
               // 清除 token 并跳转登录
@@ -236,10 +259,28 @@ const errorInterceptor = async (error) => {
               setTimeout(() => {
                 window.location.href = '/login';
               }, 1000);
-              break;
+              // 抛出错误，让调用方知道请求失败
+              throw refreshError;
             }
+          } else {
+            // 如果已经重试过，说明刷新失败或出现循环，直接跳转登录
+            authService.clearToken();
+            message.error('登录已过期，请重新登录');
+            setTimeout(() => {
+              window.location.href = '/login';
+            }, 1000);
+            throw new Error('刷新token失败，已重试');
           }
+        } else if (!originalRequest) {
+          // 如果没有原始请求配置，无法重试，直接跳转登录
+          authService.clearToken();
+          message.error('登录已过期，请重新登录');
+          setTimeout(() => {
+            window.location.href = '/login';
+          }, 1000);
+          throw new Error('无法重试请求：缺少原始请求配置');
         }
+        // 如果正在刷新中，返回Promise等待刷新完成
         break;
       case 403:
         // 检查是否是订阅相关的错误
@@ -262,23 +303,18 @@ const errorInterceptor = async (error) => {
         }
         break;
       case 404:
-        console.error('请求的资源不存在', errorMessage);
         break;
       case 500:
-        console.error('服务器内部错误，请稍后重试', errorMessage);
         break;
       case 502:
       case 503:
-        console.error('服务暂时不可用，请稍后重试', errorMessage);
         break;
       default:
-        console.error(`请求失败 (${error.status})`, errorMessage);
     }
   } else if (error.message) {
     // 处理业务逻辑错误或其他错误
-    console.error('请求错误:', error.message);
   } else {
-    console.error('网络请求失败，请检查网络连接');
+    // 网络请求失败
   }
   
   throw error;

@@ -105,11 +105,8 @@ function Exams() {
         title: course.title,
       })));
     } catch (error) {
-      console.error('加载课程列表失败:', error);
-      
       // 如果是404错误，可能是后端在没有数据时返回404，视为空数据
       if (error.status === 404) {
-        console.warn('后端返回404，可能是没有课程数据');
         setCourses([]);
         // 404时不显示错误提示，静默处理
       } else {
@@ -141,7 +138,6 @@ function Exams() {
         course_id: courseId,
       })));
     } catch (error) {
-      console.error('加载章节列表失败:', error);
       setChapters([]);
     }
   };
@@ -167,7 +163,6 @@ function Exams() {
         chapter_id: chapterId,
       })));
     } catch (error) {
-      console.error('加载课时列表失败:', error);
       setLessons([]);
     }
   };
@@ -186,8 +181,6 @@ function Exams() {
       
       const response = await tagService.getTagList(params);
       
-      console.log('标签接口返回数据:', response);
-      
       let responseData = [];
       if (Array.isArray(response.data)) {
         responseData = response.data;
@@ -200,11 +193,8 @@ function Exams() {
         name: tag.name,
       }));
       
-      console.log('解析后的标签数据:', tagsData);
-      
       setTags(tagsData);
     } catch (error) {
-      console.error('加载标签列表失败:', error);
       message.error(error.message || '加载标签列表失败');
       setTags([]);
     } finally {
@@ -258,7 +248,6 @@ function Exams() {
       
       setQuestions(responseData);
     } catch (error) {
-      console.error('加载题目列表失败:', error);
       message.error(error.message || '加载题目列表失败');
       setQuestions([]);
     } finally {
@@ -289,8 +278,6 @@ function Exams() {
       // 根据后端文档，使用 GET /exam/{id}/questions 获取考试题目列表
       const response = await examService.getExamQuestions(examId);
       
-      console.log('考试题目接口返回数据:', response);
-      
       let responseData = [];
       if (Array.isArray(response.data)) {
         responseData = response.data;
@@ -317,14 +304,11 @@ function Exams() {
         };
       });
       
-      console.log('解析后的考试题目数据:', responseData);
-      
       setExamQuestions(prev => ({
         ...prev,
         [examId]: responseData,
       }));
     } catch (error) {
-      console.error('加载考试题目列表失败:', error);
       setExamQuestions(prev => ({
         ...prev,
         [examId]: [],
@@ -410,7 +394,6 @@ function Exams() {
         total,
       });
     } catch (error) {
-      console.error('加载考试列表失败:', error);
       message.error(error.message || '加载考试列表失败');
       setExams([]);
       setPagination({
@@ -461,7 +444,6 @@ function Exams() {
       message.success('删除成功');
       loadExams(pagination.current, pagination.pageSize);
     } catch (error) {
-      console.error('删除考试失败:', error);
       message.error(error.message || '删除失败');
     }
   };
@@ -502,7 +484,6 @@ function Exams() {
       setViewingExam(examData);
       await loadExamQuestions(record.id);
     } catch (error) {
-      console.error('加载考试详情失败:', error);
       message.error('加载考试详情失败');
       setViewingExam(record);
       await loadExamQuestions(record.id);
@@ -541,7 +522,6 @@ function Exams() {
       form.resetFields();
       loadExams(pagination.current, pagination.pageSize);
     } catch (error) {
-      console.error('操作失败:', error);
       message.error(error.message || (editingExam ? '更新失败' : '创建失败'));
     }
   };
@@ -554,7 +534,6 @@ function Exams() {
       const totalScore = examDetail.data?.total_score || 100;
       setSelectedExamTotalScore(totalScore);
     } catch (error) {
-      console.error('加载考试详情失败:', error);
       setSelectedExamTotalScore(100); // 默认值
     }
     // 加载标签列表和题目列表
@@ -605,7 +584,6 @@ function Exams() {
       message.success('添加成功');
       await loadExamQuestions(selectedExamId);
     } catch (error) {
-      console.error('添加题目失败:', error);
       message.error(error.message || '添加失败');
     }
   };
@@ -656,7 +634,6 @@ function Exams() {
       message.success(`成功添加 ${newQuestionIds.length} 道题目`);
       await loadExamQuestions(selectedExamId);
     } catch (error) {
-      console.error('批量添加题目失败:', error);
       message.error(error.message || '批量添加失败');
     }
   };
@@ -709,7 +686,6 @@ function Exams() {
       message.success('更新成功');
       await loadExamQuestions(selectedExamId);
     } catch (error) {
-      console.error('更新题目分值失败:', error);
       message.error(error.message || '更新失败');
       // 恢复原值
       await loadExamQuestions(selectedExamId);
@@ -736,7 +712,6 @@ function Exams() {
       message.success('移除成功');
       await loadExamQuestions(selectedExamId);
     } catch (error) {
-      console.error('移除题目失败:', error);
       message.error(error.message || '移除失败');
     }
   };

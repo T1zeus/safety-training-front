@@ -60,13 +60,11 @@ function Home() {
       }));
 
       setCategories(categoriesData);
-      console.log('📚 加载的分类列表:', categoriesData);
       // 加载每个分类的课程
       for (const category of categoriesData) {
         await loadCoursesForCategory(category.id);
       }
     } catch (error) {
-      console.error('加载分类列表失败:', error);
       message.error(error.message || '加载分类列表失败');
       setCategories([]);
     } finally {
@@ -133,14 +131,11 @@ function Home() {
         ...prev,
         [categoryId]: coursesData,
       }));
-      console.log(`📦 分类 ${categoryId} 的课程:`, coursesData);
       // 不再在首页加载课程的详细统计信息，改为按需加载
     } catch (error) {
-      console.error(`加载分类 ${categoryId} 的课程列表失败:`, error);
       
       // 如果是404错误，可能是后端在没有数据时返回404，视为空数据
       if (error.status === 404) {
-        console.warn(`后端返回404，分类 ${categoryId} 可能没有课程数据`);
         setCoursesByCategory(prev => ({
           ...prev,
           [categoryId]: [],

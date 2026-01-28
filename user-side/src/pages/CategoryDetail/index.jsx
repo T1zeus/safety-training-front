@@ -60,7 +60,6 @@ function CategoryDetail() {
             name: categoryData.name,
           });
         } catch (error) {
-          console.error('加载分类详情失败:', error);
           // 如果获取失败，使用 URL 参数和 state 中的信息
           if (categoryName) {
             setCategory({ id: categoryId, name: categoryName });
@@ -71,7 +70,6 @@ function CategoryDetail() {
       // 加载该分类下的所有课程，使用实际的分类 ID
       await loadCourses(actualCategoryId);
     } catch (error) {
-      console.error('加载分类数据失败:', error);
       message.error('加载分类数据失败');
     } finally {
       setLoading(false);
@@ -148,11 +146,9 @@ function CategoryDetail() {
       setCourses(coursesData);
       // 不再在分类详情页加载课程的详细统计信息，改为按需加载
     } catch (error) {
-      console.error('加载课程列表失败:', error);
       
       // 如果是404错误，可能是后端在没有数据时返回404，视为空数据
       if (error.status === 404) {
-        console.warn('后端返回404，可能是没有课程数据');
         setCourses([]);
         // 404时不显示错误提示，静默处理
       } else {

@@ -69,11 +69,11 @@ function Employees() {
   const loadUsers = async (page = 1, pageSize = 10) => {
     setLoading(true);
     try {
-      // 根据组织获取用户列表
+      // 根据组织获取用户列表，使用 owner 参数（根据 API 文档）
       const response = await userService.getUserList({
         page,
         page_size: pageSize,
-        organization: organizationName, // 如果后端支持按组织筛选
+        owner: organizationName, // 使用 owner 参数按组织筛选
       });
       
       // 处理响应数据 - 根据 API 文档，响应格式为 { page_info: {...}, rows: [...] }
@@ -84,11 +84,27 @@ function Employees() {
         // 根据 API 文档，响应结构为 { page_info: { page, page_size, total, page_count }, rows: [...] }
         responseData = response.data.rows || [];
         
+        // 如果后端不支持 owner 参数筛选，在前端过滤数据
+        if (organizationName) {
+          responseData = responseData.filter(user => {
+            const userOwner = user.owner || user.organization;
+            return userOwner === organizationName;
+          });
+        }
+        
         // 从 page_info 获取总数
         if (response.data.page_info && response.data.page_info.total !== undefined) {
+          // 如果后端支持 owner 参数筛选，直接使用 page_info.total
+          // 如果不支持，需要重新计算过滤后的总数
           total = response.data.page_info.total;
+          // 如果过滤后数据量变化，说明后端不支持筛选，使用过滤后的数量
+          if (organizationName && responseData.length !== response.data.page_info.total) {
+            // 需要重新获取总数，或者使用过滤后的数量
+            // 这里先使用过滤后的数量，如果需要准确的分页，需要后端支持 owner 参数
+            total = responseData.length;
+          }
         } else {
-          // 如果没有 page_info，使用 rows 的长度作为总数（兼容处理）
+          // 如果没有 page_info，使用过滤后的 rows 的长度作为总数
           total = responseData.length || 0;
         }
       }
@@ -148,16 +164,12 @@ function Employees() {
       const userData = response.data || {};
       
       form.setFieldsValue({
-        username: userData.name || record.username,
-        name: userData.display_name || userData.name || record.name,
         blocked: userData.blocked || record.status === 'inactive',
       });
       setModalVisible(true);
     } catch (error) {
       // 如果获取详情失败，使用列表中的数据
       form.setFieldsValue({
-        username: record.username,
-        name: record.name,
         blocked: record.status === 'inactive',
       });
       setModalVisible(true);
@@ -171,9 +183,7 @@ function Employees() {
 
   const handleSubmit = async (values) => {
     try {
-      // 根据 API 文档，只支持更新用户（blocked 字段）
       if (!editingUser) {
-        message.warning('用户创建功能暂不支持，用户将通过 OAuth2 登录时自动创建');
         return;
       }
       
@@ -360,7 +370,7 @@ function Employees() {
         onOk={() => form.submit()}
         okText="确认"
         cancelText="取消"
-        width={600}
+        width={500}
       >
         <Form
           form={form}
@@ -368,31 +378,12 @@ function Employees() {
           onFinish={handleSubmit}
         >
           <Form.Item
-            name="username"
-            label="用户名"
-            rules={[{ required: true, message: '请输入用户名' }]}
-          >
-            <Input placeholder="请输入用户名" disabled={true} />
-          </Form.Item>
-          <Form.Item
-            name="name"
-            label="昵称（显示名称）"
-            rules={[{ required: true, message: '请输入昵称' }]}
-          >
-            <Input placeholder="请输入昵称" disabled={true} />
-          </Form.Item>
-          <Form.Item
             name="blocked"
             label="状态"
             valuePropName="checked"
           >
             <Switch checkedChildren="禁用" unCheckedChildren="启用" />
           </Form.Item>
-          <div style={{ padding: '12px', background: '#f5f5f5', borderRadius: 4, marginTop: 16 }}>
-            <p style={{ margin: 0, color: '#666', fontSize: '12px' }}>
-              注意：根据 API 文档，只能修改用户的禁用状态（blocked）。用户名和昵称不可修改。
-            </p>
-          </div>
         </Form>
       </Modal>
     </Fragment>

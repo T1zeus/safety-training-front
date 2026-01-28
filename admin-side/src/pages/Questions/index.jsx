@@ -190,7 +190,6 @@ function Questions() {
           total,
         });
     } catch (error) {
-      console.error('加载题目列表失败:', error);
       message.error(error.message || '加载题目列表失败');
       setQuestions([]);
       setPagination({
@@ -384,7 +383,6 @@ function Questions() {
       message.success('删除成功');
       loadQuestions(pagination.current, pagination.pageSize);
     } catch (error) {
-      console.error('删除题目失败:', error);
       message.error(error.message || '删除失败');
     }
   };
@@ -505,24 +503,6 @@ function Questions() {
         params.tag_ids = values.tag_ids;
       }
       
-      // 调试日志：打印发送的数据
-      if (values.type === 1) {
-        console.log('单选题提交数据:', {
-          correct_answer: correctAnswer,
-          correct_answer_type: typeof correctAnswer,
-          original_format: originalCorrectAnswerFormat,
-          options: options,
-          selected_label: String(values.correct_answer),
-          matched_option: options.find(opt => String(opt.label) === String(values.correct_answer)),
-          editingQuestion: editingQuestion ? {
-            id: editingQuestion.id,
-            original_correct_answer: editingQuestion.correctAnswer,
-            original_options: editingQuestion.options
-          } : null,
-          full_params: JSON.parse(JSON.stringify(params)) // 深拷贝避免引用问题
-        });
-      }
-      
       if (editingQuestion) {
         await questionService.updateQuestion(editingQuestion.id, params);
         message.success('更新成功');
@@ -536,7 +516,6 @@ function Questions() {
       setOriginalCorrectAnswerFormat(null); // 重置原始格式
       loadQuestions(pagination.current, pagination.pageSize);
     } catch (error) {
-      console.error('操作失败:', error);
       message.error(error.message || (editingQuestion ? '更新失败' : '创建失败'));
     }
   };

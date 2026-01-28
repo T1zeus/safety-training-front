@@ -20,20 +20,12 @@ import dayjs from 'dayjs';
 
 import './index.less';
 import { learningRecordService } from '../../services/learningRecord';
-import { courseService } from '../../services/course';
-import { chapterService } from '../../services/chapter';
-import { lessonService } from '../../services/lesson';
-import { resourceService } from '../../services/resource';
 import { organizationService } from '../../services/organization';
 
 function LearningRecords() {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
-  const [courseMap, setCourseMap] = useState({}); // { courseId: { title, ... } }
-  const [chapterMap, setChapterMap] = useState({}); // { chapterId: { title, course_id, ... } }
-  const [lessonMap, setLessonMap] = useState({}); // { lessonId: { title, chapter_id, ... } }
-  const [resourceMap, setResourceMap] = useState({}); // { resourceId: { title, ... } }
   const [organizations, setOrganizations] = useState([]); // 组织列表
   
   // 筛选条件
@@ -65,7 +57,6 @@ function LearningRecords() {
       
       setOrganizations(responseData);
     } catch (error) {
-      console.error('加载组织列表失败:', error);
       setOrganizations([]);
     }
   };
@@ -96,6 +87,7 @@ function LearningRecords() {
         responseData = response.data;
       }
       
+      
       // 前端状态筛选
       let filteredData = responseData;
       if (filters.status) {
@@ -112,32 +104,11 @@ function LearningRecords() {
       }
       
       setRecords(filteredData);
-      
-      // 调试：打印学习记录数据结构
-      if (filteredData.length > 0) {
-        console.log('学习记录示例数据:', filteredData[0]);
-        console.log('学习记录所有字段:', Object.keys(filteredData[0]));
-        console.log('用户名字段值:', {
-          user_name: filteredData[0].user_name,
-          username: filteredData[0].username,
-          user: filteredData[0].user,
-          name: filteredData[0].name,
-          userName: filteredData[0].userName,
-        });
-      }
-      
-      // 加载课程、课时、资源的详细信息
-      await loadRecordDetails(filteredData);
     } catch (error) {
-      console.error('加载学习记录失败:', error);
-      
       // 如果是500错误，可能是后端问题，但不影响显示空列表
       // 只在非500错误时显示错误提示
       if (error.status !== 500 && error.response?.status !== 500) {
         message.error(error.message || '加载学习记录失败');
-      } else {
-        // 500错误时静默处理，只显示空列表
-        console.warn('后端返回500错误，显示空列表');
       }
       setRecords([]);
     } finally {
@@ -196,88 +167,6 @@ function LearningRecords() {
     }
   };
 
-  // 加载学习记录的详细信息（课程、课时、资源名称）
-  const loadRecordDetails = async (records) => {
-    const lessonIds = new Set();
-    const resourceIds = new Set();
-    
-    // 收集所有需要加载的ID
-    records.forEach(record => {
-      if (record.lesson_id) lessonIds.add(record.lesson_id);
-      if (record.resource_id) resourceIds.add(record.resource_id);
-    });
-    
-    // 第一步：加载课时信息（课时包含 chapter_id）
-    const lessonMapData = {};
-    const chapterIds = new Set();
-    for (const lessonId of lessonIds) {
-      try {
-        const response = await lessonService.getLessonDetail(lessonId);
-        if (response.data) {
-          lessonMapData[lessonId] = response.data;
-          // 收集章节ID
-          if (response.data.chapter_id) {
-            chapterIds.add(response.data.chapter_id);
-          }
-        }
-      } catch (error) {
-        console.error(`加载课时 ${lessonId} 详情失败:`, error);
-        // 如果加载失败，仍然保留 lessonId，避免后续查找失败
-        lessonMapData[lessonId] = null;
-      }
-    }
-    setLessonMap(lessonMapData);
-    
-    // 第二步：加载章节信息（章节包含 course_id）
-    const chapterMapData = {};
-    const courseIds = new Set();
-    for (const chapterId of chapterIds) {
-      try {
-        const response = await chapterService.getChapterDetail(chapterId);
-        if (response.data) {
-          chapterMapData[chapterId] = response.data;
-          // 收集课程ID
-          if (response.data.course_id) {
-            courseIds.add(response.data.course_id);
-          }
-        }
-      } catch (error) {
-        console.error(`加载章节 ${chapterId} 详情失败:`, error);
-        // 如果加载失败，仍然保留 chapterId，避免后续查找失败
-        chapterMapData[chapterId] = null;
-      }
-    }
-    setChapterMap(chapterMapData);
-    
-    // 第三步：加载课程信息
-    const courseMapData = {};
-    for (const courseId of courseIds) {
-      try {
-        const response = await courseService.getCourseDetail(courseId);
-        if (response.data) {
-          courseMapData[courseId] = response.data;
-        }
-      } catch (error) {
-        console.error(`加载课程 ${courseId} 详情失败:`, error);
-      }
-    }
-    setCourseMap(courseMapData);
-    
-    // 第四步：加载资源信息
-    const resourceMapData = {};
-    for (const resourceId of resourceIds) {
-      try {
-        const response = await resourceService.getResourceDetail(resourceId);
-        if (response.data) {
-          resourceMapData[resourceId] = response.data;
-        }
-      } catch (error) {
-        console.error(`加载资源 ${resourceId} 详情失败:`, error);
-      }
-    }
-    setResourceMap(resourceMapData);
-  };
-
   const getStatusTag = (record) => {
     if (record.completed_at) {
       return <Tag color="success">已完成</Tag>;
@@ -320,25 +209,22 @@ function LearningRecords() {
       width: 200,
       ellipsis: true,
       render: (_, record) => {
-        // 通过 lesson_id -> chapter_id -> course_id 来查找课程
-        if (record.lesson_id) {
-          const lesson = lessonMap[record.lesson_id];
-          if (lesson && lesson.chapter_id) {
-            const chapter = chapterMap[lesson.chapter_id];
-            if (chapter && chapter.course_id) {
-              const course = courseMap[chapter.course_id];
-              if (course && course.title) {
-                return course.title;
-              }
-            }
-          }
+        // 直接使用返回数据中的 course 对象
+        if (record.course) {
+          return record.course.title || record.course.name || '-';
         }
-        // 如果学习记录直接包含 course_id，也尝试使用
-        if (record.course_id) {
-          const course = courseMap[record.course_id];
-          if (course && course.title) {
-            return course.title;
-          }
+        return '-';
+      },
+    },
+    {
+      title: '章节名称',
+      key: 'chapter_name',
+      width: 200,
+      ellipsis: true,
+      render: (_, record) => {
+        // 直接使用返回数据中的 chapter 对象
+        if (record.chapter) {
+          return record.chapter.title || record.chapter.name || '-';
         }
         return '-';
       },
@@ -349,8 +235,11 @@ function LearningRecords() {
       width: 200,
       ellipsis: true,
       render: (_, record) => {
-        const lesson = lessonMap[record.lesson_id];
-        return lesson ? lesson.title : (record.lesson_id || '-');
+        // 直接使用返回数据中的 lesson 对象
+        if (record.lesson) {
+          return record.lesson.title || record.lesson.name || '-';
+        }
+        return record.lesson_id || '-';
       },
     },
     {

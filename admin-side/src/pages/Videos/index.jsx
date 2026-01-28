@@ -134,7 +134,6 @@ function Courses() {
 
       setCategories(categoriesData);
     } catch (error) {
-      console.error('加载分类列表失败:', error);
       message.error(error.message || '加载分类列表失败');
       setCategories([]);
     } finally {
@@ -222,7 +221,6 @@ function Courses() {
         actualPage = maxPage;
         // 如果页码被调整，需要重新加载
         if (actualPage !== page) {
-          console.warn(`页码 ${page} 超出范围，跳转到第 ${actualPage} 页`);
           setLoading(false); // 先结束当前加载
           // 参数顺序：page, pageSize, categoryId, isRetry
           loadCourses(actualPage, pageSize, categoryId, true); // 标记为重试
@@ -236,15 +234,12 @@ function Courses() {
         total,
       });
     } catch (error) {
-      console.error('加载课程列表失败:', error);
       
       // 如果是404错误，可能是后端在没有数据时返回404，或者页码超出范围
       if (error.status === 404) {
-        console.warn('后端返回404，可能是页码超出范围或没有数据');
         
         // 如果请求的不是第一页，尝试跳转到第一页（只重试一次，避免无限递归）
         if (page > 1 && !isRetry) {
-          console.warn(`页码 ${page} 返回404，尝试跳转到第1页`);
           // 先更新分页状态，避免分页组件显示错误的页码
           setPagination(prev => ({
             ...prev,
@@ -305,7 +300,6 @@ function Courses() {
         await loadLessons(chapter.id);
       }
     } catch (error) {
-      console.error('加载章节列表失败:', error);
       message.error(error.message || '加载章节列表失败');
       setChapters([]);
     }
@@ -339,7 +333,6 @@ function Courses() {
         await loadResources(lesson.id);
       }
     } catch (error) {
-      console.error('加载课时列表失败:', error);
       message.error(error.message || '加载课时列表失败');
       setLessons(prev => ({
         ...prev,
@@ -371,7 +364,6 @@ function Courses() {
         [lessonId]: responseData,
       }));
     } catch (error) {
-      console.error('加载资源列表失败:', error);
       message.error(error.message || '加载资源列表失败');
       setResources(prev => ({
         ...prev,
@@ -433,7 +425,6 @@ function Courses() {
             setCoverPreview(null);
           }
         } catch (e) {
-          console.error('获取封面资源详情失败:', e);
           setCoverPreview(null);
         }
       } else {
@@ -441,7 +432,6 @@ function Courses() {
       }
       setModalVisible(true);
     } catch (error) {
-      console.error('获取课程详情失败，使用列表数据:', error);
       // 如果获取详情失败，使用列表中的数据
       const categoryIds = Array.isArray(record.categoryIds) ? record.categoryIds : [];
       form.setFieldsValue({
@@ -463,7 +453,6 @@ function Courses() {
       // 删除后重新加载，保持当前分页和分类筛选（参考题库管理页面的实现）
       loadCourses(pagination.current, pagination.pageSize, selectedCategory);
     } catch (error) {
-      console.error('删除课程失败:', error);
       message.error(error.message || '删除失败');
     }
   };
@@ -500,7 +489,6 @@ function Courses() {
         categoryIds: categoryIds, // 确保使用处理后的分类ID数组
       });
     } catch (error) {
-      console.error('加载课程详情失败:', error);
       message.error('加载课程详情失败');
       setViewingCourse(record);
     } finally {
@@ -541,23 +529,16 @@ function Courses() {
         const uploadAddress = response.data.upload_address;
         const uploadAuth = response.data.upload_auth;
         
-        console.log('上传凭证信息:', {
-          uploadAddress: uploadAddress?.substring(0, 100) + '...',
-          uploadAuth: uploadAuth?.substring(0, 50) + '...',
-        });
-        
         // 解析 uploadAddress 和 uploadAuth（都是 base64 编码的 JSON 字符串）
         if (uploadAddress && uploadAuth) {
           try {
             // 解析 uploadAddress
             const decodedAddress = atob(uploadAddress);
             const addressData = JSON.parse(decodedAddress);
-            console.log('解析后的 uploadAddress:', addressData);
             
             // 解析 uploadAuth
             const decodedAuth = atob(uploadAuth);
             const authData = JSON.parse(decodedAuth);
-            console.log('解析后的 uploadAuth:', authData);
             
             // 提取 OSS 配置信息
             const endpoint = addressData.Endpoint || addressData.endpoint;
@@ -585,7 +566,6 @@ function Courses() {
                 mime: file.type || 'image/jpeg',
               });
               
-              console.log('上传成功:', uploadResult);
               
               // 上传成功，设置封面ID
               form.setFieldsValue({ cover_id: resourceId });
@@ -595,7 +575,6 @@ function Courses() {
             }
           } catch (uploadError) {
             // 上传出错，但仍然创建了资源，设置资源ID
-            console.error('上传到阿里云VOD出错:', uploadError);
             form.setFieldsValue({ cover_id: resourceId });
             message.warning('资源已创建，但图片上传到阿里云VOD出错: ' + (uploadError.message || '未知错误'));
           }
@@ -608,7 +587,6 @@ function Courses() {
         throw new Error('创建资源失败：未返回资源ID');
       }
     } catch (error) {
-      console.error('上传封面失败:', error);
       message.error(error.message || '上传封面失败');
       setCoverFile(null);
       setCoverPreview(null);
@@ -672,11 +650,9 @@ function Courses() {
                   setCoverPreview(resourceDetail.data.url);
                 }
               } catch (e) {
-                console.error('获取更新后的封面资源详情失败:', e);
               }
             }
           } catch (e) {
-            console.error('获取更新后的课程详情失败:', e);
           }
         }
         
@@ -709,7 +685,6 @@ function Courses() {
             });
           } catch (error) {
             // 即使更新资源关联失败，也不影响课程创建成功
-            console.warn('更新封面资源关联关系失败:', error);
           }
         }
         
@@ -723,7 +698,6 @@ function Courses() {
         loadCourses(1, pagination.pageSize, selectedCategory);
       }
     } catch (error) {
-      console.error('操作失败:', error);
       message.error(error.message || (editingCourse ? '更新失败' : '创建失败'));
     }
   };
@@ -736,7 +710,6 @@ function Courses() {
     try {
       await loadChapters(record.id);
     } catch (error) {
-      console.error('加载章节失败:', error);
       message.error('加载章节失败');
     }
   };
@@ -772,7 +745,6 @@ function Courses() {
       setChapterModalVisible(true);
     } catch (error) {
       // 如果获取详情失败，使用列表中的数据
-      console.error('获取章节详情失败，使用列表数据:', error);
       chapterForm.setFieldsValue({
         title: chapter.title,
         description: chapter.description,
@@ -792,7 +764,6 @@ function Courses() {
         await loadChapters(currentCourse.id);
       }
     } catch (error) {
-      console.error('删除章节失败:', error);
       message.error(error.message || '删除失败');
     }
   };
@@ -904,7 +875,6 @@ function Courses() {
         }
       }
     } catch (error) {
-      console.error('操作失败:', error);
       message.error(error.message || (editingChapter ? '更新失败' : '创建失败'));
     }
   };
@@ -944,7 +914,6 @@ function Courses() {
       setLessonModalVisible(true);
     } catch (error) {
       // 如果获取详情失败，使用列表中的数据
-      console.error('获取课时详情失败，使用列表数据:', error);
       lessonForm.setFieldsValue({
         title: lesson.title,
         description: lesson.description,
@@ -955,7 +924,6 @@ function Courses() {
       try {
         await loadResources(lesson.id);
       } catch (resourceError) {
-        console.error('加载资源失败:', resourceError);
       }
       
       setLessonModalVisible(true);
@@ -971,12 +939,10 @@ function Courses() {
           try {
             await resourceService.deleteResource(resource.id);
           } catch (resourceError) {
-            console.error(`删除资源 ${resource.id} 失败:`, resourceError);
             // 继续删除其他资源，不中断流程
           }
         }
       } catch (error) {
-        console.error('删除资源时出错:', error);
         // 继续删除课时，不中断流程
       }
       
@@ -985,7 +951,6 @@ function Courses() {
       message.success('删除成功');
       await loadLessons(chapterId);
     } catch (error) {
-      console.error('删除课时失败:', error);
       message.error(error.message || '删除失败');
     }
   };
@@ -1054,7 +1019,6 @@ function Courses() {
               try {
                 await resourceService.deleteResource(resource.id);
               } catch (resourceError) {
-                console.error(`删除资源 ${resource.id} 失败:`, resourceError);
                 // 继续删除其他资源，不中断流程
               }
             }
@@ -1119,7 +1083,6 @@ function Courses() {
                     throw new Error('上传凭证信息不完整');
                   }
                 } catch (uploadError) {
-                  console.error('上传视频到阿里云VOD出错:', uploadError);
                   message.warning('课时已更新，资源已创建，但视频上传到阿里云VOD出错: ' + (uploadError.message || '未知错误'));
                 }
               } else {
@@ -1127,7 +1090,6 @@ function Courses() {
               }
             }
           } catch (resourceError) {
-            console.error('处理资源失败:', resourceError);
             message.warning('课时已更新，但资源处理失败: ' + (resourceError.message || '未知错误'));
           }
         } else {
@@ -1265,7 +1227,6 @@ function Courses() {
                     throw new Error('上传凭证信息不完整');
                   }
                 } catch (uploadError) {
-                  console.error('上传视频到阿里云VOD出错:', uploadError);
                   message.warning('课时已创建，资源已创建，但视频上传到阿里云VOD出错: ' + (uploadError.message || '未知错误'));
                 }
               } else {
@@ -1273,7 +1234,6 @@ function Courses() {
               }
             }
           } catch (resourceError) {
-            console.error('创建资源失败:', resourceError);
             message.warning('课时创建成功，但资源创建失败: ' + (resourceError.message || '未知错误'));
           }
         } else {
@@ -1287,7 +1247,6 @@ function Courses() {
         await loadLessons(selectedChapterId);
       }
     } catch (error) {
-      console.error('操作失败:', error);
       message.error(error.message || (editingLesson ? '更新失败' : '创建失败'));
     }
   };
@@ -1321,7 +1280,6 @@ function Courses() {
       setResourceModalVisible(true);
     } catch (error) {
       // 如果获取详情失败，仍然打开编辑弹窗
-      console.error('获取资源详情失败:', error);
       setResourceModalVisible(true);
     }
   };
@@ -1332,7 +1290,6 @@ function Courses() {
       message.success('删除成功');
       await loadResources(lessonId);
     } catch (error) {
-      console.error('删除资源失败:', error);
       message.error(error.message || '删除失败');
     }
   };
@@ -1374,7 +1331,6 @@ function Courses() {
           const lessonResponse = await lessonService.getLessonDetail(selectedLessonId);
           resourceTitle = lessonResponse.data?.title || '';
         } catch (error) {
-          console.error('获取课时标题失败:', error);
         }
         
         const createParams = {
@@ -1438,7 +1394,6 @@ function Courses() {
                   },
                 });
                 
-                console.log('视频上传成功:', uploadResult);
                 message.success('视频上传成功');
                 
                 // 重新加载资源列表
@@ -1447,7 +1402,6 @@ function Courses() {
                 throw new Error('上传凭证信息不完整');
               }
             } catch (uploadError) {
-              console.error('上传视频到阿里云VOD出错:', uploadError);
               message.warning('资源已创建，但视频上传到阿里云VOD出错: ' + (uploadError.message || '未知错误'));
             }
           } else {
@@ -1464,7 +1418,6 @@ function Courses() {
         await loadResources(selectedLessonId);
       }
     } catch (error) {
-      console.error('操作失败:', error);
       message.error(error.message || (editingResource ? '更新失败' : '创建失败'));
     }
   };
@@ -2092,7 +2045,6 @@ function Courses() {
                         await loadResources(editingLesson.id);
                         message.success('视频资源已删除');
                       } catch (error) {
-                        console.error('删除资源失败:', error);
                         message.error('删除资源失败: ' + (error.message || '未知错误'));
                       }
                     }}
