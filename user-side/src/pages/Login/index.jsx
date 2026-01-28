@@ -62,17 +62,6 @@ function Login() {
       return;
     }
 
-    // 检查是否有有效的 token，如果有则直接跳转到首页
-    const token = authService.getToken();
-    const isExpired = authService.isTokenExpired();
-    
-    if (token && !isExpired) {
-      // 已有有效 token，直接跳转到首页
-      const from = location.state?.from?.pathname || '/';
-      navigate(from, { replace: true });
-      return;
-    }
-
     // 尝试从多个来源获取企业标识：
     // 1. URL 参数（从后端重定向传递）
     // 2. sessionStorage（从应用大平台传递，跨域可能无法共享）
@@ -81,6 +70,24 @@ function Login() {
     const lastOrganization = localStorage.getItem('last_organization');
     const finalOrganization = organizationFromUrl || appOrganization || lastOrganization;
     
+    // 如果从应用大平台跳转过来（有新的 organization 参数），清除旧的登录信息
+    // 直接信任应用大平台传递的参数，不再验证组织是否匹配
+    if (organizationFromUrl || appOrganization) {
+      // 清除旧的登录信息，强制使用应用大平台传递的组织参数重新登录
+      authService.clearToken();
+    }
+    
+    // 检查是否有有效的 token，如果没有新的组织参数，直接跳转到首页
+    const token = authService.getToken();
+    const isExpired = authService.isTokenExpired();
+    
+    // 如果没有新的组织参数，且有有效 token，直接跳转
+    if (token && !isExpired && !finalOrganization) {
+      const from = location.state?.from?.pathname || '/';
+      navigate(from, { replace: true });
+      return;
+    }
+    
     // 如果从任何来源获取到了企业标识，立即自动触发登录
     if (finalOrganization && finalOrganization.trim()) {
       const orgName = finalOrganization.trim();
@@ -88,17 +95,19 @@ function Login() {
       // 保存企业标识到 localStorage
       localStorage.setItem('last_organization', orgName);
       
-      // 清除 sessionStorage 中的企业标识（已使用）
-      if (appOrganization) {
-        sessionStorage.removeItem('app_organization');
-      }
+      // 注意：不要在这里清除 sessionStorage 中的 app_organization
+      // 因为如果从应用大平台跳转，可能还没有完成 OAuth2 授权流程
+      // 需要在 OAuth2 回调处理时才能清除
       
+      // 从应用大平台跳转时，已经清除了旧的登录信息，直接使用新的组织参数登录
       // 跳转到 OAuth2 授权端点
       // 确保 redirect_uri 包含 organization 参数，这样回调时还能获取到
       const redirectUri = `${window.location.origin}/login?organization=${encodeURIComponent(orgName)}`;
       const authorizeUrl = authService.getAuthorizeUrl({
         client_id: orgName,
         redirect_uri: redirectUri,
+        // 从应用大平台跳转时，强制重新登录以确保使用正确的账号
+        prompt: 'login',
       });
       
       // 立即跳转到授权页面
@@ -119,8 +128,14 @@ function Login() {
         // Token 已过期，清除所有认证信息
         authService.clearToken();
       }
+      
+      // 如果从应用大平台跳转过来（有 organization 参数），清除旧的登录信息
+      // 直接信任应用大平台传递的参数，不再验证组织是否匹配
+      if (organizationFromUrl) {
+        authService.clearToken();
+      }
     }
-  }, [code]);
+  }, [code, organizationFromUrl]);
 
   // 处理 OAuth2 回调
   useEffect(() => {
@@ -169,6 +184,20 @@ function Login() {
         // 清除保存的 state（如果存在）
         sessionStorage.removeItem('oauth_state');
         localStorage.removeItem('oauth_state');
+        
+        // 如果 URL 中没有 organization 参数，尝试从 sessionStorage 获取
+        // 这是为了支持从应用大平台跳转时，后端可能没有在回调 URL 中保留 organization 参数
+        let finalOrganization = organizationFromUrl;
+        if (!finalOrganization) {
+          const appOrganization = sessionStorage.getItem('app_organization');
+          if (appOrganization) {
+            finalOrganization = appOrganization;
+            // 更新 URL 参数，确保后续逻辑能正确获取
+            const newUrl = new URL(window.location.href);
+            newUrl.searchParams.set('organization', appOrganization);
+            window.history.replaceState({}, '', newUrl.toString());
+          }
+        }
 
         try {
           // 使用授权码换取 token
@@ -184,6 +213,9 @@ function Login() {
           const tokenData = response.data;
           
           if (tokenData && (tokenData.access_token || tokenData.accessToken)) {
+            // 在保存 token 之前，先清除旧的登录信息，确保使用新账号
+            authService.clearToken();
+            
             authService.saveToken(tokenData);
             
             // 获取用户信息（如果后端返回）
@@ -197,6 +229,15 @@ function Login() {
                          tokenData.user_info.is_admin === 'true' || 
                          tokenData.user_info.is_admin === '1',
               };
+              
+              // 如果从应用大平台传递了 organization 参数，保存它供后续使用
+              // 不再验证组织是否匹配，直接信任应用大平台传递的参数
+              if (finalOrganization) {
+                const orgName = finalOrganization.trim();
+                if (orgName && orgName !== 'built-in') {
+                  localStorage.setItem('last_organization', orgName);
+                }
+              }
               
               authService.saveUserInfo(userInfo);
               // 保存企业标识到 localStorage，供下次使用
@@ -261,6 +302,15 @@ function Login() {
                       ...userDetailResponse.data,
                     };
                     
+                    // 如果从应用大平台传递了 organization 参数，保存它供后续使用
+                    // 不再验证组织是否匹配，直接信任应用大平台传递的参数
+                    if (finalOrganization || organizationFromUrl) {
+                      const orgName = (finalOrganization || organizationFromUrl).trim();
+                      if (orgName && orgName !== 'built-in') {
+                        localStorage.setItem('last_organization', orgName);
+                      }
+                    }
+                    
                     authService.saveUserInfo(fullUserInfo);
                     // 保存企业标识到 localStorage，供下次使用
                     if (fullUserInfo.owner && fullUserInfo.owner !== 'built-in') {
@@ -311,6 +361,8 @@ function Login() {
             message.success('登录成功');
             // 清除 URL 参数（立即清除，避免重复处理）
             window.history.replaceState({}, '', '/login');
+            // 清除 sessionStorage 中的 app_organization（已使用）
+            sessionStorage.removeItem('app_organization');
             // 清除已处理的 code 标记（延迟清除，确保跳转完成）
             setTimeout(() => {
               sessionStorage.removeItem(processedCodeKey);
@@ -329,6 +381,9 @@ function Login() {
           // 如果状态码是 200 且有 token 数据，说明实际上是成功的，只是被错误拦截器捕获了
           if (err.status === 200 && err.data && (err.data.access_token || err.data.accessToken)) {
             try {
+              // 在保存 token 之前，先清除旧的登录信息
+              authService.clearToken();
+              
               authService.saveToken(err.data);
               
               if (err.data.user_info) {
@@ -341,6 +396,16 @@ function Login() {
                            err.data.user_info.is_admin === 'true' || 
                            err.data.user_info.is_admin === '1',
                 };
+                
+                // 如果从应用大平台传递了 organization 参数，保存它供后续使用
+                // 不再验证组织是否匹配，直接信任应用大平台传递的参数
+                if (finalOrganization) {
+                  const orgName = finalOrganization.trim();
+                  if (orgName && orgName !== 'built-in') {
+                    localStorage.setItem('last_organization', orgName);
+                  }
+                }
+                
                 authService.saveUserInfo(userInfo);
                 // 保存企业标识到 localStorage，供下次使用
                 if (userInfo.owner && userInfo.owner !== 'built-in') {
@@ -355,6 +420,8 @@ function Login() {
               
               message.success('登录成功');
               window.history.replaceState({}, '', '/login');
+              // 清除 sessionStorage 中的 app_organization（已使用）
+              sessionStorage.removeItem('app_organization');
               // 跳转到之前尝试访问的页面，如果没有则跳转到首页
               const from = location.state?.from?.pathname || '/';
               navigate(from, { replace: true });

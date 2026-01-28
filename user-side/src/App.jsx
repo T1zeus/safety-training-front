@@ -11,7 +11,8 @@ import CourseDetail from './pages/CourseDetail';
 import VideoPlayer from './pages/VideoPlayer';
 import ExamTaking from './pages/ExamTaking';
 import UserManagement from './pages/UserManagement';
-import LearningRecord from './pages/LearningRecord';
+import LearningRecords from './pages/LearningRecords';
+import ExamRecords from './pages/ExamRecords';
 
 function App() {
   return (
@@ -56,7 +57,8 @@ function App() {
                   <Route path='/category/:categoryId' element={<CategoryDetail />} />
                   <Route path='/course/:courseId' element={<CourseDetail />} />
                   <Route path='/player/resource/:resourceId' element={<VideoPlayer />} />
-                  <Route path='/learning-record' element={<LearningRecord />} />
+                  <Route path='/learning-records' element={<LearningRecords />} />
+                  <Route path='/exam-records' element={<ExamRecords />} />
                   <Route path='/user-management' element={<UserManagement />} />
                 </Routes>
               </MainLayout>

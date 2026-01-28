@@ -48,9 +48,14 @@ function MainLayout({ children }) {
     // getItem('学习记录', '/learning-record', <FileTextOutlined />),
   ];
 
-  // 如果是管理员，添加员工管理菜单
+  // 如果是管理员，添加员工管理、学习记录、考试记录菜单
   const items = isAdmin 
-    ? [...baseItems, getItem('员工管理', '/user-management', <UserOutlined />)]
+    ? [
+        ...baseItems, 
+        getItem('员工管理', '/user-management', <UserOutlined />),
+        getItem('学习记录', '/learning-records', <FileTextOutlined />),
+        getItem('考试记录', '/exam-records', <FileTextOutlined />),
+      ]
     : baseItems;
 
   // 监听窗口大小变化

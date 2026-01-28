@@ -153,9 +153,9 @@ function CategoryDetail() {
         // 404时不显示错误提示，静默处理
       } else {
         // 其他错误显示错误提示
-        message.error(error.message || '加载课程列表失败');
-        setCourses([]);
-      }
+      message.error(error.message || '加载课程列表失败');
+      setCourses([]);
+    }
     }
   };
 
@@ -246,12 +246,12 @@ function CategoryDetail() {
                     }}
                   >
                     {hasImage ? (
-                      <img
-                        draggable={false}
-                        alt={course.title}
-                        src={course.coverImage}
-                        style={{ 
-                          width: '100%', 
+                  <img
+                    draggable={false}
+                    alt={course.title}
+                    src={course.coverImage}
+                    style={{ 
+                      width: '100%', 
                           height: '100%', 
                           objectFit: 'cover',
                           display: 'block'
@@ -262,7 +262,7 @@ function CategoryDetail() {
                         }}
                       />
                     ) : (
-                      <div style={{
+                      <div style={{ 
                         fontSize: '64px',
                         color: 'rgba(255, 255, 255, 0.9)',
                         display: 'flex',
@@ -270,10 +270,10 @@ function CategoryDetail() {
                         justifyContent: 'center'
                       }}>
                         {colorScheme.icon}
-                      </div>
-                    )}
-                  </div>
-                }
+                        </div>
+                      )}
+                    </div>
+                  }
               >
                 <div className="course-content">
                   <div className="course-title">{course.title}</div>

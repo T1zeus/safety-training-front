@@ -27,6 +27,11 @@ function LearningRecords() {
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
   const [organizations, setOrganizations] = useState([]); // 组织列表
+  const [pagination, setPagination] = useState({
+    current: 1,
+    pageSize: 10,
+    total: 0,
+  });
   
   // 筛选条件
   const [filters, setFilters] = useState({
@@ -37,7 +42,7 @@ function LearningRecords() {
 
   useEffect(() => {
     loadOrganizations();
-    loadRecords();
+    loadRecords(pagination.current, pagination.pageSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters]);
 
@@ -61,10 +66,13 @@ function LearningRecords() {
     }
   };
 
-  const loadRecords = async () => {
+  const loadRecords = async (page = 1, pageSize = 10) => {
     setLoading(true);
     try {
-      const params = {};
+      const params = {
+        page,
+        page_size: pageSize,
+      };
       
       // 只添加非空的筛选条件
       if (filters.user_name && filters.user_name.trim()) {
@@ -78,15 +86,23 @@ function LearningRecords() {
       const response = await learningRecordService.getLearningRecordList(params);
       
       let responseData = [];
+      let total = 0;
       
       // 根据 API 文档，GET /api/v1/learning-record 返回格式为 { code, message, data: { rows: [...] } }
       // 优先使用 rows 字段
       if (response.data && typeof response.data === 'object') {
         responseData = response.data.rows || response.data.data || response.data.items || [];
+        
+        // 从 page_info 获取总数
+        if (response.data.page_info && response.data.page_info.total !== undefined) {
+          total = response.data.page_info.total;
+        } else {
+          total = responseData.length || 0;
+        }
       } else if (Array.isArray(response.data)) {
         responseData = response.data;
+        total = response.data.length;
       }
-      
       
       // 前端状态筛选
       let filteredData = responseData;
@@ -101,9 +117,18 @@ function LearningRecords() {
           }
           return true;
         });
+        // 如果进行了前端筛选，需要重新计算总数
+        if (filters.status) {
+          total = filteredData.length;
+        }
       }
       
       setRecords(filteredData);
+      setPagination({
+        current: page,
+        pageSize,
+        total,
+      });
     } catch (error) {
       // 如果是500错误，可能是后端问题，但不影响显示空列表
       // 只在非500错误时显示错误提示
@@ -111,6 +136,11 @@ function LearningRecords() {
         message.error(error.message || '加载学习记录失败');
       }
       setRecords([]);
+      setPagination({
+        current: page,
+        pageSize,
+        total: 0,
+      });
     } finally {
       setLoading(false);
     }
@@ -123,6 +153,8 @@ function LearningRecords() {
       status: values.status || null,
     };
     setFilters(newFilters);
+    setPagination(prev => ({ ...prev, current: 1 }));
+    loadRecords(1, pagination.pageSize);
   };
 
   // 处理筛选条件变化，立即触发请求（用于 Select 组件的 onChange）
@@ -132,6 +164,8 @@ function LearningRecords() {
       [key]: value,
     };
     setFilters(newFilters);
+    setPagination(prev => ({ ...prev, current: 1 }));
+    loadRecords(1, pagination.pageSize);
   };
 
   const handleReset = () => {
@@ -141,6 +175,8 @@ function LearningRecords() {
       owner: null,
       status: null,
     });
+    setPagination(prev => ({ ...prev, current: 1 }));
+    loadRecords(1, pagination.pageSize);
   };
 
   const formatDuration = (seconds) => {
@@ -389,9 +425,17 @@ function LearningRecords() {
           loading={loading}
           scroll={{ x: 1500 }}
           pagination={{
-            pageSize: 10,
+            current: pagination.current,
+            pageSize: pagination.pageSize,
+            total: pagination.total,
             showSizeChanger: true,
             showTotal: (total) => `共 ${total} 条记录`,
+            onChange: (page, pageSize) => {
+              loadRecords(page, pageSize);
+            },
+            onShowSizeChange: (current, size) => {
+              loadRecords(1, size);
+            },
           }}
           locale={{
             emptyText: <Empty description="暂无学习记录" />,

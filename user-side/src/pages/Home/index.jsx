@@ -143,12 +143,12 @@ function Home() {
         // 404时不显示错误提示，静默处理
       } else {
         // 其他错误显示错误提示
-        message.error(error.message || `加载分类 ${categoryId} 的课程列表失败`);
-        setCoursesByCategory(prev => ({
-          ...prev,
-          [categoryId]: [],
-        }));
-      }
+      message.error(error.message || `加载分类 ${categoryId} 的课程列表失败`);
+      setCoursesByCategory(prev => ({
+        ...prev,
+        [categoryId]: [],
+      }));
+    }
     }
   };
 
@@ -200,18 +200,18 @@ function Home() {
             return (
               <div key={category.id} className='category-section'>
                 <div className='category-card'>
-                  <div className='category-header'>
-                    <h2 className='category-title'>{category.name}</h2>
+                <div className='category-header'>
+                  <h2 className='category-title'>{category.name}</h2>
                     {courses.length > 0 && (
-                      <span
-                        className="view-all-link"
-                        onClick={() => handleViewAll(category.id, category.name)}
-                      >
-                        全部 &gt;
-                      </span>
-                    )}
-                  </div>
-                  <div className='course-list'>
+                    <span
+                      className="view-all-link"
+                      onClick={() => handleViewAll(category.id, category.name)}
+                    >
+                      全部 &gt;
+                    </span>
+                  )}
+                </div>
+                <div className='course-list'>
                   {courses.length > 0 ? (
                     courses.map(course => {
                       
@@ -236,10 +236,10 @@ function Home() {
                             <div 
                               className="course-cover"
                               style={{ 
-                                position: 'relative',
-                                width: '100%',
+                              position: 'relative',
+                              width: '100%',
                                 height: '180px',
-                                overflow: 'hidden',
+                              overflow: 'hidden',
                                 background: hasImage ? 'transparent' : colorScheme.bg,
                                 display: 'flex',
                                 alignItems: 'center',
@@ -247,23 +247,23 @@ function Home() {
                               }}
                             >
                               {hasImage ? (
-                                <img
-                                  draggable={false}
-                                  alt={course.title}
-                                  src={course.coverImage}
-                                  style={{ 
-                                    width: '100%', 
-                                    height: '100%', 
-                                    objectFit: 'cover',
-                                    display: 'block'
-                                  }}
-                                  onError={(e) => {
-                                    e.target.style.display = 'none';
+                              <img
+                                draggable={false}
+                                alt={course.title}
+                                src={course.coverImage}
+                                style={{ 
+                                  width: '100%', 
+                                  height: '100%', 
+                                  objectFit: 'cover',
+                                  display: 'block'
+                                }}
+                                onError={(e) => {
+                                  e.target.style.display = 'none';
                                     e.target.parentElement.style.background = colorScheme.bg;
                                   }}
                                 />
                               ) : (
-                                <div style={{
+                                <div style={{ 
                                   fontSize: '64px',
                                   color: 'rgba(255, 255, 255, 0.9)',
                                   display: 'flex',
@@ -271,10 +271,10 @@ function Home() {
                                   justifyContent: 'center'
                                 }}>
                                   {colorScheme.icon}
-                                </div>
-                              )}
-                            </div>
-                          }
+                                  </div>
+                                )}
+                              </div>
+                            }
                         >
                           <div className="course-content">
                             <div className="course-title">{course.title}</div>

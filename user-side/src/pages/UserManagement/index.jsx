@@ -47,12 +47,38 @@ function UserManagement() {
   const loadUsers = async (page = 1, pageSize = 10) => {
     setLoading(true);
     try {
-      // 根据 API 文档：GET /api/v1/user
-      const response = await userService.getUserList({
+      // 获取当前登录用户信息
+      const userInfo = JSON.parse(localStorage.getItem('user_info') || '{}');
+      const owner = userInfo.owner;
+      const isAdmin = userInfo.is_admin === true || userInfo.is_admin === 1 || userInfo.is_admin === 'true' || userInfo.is_admin === '1';
+      
+      // 判断用户类型：
+      // 1. 系统管理员：owner === 'built-in' && is_admin === true → 显示全部用户（不传 owner）
+      // 2. 企业管理员：owner !== 'built-in' && is_admin === true → 只显示本企业用户（传 owner）
+      // 3. 员工：其他情况 → 没有权限
+      const isSystemAdmin = owner === 'built-in' && isAdmin;
+      const isEnterpriseAdmin = owner && owner !== 'built-in' && isAdmin;
+      
+      if (!isSystemAdmin && !isEnterpriseAdmin) {
+        message.error('您没有权限查看此页面');
+        setUsers([]);
+        return;
+      }
+      
+      // 构建请求参数
+      const params = {
         page,
         page_size: pageSize,
         sort: '-created_at',
-      });
+      };
+      
+      // 只有企业管理员才传递 owner 参数，系统管理员不传 owner 以显示全部用户
+      if (isEnterpriseAdmin) {
+        params.owner = owner;
+      }
+      
+      // 根据 API 文档：GET /api/v1/user
+      const response = await userService.getUserList(params);
       
       // 处理响应数据 - 根据 API 文档，响应格式为 { page_info: {...}, rows: [...] }
       let responseData = [];
@@ -62,10 +88,27 @@ function UserManagement() {
         // 根据 API 文档，响应结构为 { page_info: { page, page_size, total, page_count }, rows: [...] }
         responseData = response.data.rows || [];
         
+        // 如果后端不支持 owner 参数筛选，在前端过滤数据
+        if (owner && owner !== 'built-in') {
+          responseData = responseData.filter(user => {
+            const userOwner = user.owner || user.organization;
+            return userOwner === owner;
+          });
+        }
+        
         // 从 page_info 获取总数
         if (response.data.page_info && response.data.page_info.total !== undefined) {
+          // 如果后端支持 owner 参数筛选，直接使用 page_info.total
+          // 如果不支持，需要重新计算过滤后的总数
           total = response.data.page_info.total;
+          // 如果过滤后数据量变化，说明后端不支持筛选，使用过滤后的数量
+          if (owner && owner !== 'built-in' && responseData.length !== response.data.page_info.total) {
+            // 需要重新获取总数，或者使用过滤后的数量
+            // 这里先使用过滤后的数量，如果需要准确的分页，需要后端支持 owner 参数
+            total = responseData.length;
+          }
         } else {
+          // 如果没有 page_info，使用过滤后的 rows 的长度作为总数
           total = responseData.length || 0;
         }
       }
@@ -78,7 +121,7 @@ function UserManagement() {
           id: user.id || user.name, // 用户ID或用户名作为唯一标识
           username: user.name, // 用户名
           name: user.display_name || user.name, // 显示名称（昵称）
-          owner: user.owner || '', // 所属组织
+          owner: user.owner || owner || '', // 所属组织
           isAdmin: isAdmin, // 是否管理员
           status: user.blocked ? 'inactive' : 'active', // 状态
           createTime: user.created_at || '-', // 创建时间
