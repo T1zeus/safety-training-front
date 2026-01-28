@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Radio, Checkbox, Button, Card, message, Modal, Progress, Spin, Tag } from 'antd';
-import { ExclamationCircleOutlined, SaveOutlined, EyeOutlined, UpOutlined, DownOutlined } from '@ant-design/icons';
+import { SaveOutlined, EyeOutlined, UpOutlined, DownOutlined } from '@ant-design/icons';
 
 import './index.less';
 import { examRecordService } from '../../services/examRecord';
@@ -20,8 +20,6 @@ function ExamTaking() {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [examResult, setExamResult] = useState(null);
   const [remainingTime, setRemainingTime] = useState(null); // 初始化为 null，避免初始状态误触发
-  const [tabSwitchCount, setTabSwitchCount] = useState(0);
-  const [isPageVisible, setIsPageVisible] = useState(true);
   const [loading, setLoading] = useState(false);
   const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [savedAnswers, setSavedAnswers] = useState({});
@@ -31,21 +29,15 @@ function ExamTaking() {
   const questionRefs = useRef({});
 
   const timerRef = useRef(null);
-  const tabSwitchTimerRef = useRef(null);
   const startTimeRef = useRef(null);
-  const lastTabSwitchTimeRef = useRef(0);
-  const isWarningModalOpenRef = useRef(false);
-  const tabSwitchCountRef = useRef(0);
 
   useEffect(() => {
-    clearAllTabSwitchData();
     if (recordId) {
       loadExamRecord();
     } else if (courseId) {
       // 兼容旧的路由方式
       loadExamData();
     }
-    resetTabSwitchCount();
     
     // 加载已保存的答案
     loadSavedAnswers();
@@ -68,9 +60,6 @@ function ExamTaking() {
     const cleanup = () => {
       if (timerRef.current) {
         clearInterval(timerRef.current);
-      }
-      if (tabSwitchTimerRef.current) {
-        clearTimeout(tabSwitchTimerRef.current);
       }
       window.removeEventListener('resize', handleResize);
     };
@@ -96,12 +85,10 @@ function ExamTaking() {
   const clearExamData = () => {
     const startTimeKey = getExamStartTimeKey();
     const answersKey = getExamAnswersKey();
-    const tabSwitchKey = `exam_tab_switch_${courseId || recordId}`;
     const resultKey = `exam_result_${courseId || recordId}`;
     
     localStorage.removeItem(startTimeKey);
     localStorage.removeItem(answersKey);
-    localStorage.removeItem(tabSwitchKey);
     localStorage.removeItem(resultKey);
   };
 
@@ -151,12 +138,7 @@ function ExamTaking() {
   useEffect(() => {
     if (examData && shuffledQuestions.length > 0 && !isSubmitted) {
       startTimer();
-      setupTabSwitchDetection();
     }
-    
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
   }, [examData, shuffledQuestions, isSubmitted]);
 
   useEffect(() => {
@@ -527,89 +509,6 @@ function ExamTaking() {
     }, 1000);
   };
 
-  const resetTabSwitchCount = () => {
-    tabSwitchCountRef.current = 0;
-    setTabSwitchCount(0);
-    lastTabSwitchTimeRef.current = 0;
-    isWarningModalOpenRef.current = false;
-    const countKey = `exam_tab_switch_${courseId}`;
-    localStorage.removeItem(countKey);
-  };
-
-  const clearAllTabSwitchData = () => {
-    const keys = Object.keys(localStorage);
-    keys.forEach(key => {
-      if (key.startsWith('exam_tab_switch_') || key.startsWith('exam_result_')) {
-        localStorage.removeItem(key);
-      }
-    });
-  };
-
-  const saveTabSwitchCount = (count) => {
-    const countKey = `exam_tab_switch_${courseId}`;
-    localStorage.setItem(countKey, count.toString());
-  };
-
-  const setupTabSwitchDetection = () => {
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-  };
-
-  const handleVisibilityChange = () => {
-    if (document.hidden) {
-      handleTabSwitch();
-    } else {
-      setIsPageVisible(true);
-    }
-  };
-
-  const handleTabSwitch = () => {
-    if (isSubmitted) return;
-    
-    if (isWarningModalOpenRef.current) {
-      return;
-    }
-    
-    const now = Date.now();
-    if (now - lastTabSwitchTimeRef.current < 3000) {
-      return;
-    }
-    
-    lastTabSwitchTimeRef.current = now;
-    isWarningModalOpenRef.current = true;
-
-    const newCount = tabSwitchCountRef.current + 1;
-    tabSwitchCountRef.current = newCount;
-    setTabSwitchCount(newCount);
-    saveTabSwitchCount(newCount);
-
-    if (newCount >= 5) {
-      Modal.error({
-        title: '考试已结束',
-        content: '检测到您多次切换窗口，考试已自动结束。',
-        onOk: () => {
-          isWarningModalOpenRef.current = false;
-          handleAutoSubmit();
-        },
-        onCancel: () => {
-          isWarningModalOpenRef.current = false;
-          handleAutoSubmit();
-        },
-      });
-    } else {
-      Modal.warning({
-        title: '警告',
-        icon: <ExclamationCircleOutlined />,
-        content: `检测到您切换了窗口。警告次数：${newCount}/5。超过5次将自动结束考试。`,
-        okText: '我知道了',
-        onOk: () => {
-          isWarningModalOpenRef.current = false;
-        },
-        onCancel: () => {
-          isWarningModalOpenRef.current = false;
-        },
-      });
-    }
-  };
 
   const handleTimeUp = () => {
     if (isSubmitted) return; // 防止重复提交
@@ -830,7 +729,6 @@ function ExamTaking() {
         submitTime: Date.now(),
         isSubmitted: true,
         isAutoSubmit,
-        tabSwitchCount,
         timeUsed: examData?.timeLimit ? examData.timeLimit - remainingTime : 0,
       };
 
@@ -930,7 +828,6 @@ function ExamTaking() {
         submitTime: Date.now(),
         isSubmitted: true,
         isAutoSubmit,
-        tabSwitchCount,
         timeUsed: examData?.timeLimit ? examData.timeLimit - remainingTime : 0,
         recordData: submittedRecord,
       });
@@ -1341,11 +1238,6 @@ function ExamTaking() {
           showInfo={false}
           style={{ marginBottom: 24 }}
         />
-        {tabSwitchCount > 0 && (
-          <div className="tab-switch-warning">
-            <ExclamationCircleOutlined /> 警告次数：{tabSwitchCount}/5
-          </div>
-        )}
 
         {isSubmitted && examResult && (
           <div className="exam-result-summary">
@@ -1362,7 +1254,7 @@ function ExamTaking() {
             )}
             {examResult.isAutoSubmit && (
               <div className="auto-submit-notice">
-                考试因时间到或切屏次数过多而自动提交
+                考试因时间到而自动提交
               </div>
             )}
           </div>

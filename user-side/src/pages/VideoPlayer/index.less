@@ -474,4 +474,72 @@
       }
     }
   }
+
+  // 横屏适配（移动端横屏）
+  @media (max-width: 900px) and (orientation: landscape) {
+    .player-top-nav {
+      height: 40px;
+      padding: 0 12px;
+
+      .nav-left {
+        .back-btn {
+          font-size: 12px;
+          padding: 3px 6px;
+          height: 28px;
+        }
+
+        .course-breadcrumb {
+          font-size: 12px;
+        }
+      }
+    }
+
+    .player-content-layout {
+      flex-direction: row; // 横屏时保持横向布局
+    }
+
+    .player-main-area {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+    }
+
+    .player-sidebar {
+      width: 280px;
+      min-width: 280px;
+      max-width: 280px;
+      height: 100%;
+      max-height: 100%;
+      flex-shrink: 0;
+      border-left: 1px solid #404040;
+      border-top: none;
+
+      &.collapsed {
+        width: 48px;
+        min-width: 48px;
+        max-width: 48px;
+        height: 100%;
+        max-height: 100%;
+      }
+
+      .sidebar-content {
+        max-height: calc(100vh - 40px - 48px); // 减去顶部导航和侧边栏头部
+      }
+    }
+  }
+
+  // 小屏横屏适配
+  @media (max-width: 767px) and (orientation: landscape) {
+    .player-sidebar {
+      width: 240px;
+      min-width: 240px;
+      max-width: 240px;
+
+      &.collapsed {
+        width: 48px;
+        min-width: 48px;
+        max-width: 48px;
+      }
+    }
+  }
 }

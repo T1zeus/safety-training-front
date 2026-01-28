@@ -31,6 +31,64 @@
     padding: 12px;
     gap: 12px;
   }
+
+  // 横屏适配（移动端横屏）
+  @media (max-width: 900px) and (orientation: landscape) {
+    padding: 16px;
+    gap: 16px;
+    flex-direction: row; // 横屏时保持横向布局
+
+    // 横屏时答题卡在左侧
+    > .ant-card:not(.answer-navigation) {
+      margin-top: 0;
+    }
+
+    .answer-navigation {
+      &.mobile-nav {
+        position: sticky;
+        top: 16px;
+        width: 240px;
+        min-width: 240px;
+        max-width: 240px;
+        height: calc(100vh - 32px);
+        max-height: calc(100vh - 32px);
+        border-radius: 8px;
+        border: 1px solid #e8e8e8;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+
+        &.collapsed {
+          width: 60px;
+          min-width: 60px;
+          max-width: 60px;
+          max-height: calc(100vh - 32px);
+        }
+
+        &:not(.collapsed) {
+          max-height: calc(100vh - 32px);
+        }
+      }
+    }
+  }
+
+  // 小屏横屏适配
+  @media (max-width: 767px) and (orientation: landscape) {
+    padding: 12px;
+    gap: 12px;
+
+    .answer-navigation {
+      &.mobile-nav {
+        width: 200px;
+        min-width: 200px;
+        max-width: 200px;
+
+        &.collapsed {
+          width: 50px;
+          min-width: 50px;
+          max-width: 50px;
+        }
+      }
+    }
+  }
   
   .ant-card {
     flex: 1;
@@ -514,32 +572,34 @@
           .ant-checkbox-wrapper {
             display: inline-flex !important;
             align-items: flex-start !important;
-            margin: 0 !important;
+            margin-top: 0 !important;
+            margin-left: 0 !important;
+            margin-right: 0 !important;
             font-size: 14px;
             color: #595959;
-            padding: 8px 0 !important;
+            padding: 20px 0 !important;
             cursor: pointer;
             line-height: 1.6 !important;
             white-space: normal;
             width: 100%;
-            min-height: 32px;
+            min-height: 40px;
 
             @media (max-width: 767px) {
               font-size: 13px;
-              padding: 6px 0 !important;
-              min-height: 28px;
+              padding: 10px 0 !important;
+              min-height: 36px;
             }
 
             &:hover {
               color: #1d39c4;
             }
 
-            // 与单选题和判断题保持统一的间距
+            // 增加选项之间的间距
             &:not(:last-child) {
-              margin-bottom: 12px !important;
+              margin-bottom: 20px !important;
 
               @media (max-width: 767px) {
-                margin-bottom: 10px !important;
+                margin-bottom: 16px !important;
               }
             }
 

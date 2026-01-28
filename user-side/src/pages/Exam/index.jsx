@@ -191,10 +191,100 @@ function Exam({ courseId: propCourseId }) {
               // 如果时间已用完，自动提交
               if (shouldAutoSubmit) {
                 try {
-                  // 提交空答案（时间到期自动提交）
+                  // 先尝试从 localStorage 获取已保存的答案
+                  let savedAnswers = {};
+                  try {
+                    const answersKey = `exam_answers_${record.id}`;
+                    const saved = localStorage.getItem(answersKey);
+                    if (saved) {
+                      const savedData = JSON.parse(saved);
+                      if (savedData.answers) {
+                        savedAnswers = savedData.answers;
+                      }
+                    }
+                  } catch (error) {
+                    console.warn('读取已保存答案失败:', error);
+                  }
+                  
+                  // 获取考试记录详情，构建答案数组（只包含有答案的题目）
+                  let answerList = [];
+                  try {
+                    const recordDetailResponse = await examRecordService.getExamRecordDetail(record.id);
+                    const recordDetail = recordDetailResponse.data;
+                    
+                    // 优先从paper_snapshot获取题目列表
+                    if (recordDetail?.paper_snapshot?.questions && Array.isArray(recordDetail.paper_snapshot.questions)) {
+                      answerList = recordDetail.paper_snapshot.questions
+                        .map(question => {
+                          const questionId = question.id;
+                          const userAnswer = savedAnswers[questionId];
+                          
+                          // 检查答案是否有效（不为空）
+                          const hasAnswer = userAnswer !== undefined && 
+                                           userAnswer !== null && 
+                                           userAnswer !== '' &&
+                                           !(Array.isArray(userAnswer) && userAnswer.length === 0);
+                          
+                          if (hasAnswer) {
+                            return {
+                              question_id: questionId,
+                              answer: userAnswer,
+                            };
+                          }
+                          return null; // 没有答案的题目返回 null
+                        })
+                        .filter(item => item !== null); // 过滤掉没有答案的题目
+                    } else if (recordDetail?.exam_id) {
+                      // 如果没有paper_snapshot，从exam_id获取题目列表
+                      const questionsResponse = await examService.getExamQuestions(recordDetail.exam_id);
+                      let examQuestions = [];
+                      if (Array.isArray(questionsResponse.data)) {
+                        examQuestions = questionsResponse.data;
+                      } else if (questionsResponse.data && typeof questionsResponse.data === 'object') {
+                        examQuestions = questionsResponse.data.questions || questionsResponse.data.rows || questionsResponse.data.data || questionsResponse.data.items || [];
+                      }
+                      
+                      // 构建答案数组（只包含有答案的题目）
+                      answerList = examQuestions
+                        .map(eq => {
+                          const questionData = eq.Detail || eq.detail || eq.question || eq;
+                          const questionId = questionData.id || eq.question_id || eq.id;
+                          const userAnswer = savedAnswers[questionId];
+                          
+                          // 检查答案是否有效（不为空）
+                          const hasAnswer = userAnswer !== undefined && 
+                                           userAnswer !== null && 
+                                           userAnswer !== '' &&
+                                           !(Array.isArray(userAnswer) && userAnswer.length === 0);
+                          
+                          if (hasAnswer) {
+                            return {
+                              question_id: questionId,
+                              answer: userAnswer,
+                            };
+                          }
+                          return null; // 没有答案的题目返回 null
+                        })
+                        .filter(item => item !== null); // 过滤掉没有答案的题目
+                    }
+                  } catch (detailError) {
+                    console.warn('获取考试详情失败:', detailError);
+                  }
+                  
+                  // 提交答案（时间到期自动提交，只传有答案的题目）
+                  // 如果用户完全没有答题，提交空数组（后端现在允许空数组）
                   await examRecordService.submitExam(record.id, {
-                    answers: [],
+                    answers: answerList,
                   });
+                  
+                  // 提交成功后，清理 localStorage 中的答案
+                  try {
+                    const answersKey = `exam_answers_${record.id}`;
+                    localStorage.removeItem(answersKey);
+                  } catch (error) {
+                    // 忽略清理错误
+                  }
+                  
                   // 提交成功后，重新加载记录
                   await loadHistoryScore(examId);
                   return; // 重新加载后会重新执行，避免重复处理
@@ -367,9 +457,101 @@ function Exam({ courseId: propCourseId }) {
           if (shouldAutoSubmit) {
             try {
               message.info('考试时间已用完，正在自动提交...');
+              
+              // 先尝试从 localStorage 获取已保存的答案
+              let savedAnswers = {};
+              try {
+                const answersKey = `exam_answers_${ongoingRecord.id}`;
+                const saved = localStorage.getItem(answersKey);
+                if (saved) {
+                  const savedData = JSON.parse(saved);
+                  if (savedData.answers) {
+                    savedAnswers = savedData.answers;
+                  }
+                }
+              } catch (error) {
+                console.warn('读取已保存答案失败:', error);
+              }
+              
+              // 获取考试记录详情，构建答案数组（只包含有答案的题目）
+              let answerList = [];
+              try {
+                const recordDetailResponse = await examRecordService.getExamRecordDetail(ongoingRecord.id);
+                const recordDetail = recordDetailResponse.data;
+                
+                // 优先从paper_snapshot获取题目列表
+                if (recordDetail?.paper_snapshot?.questions && Array.isArray(recordDetail.paper_snapshot.questions)) {
+                  answerList = recordDetail.paper_snapshot.questions
+                    .map(question => {
+                      const questionId = question.id;
+                      const userAnswer = savedAnswers[questionId];
+                      
+                      // 检查答案是否有效（不为空）
+                      const hasAnswer = userAnswer !== undefined && 
+                                       userAnswer !== null && 
+                                       userAnswer !== '' &&
+                                       !(Array.isArray(userAnswer) && userAnswer.length === 0);
+                      
+                      if (hasAnswer) {
+                        return {
+                          question_id: questionId,
+                          answer: userAnswer,
+                        };
+                      }
+                      return null; // 没有答案的题目返回 null
+                    })
+                    .filter(item => item !== null); // 过滤掉没有答案的题目
+                } else if (recordDetail?.exam_id) {
+                  // 如果没有paper_snapshot，从exam_id获取题目列表
+                  const questionsResponse = await examService.getExamQuestions(recordDetail.exam_id);
+                  let examQuestions = [];
+                  if (Array.isArray(questionsResponse.data)) {
+                    examQuestions = questionsResponse.data;
+                  } else if (questionsResponse.data && typeof questionsResponse.data === 'object') {
+                    examQuestions = questionsResponse.data.questions || questionsResponse.data.rows || questionsResponse.data.data || questionsResponse.data.items || [];
+                  }
+                  
+                  // 构建答案数组（只包含有答案的题目）
+                  answerList = examQuestions
+                    .map(eq => {
+                      const questionData = eq.Detail || eq.detail || eq.question || eq;
+                      const questionId = questionData.id || eq.question_id || eq.id;
+                      const userAnswer = savedAnswers[questionId];
+                      
+                      // 检查答案是否有效（不为空）
+                      const hasAnswer = userAnswer !== undefined && 
+                                       userAnswer !== null && 
+                                       userAnswer !== '' &&
+                                       !(Array.isArray(userAnswer) && userAnswer.length === 0);
+                      
+                      if (hasAnswer) {
+                        return {
+                          question_id: questionId,
+                          answer: userAnswer,
+                        };
+                      }
+                      return null; // 没有答案的题目返回 null
+                    })
+                    .filter(item => item !== null); // 过滤掉没有答案的题目
+                }
+              } catch (detailError) {
+                console.warn('获取考试详情失败:', detailError);
+              }
+              
+              // 提交答案（时间到期自动提交，只传有答案的题目）
+              // 如果用户完全没有答题，提交空数组（后端现在允许空数组）
               await examRecordService.submitExam(ongoingRecord.id, {
-                answers: [],
+                answers: answerList,
               });
+              
+              // 提交成功后，清理 localStorage 中的答案
+              try {
+                const answersKey = `exam_answers_${ongoingRecord.id}`;
+                localStorage.removeItem(answersKey);
+              } catch (error) {
+                // 忽略清理错误
+              }
+              
               message.success('考试已自动提交');
               // 重新加载历史记录
               await loadHistoryScore(examId);
@@ -539,9 +721,101 @@ function Exam({ courseId: propCourseId }) {
               if (shouldAutoSubmit) {
                 try {
                   message.info('考试时间已用完，正在自动提交...');
+                  
+                  // 先尝试从 localStorage 获取已保存的答案
+                  let savedAnswers = {};
+                  try {
+                    const answersKey = `exam_answers_${ongoingRecord.id}`;
+                    const saved = localStorage.getItem(answersKey);
+                    if (saved) {
+                      const savedData = JSON.parse(saved);
+                      if (savedData.answers) {
+                        savedAnswers = savedData.answers;
+                      }
+                    }
+                  } catch (error) {
+                    console.warn('读取已保存答案失败:', error);
+                  }
+                  
+                  // 获取考试记录详情，构建答案数组（只包含有答案的题目）
+                  let answerList = [];
+                  try {
+                    const recordDetailResponse = await examRecordService.getExamRecordDetail(ongoingRecord.id);
+                    const recordDetail = recordDetailResponse.data;
+                    
+                    // 优先从paper_snapshot获取题目列表
+                    if (recordDetail?.paper_snapshot?.questions && Array.isArray(recordDetail.paper_snapshot.questions)) {
+                      answerList = recordDetail.paper_snapshot.questions
+                        .map(question => {
+                          const questionId = question.id;
+                          const userAnswer = savedAnswers[questionId];
+                          
+                          // 检查答案是否有效（不为空）
+                          const hasAnswer = userAnswer !== undefined && 
+                                           userAnswer !== null && 
+                                           userAnswer !== '' &&
+                                           !(Array.isArray(userAnswer) && userAnswer.length === 0);
+                          
+                          if (hasAnswer) {
+                            return {
+                              question_id: questionId,
+                              answer: userAnswer,
+                            };
+                          }
+                          return null; // 没有答案的题目返回 null
+                        })
+                        .filter(item => item !== null); // 过滤掉没有答案的题目
+                    } else if (recordDetail?.exam_id) {
+                      // 如果没有paper_snapshot，从exam_id获取题目列表
+                      const questionsResponse = await examService.getExamQuestions(recordDetail.exam_id);
+                      let examQuestions = [];
+                      if (Array.isArray(questionsResponse.data)) {
+                        examQuestions = questionsResponse.data;
+                      } else if (questionsResponse.data && typeof questionsResponse.data === 'object') {
+                        examQuestions = questionsResponse.data.questions || questionsResponse.data.rows || questionsResponse.data.data || questionsResponse.data.items || [];
+                      }
+                      
+                      // 构建答案数组（只包含有答案的题目）
+                      answerList = examQuestions
+                        .map(eq => {
+                          const questionData = eq.Detail || eq.detail || eq.question || eq;
+                          const questionId = questionData.id || eq.question_id || eq.id;
+                          const userAnswer = savedAnswers[questionId];
+                          
+                          // 检查答案是否有效（不为空）
+                          const hasAnswer = userAnswer !== undefined && 
+                                           userAnswer !== null && 
+                                           userAnswer !== '' &&
+                                           !(Array.isArray(userAnswer) && userAnswer.length === 0);
+                          
+                          if (hasAnswer) {
+                            return {
+                              question_id: questionId,
+                              answer: userAnswer,
+                            };
+                          }
+                          return null; // 没有答案的题目返回 null
+                        })
+                        .filter(item => item !== null); // 过滤掉没有答案的题目
+                    }
+                  } catch (detailError) {
+                    console.warn('获取考试详情失败:', detailError);
+                  }
+                  
+                  // 提交答案（时间到期自动提交，只传有答案的题目）
+                  // 如果用户完全没有答题，提交空数组（后端现在允许空数组）
                   await examRecordService.submitExam(ongoingRecord.id, {
-                    answers: [],
+                    answers: answerList,
                   });
+                  
+                  // 提交成功后，清理 localStorage 中的答案
+                  try {
+                    const answersKey = `exam_answers_${ongoingRecord.id}`;
+                    localStorage.removeItem(answersKey);
+                  } catch (error) {
+                    // 忽略清理错误
+                  }
+                  
                   message.success('考试已自动提交');
                   // 重新加载历史记录
                   await loadHistoryScore(examId);
@@ -786,78 +1060,86 @@ function Exam({ courseId: propCourseId }) {
 
         {/* 历史记录 */}
         {historyData.records.length > 0 && (
-          <Card 
-            title={
-              <Space>
-                <HistoryOutlined />
-                <span>历史记录</span>
-              </Space>
-            }
+          <Collapse
             style={{ marginTop: 16 }}
-            size="small"
+            ghost
+            defaultActiveKey={historyData.records.length <= 3 ? ['1'] : []} // 记录少于等于3条时默认展开
           >
-            <Table
-              dataSource={historyData.records}
-              rowKey="id"
-              pagination={false}
-              scroll={{ x: 'max-content' }}
-              size={isMobile ? 'small' : 'middle'}
-              columns={[
-                {
-                  title: '得分',
-                  dataIndex: 'score',
-                  key: 'score',
-                  width: isMobile ? 80 : 100,
-                  render: (score) => (
-                    <Tag color={score !== null && score !== undefined && score >= exam.passScore ? 'success' : 'error'}>
-                      {score !== null && score !== undefined ? `${score} 分` : '-'}
-                    </Tag>
-                  ),
-                },
-                {
-                  title: '状态',
-                  dataIndex: 'status',
-                  key: 'status',
-                  width: isMobile ? 80 : 100,
-                  render: (status) => (
-                    <Tag color={getStatusColor(status)}>
-                      {getStatusName(status)}
-                    </Tag>
-                  ),
-                },
-                {
-                  title: '开始时间',
-                  dataIndex: 'started_at',
-                  key: 'started_at',
-                  width: isMobile ? 140 : 180,
-                  render: (time) => time ? formatDateTime(time) : '-',
-                },
-                {
-                  title: '提交时间',
-                  dataIndex: 'submitted_at',
-                  key: 'submitted_at',
-                  width: isMobile ? 140 : 180,
-                  render: (time) => time ? formatDateTime(time) : '-',
-                },
-                {
-                  title: '操作',
-                  key: 'action',
-                  width: isMobile ? 60 : 100,
-                  fixed: isMobile ? 'right' : false,
-                  render: (_, record) => (
-                    <Button
-                      type="link"
-                      size="small"
-                      icon={<EyeOutlined />}
-                      onClick={() => handleViewRecordDetail(record)}
-                    >
-                      {isSmallMobile ? '' : '查看详情'}
-                    </Button>
-                  ),
-                },
-              ]}
-            />
-          </Card>
+            <Panel
+              header={
+                <Space>
+                  <HistoryOutlined />
+                  <span>历史记录</span>
+                  <Tag color="blue" style={{ marginLeft: 8 }}>
+                    {historyData.records.length} 条
+                  </Tag>
+                </Space>
+              }
+              key="1"
+            >
+              <Table
+                dataSource={historyData.records}
+                rowKey="id"
+                pagination={false}
+                scroll={{ x: 'max-content' }}
+                size={isMobile ? 'small' : 'middle'}
+                columns={[
+                  {
+                    title: '得分',
+                    dataIndex: 'score',
+                    key: 'score',
+                    width: isMobile ? 80 : 100,
+                    render: (score) => (
+                      <Tag color={score !== null && score !== undefined && score >= exam.passScore ? 'success' : 'error'}>
+                        {score !== null && score !== undefined ? `${score} 分` : '-'}
+                      </Tag>
+                    ),
+                  },
+                  {
+                    title: '状态',
+                    dataIndex: 'status',
+                    key: 'status',
+                    width: isMobile ? 80 : 100,
+                    render: (status) => (
+                      <Tag color={getStatusColor(status)}>
+                        {getStatusName(status)}
+                      </Tag>
+                    ),
+                  },
+                  {
+                    title: '开始时间',
+                    dataIndex: 'started_at',
+                    key: 'started_at',
+                    width: isMobile ? 140 : 180,
+                    render: (time) => time ? formatDateTime(time) : '-',
+                  },
+                  {
+                    title: '提交时间',
+                    dataIndex: 'submitted_at',
+                    key: 'submitted_at',
+                    width: isMobile ? 140 : 180,
+                    render: (time) => time ? formatDateTime(time) : '-',
+                  },
+                  {
+                    title: '操作',
+                    key: 'action',
+                    width: isMobile ? 60 : 100,
+                    fixed: isMobile ? 'right' : false,
+                    render: (_, record) => (
+                      <Button
+                        type="link"
+                        size="small"
+                        icon={<EyeOutlined />}
+                        onClick={() => handleViewRecordDetail(record)}
+                      >
+                        {isSmallMobile ? '' : '查看详情'}
+                      </Button>
+                    ),
+                  },
+                ]}
+              />
+            </Panel>
+          </Collapse>
         )}
       </Card>
     );

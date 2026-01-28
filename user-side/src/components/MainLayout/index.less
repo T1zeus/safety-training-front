@@ -200,6 +200,12 @@
       margin-left: 0;
       padding-top: 56px; // 为移动端顶部栏留出空间
     }
+
+    // 横屏适配（移动端横屏）
+    @media (max-width: 900px) and (orientation: landscape) {
+      margin-left: 0;
+      padding-top: 48px; // 横屏时顶部栏可以更小
+    }
   }
 
   &.ant-layout-sider-collapsed {
@@ -280,7 +286,13 @@
 
     @media (max-width: 480px) {
       margin: 0;
-      }
+    }
+
+    // 横屏适配（移动端横屏）
+    @media (max-width: 900px) and (orientation: landscape) {
+      margin: 0;
+      min-height: calc(100vh - 56px); // 横屏时顶部栏高度较小
+    }
 
   }
 

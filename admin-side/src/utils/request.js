@@ -87,14 +87,20 @@ class Request {
       // 构建完整 URL
       const fullUrl = `${requestConfig.baseURL}${requestConfig.url}`;
       
+      // 确定请求方法
+      const requestMethod = (requestConfig.method || 'GET').toUpperCase();
+      
+      // GET 和 HEAD 请求不能有 body
+      const shouldHaveBody = requestMethod !== 'GET' && requestMethod !== 'HEAD';
+      
       // 发起请求
       // 设置 credentials: 'include' 以携带 Cookie（包括 HttpOnly Cookie）
       const response = await fetch(
         fullUrl,
         {
-          method: requestConfig.method || 'GET',
+          method: requestMethod,
           headers: requestConfig.headers,
-          body: requestConfig.data ? JSON.stringify(requestConfig.data) : undefined,
+          body: shouldHaveBody && requestConfig.data ? JSON.stringify(requestConfig.data) : undefined,
           signal: controller.signal,
           credentials: 'include', // 携带 Cookie，包括 HttpOnly Cookie
           ...requestConfig.extraOptions,

@@ -27,6 +27,18 @@ api.useRequestInterceptor(async (config) => {
   // 刷新 token 的请求不需要添加 access_token，也不需要检查过期
   const isTokenRequest = config.url === '/auth/token';
   
+  // 确保 GET/HEAD 请求没有 body
+  const method = (config.method || 'GET').toUpperCase();
+  if (method === 'GET' || method === 'HEAD') {
+    // 移除可能存在的 data，避免 GET 请求带 body
+    delete config.data;
+    // 如果 data 存在且 params 不存在，将 data 转为 params（兼容某些库的用法）
+    if (config.data && !config.params) {
+      config.params = config.data;
+      delete config.data;
+    }
+  }
+  
   // 检查 token 是否过期，如果过期且不是刷新 token 的请求，则先刷新
   if (!isTokenRequest && authService.isTokenExpired()) {
     if (!isRefreshing) {
@@ -67,6 +79,11 @@ api.useRequestInterceptor(async (config) => {
               ...config.headers,
               'Authorization': `Bearer ${token}`,
             };
+          }
+          // 确保 GET/HEAD 请求没有 body
+          const pendingMethod = (config.method || 'GET').toUpperCase();
+          if (pendingMethod === 'GET' || pendingMethod === 'HEAD') {
+            delete config.data;
           }
           // 重新执行请求
           api.request(config).then(resolve).catch(reject);
@@ -196,6 +213,11 @@ const errorInterceptor = async (error) => {
                   ...originalRequest.headers,
                   'Authorization': `Bearer ${token}`,
                 };
+                // 确保 GET/HEAD 请求没有 body
+                const retryMethod = (originalRequest.method || 'GET').toUpperCase();
+                if (retryMethod === 'GET' || retryMethod === 'HEAD') {
+                  delete originalRequest.data;
+                }
               }
               // 重新执行请求
               if (originalRequest) {
@@ -233,6 +255,11 @@ const errorInterceptor = async (error) => {
                     ...originalRequest.headers,
                     'Authorization': `Bearer ${token}`,
                   };
+                  // 确保 GET/HEAD 请求没有 body
+                  const retryMethod = (originalRequest.method || 'GET').toUpperCase();
+                  if (retryMethod === 'GET' || retryMethod === 'HEAD') {
+                    delete originalRequest.data;
+                  }
                   // 清除重试标记，允许重试
                   delete originalRequest._retry;
                   return api.request(originalRequest);
