@@ -17,6 +17,7 @@ import {
   Tabs,
   Tag,
   Radio,
+  DatePicker,
 } from 'antd';
 import { 
   PlusOutlined, 
@@ -34,6 +35,7 @@ import { tagService } from '../../services/tag';
 import { courseService } from '../../services/course';
 import { chapterService } from '../../services/chapter';
 import { lessonService } from '../../services/lesson';
+import { parseDeleteError } from '../../utils/errorHandler';
 
 const { Option } = Select;
 const { TextArea } = Input;
@@ -347,47 +349,27 @@ function Exams() {
       }
       
       // 先映射基本数据
+      // 注意：使用 ?? 而不是 ||，因为 0 是有效值（表示不限制）
+      // 后端已经返回了 related_object 字段，直接使用，不需要再通过 id 去查找
       const examsData = responseData.map(exam => ({
         id: exam.id,
         title: exam.title,
         description: exam.description || '-',
-        totalScore: exam.total_score || 100,
-        passScore: exam.pass_score || 60,
-        durationMinutes: exam.duration_minutes || 60,
-        maxAttempts: exam.max_attempts || 1,
-        isQuestionRandom: exam.is_question_random || false,
-        isOptionRandom: exam.is_option_random || false,
+        totalScore: exam.total_score ?? 100,
+        passScore: exam.pass_score ?? 60,
+        durationMinutes: exam.duration_minutes !== undefined && exam.duration_minutes !== null ? exam.duration_minutes : 60,
+        maxAttempts: exam.max_attempts !== undefined && exam.max_attempts !== null ? exam.max_attempts : 1,
+        isQuestionRandom: exam.is_question_random ?? false,
+        isOptionRandom: exam.is_option_random ?? false,
         relatedType: exam.related_type,
         relatedId: exam.related_id,
-        relatedName: null, // 将在下面填充
+        // 直接使用后端返回的 related_object.title，如果没有则使用 related_id 作为后备
+        relatedName: exam.related_object?.title || exam.related_id || '-',
+        publishedAt: exam.published_at || null, // 发布时间
         createTime: exam.created_at || exam.create_time || '-',
       }));
 
-      // 为每个考试获取关联对象的名称
-      const examsDataWithNames = await Promise.all(examsData.map(async (exam) => {
-        if (exam.relatedType && exam.relatedId) {
-          try {
-            let name = null;
-            if (exam.relatedType === 'course') {
-              const courseResponse = await courseService.getCourseDetail(exam.relatedId);
-              name = courseResponse.data?.title || exam.relatedId;
-            } else if (exam.relatedType === 'chapter') {
-              const chapterResponse = await chapterService.getChapterDetail(exam.relatedId);
-              name = chapterResponse.data?.title || exam.relatedId;
-            } else if (exam.relatedType === 'lesson') {
-              const lessonResponse = await lessonService.getLessonDetail(exam.relatedId);
-              name = lessonResponse.data?.title || exam.relatedId;
-            }
-            return { ...exam, relatedName: name };
-          } catch (error) {
-            // 如果获取失败，使用ID作为后备
-            return { ...exam, relatedName: exam.relatedId };
-          }
-        }
-        return exam;
-      }));
-
-      setExams(examsDataWithNames);
+      setExams(examsData);
       setPagination({
         current: page,
         pageSize,
@@ -434,6 +416,7 @@ function Exams() {
       is_option_random: record.isOptionRandom,
       related_type: record.relatedType,
       related_id: record.relatedId,
+      published_at: record.publishedAt ? dayjs(record.publishedAt) : null,
     });
     setModalVisible(true);
   };
@@ -444,7 +427,9 @@ function Exams() {
       message.success('删除成功');
       loadExams(pagination.current, pagination.pageSize);
     } catch (error) {
-      message.error(error.message || '删除失败');
+      // 考试删除时可能会有关联的考试记录，需要提示用户
+      const errorMsg = parseDeleteError(error, 'exam');
+      message.error(errorMsg);
     }
   };
 
@@ -459,27 +444,9 @@ function Exams() {
         ...examDetail.data,
         relatedType: examDetail.data?.related_type || record.relatedType,
         relatedId: examDetail.data?.related_id || record.relatedId,
+        // 直接使用后端返回的 related_object.title，如果没有则使用 related_id 作为后备
+        relatedName: examDetail.data?.related_object?.title || examDetail.data?.related_id || record.relatedName || record.relatedId || '-',
       };
-      
-      // 如果还没有名称，获取关联对象的名称
-      if (examData.relatedType && examData.relatedId && !examData.relatedName) {
-        try {
-          let name = null;
-          if (examData.relatedType === 'course') {
-            const courseResponse = await courseService.getCourseDetail(examData.relatedId);
-            name = courseResponse.data?.title || examData.relatedId;
-          } else if (examData.relatedType === 'chapter') {
-            const chapterResponse = await chapterService.getChapterDetail(examData.relatedId);
-            name = chapterResponse.data?.title || examData.relatedId;
-          } else if (examData.relatedType === 'lesson') {
-            const lessonResponse = await lessonService.getLessonDetail(examData.relatedId);
-            name = lessonResponse.data?.title || examData.relatedId;
-          }
-          examData.relatedName = name;
-        } catch (error) {
-          examData.relatedName = examData.relatedId;
-        }
-      }
       
       setViewingExam(examData);
       await loadExamQuestions(record.id);
@@ -493,18 +460,66 @@ function Exams() {
   const handleSubmit = async (values) => {
     try {
       // 清理临时字段，只保留 related_id
+      // 注意：使用 ?? 而不是 ||，因为 0 是有效值（表示不限制）
       const params = {
         title: values.title,
         description: values.description,
-        total_score: values.total_score || 100,
-        pass_score: values.pass_score || 60,
-        duration_minutes: values.duration_minutes || 60,
-        max_attempts: values.max_attempts || 1,
-        is_question_random: values.is_question_random || false,
-        is_option_random: values.is_option_random || false,
+        total_score: values.total_score ?? 100,
+        pass_score: values.pass_score ?? 60,
+        duration_minutes: values.duration_minutes !== undefined && values.duration_minutes !== null ? values.duration_minutes : 60,
+        max_attempts: values.max_attempts !== undefined && values.max_attempts !== null ? values.max_attempts : 1,
+        is_question_random: values.is_question_random ?? false,
+        is_option_random: values.is_option_random ?? false,
         related_type: values.related_type,
         related_id: values.related_id, // 最终关联的ID
       };
+      
+      // 处理发布时间：如果传入了发布时间，需要验证题目分数总和是否等于总分
+      if (values.published_at) {
+        // 如果是创建新考试，不允许设置发布时间（需要先保存并添加题目）
+        if (!editingExam) {
+          message.error('无法设置发布时间：请先保存考试并添加题目后再设置发布时间');
+          return;
+        }
+        
+        const examId = editingExam.id;
+        
+        // 获取当前考试的题目列表
+        try {
+          const questionsResponse = await examService.getExamQuestions(examId);
+          let questionsData = [];
+          if (Array.isArray(questionsResponse.data)) {
+            questionsData = questionsResponse.data;
+          } else if (questionsResponse.data && typeof questionsResponse.data === 'object') {
+            questionsData = questionsResponse.data.questions || questionsResponse.data.rows || questionsResponse.data.data || questionsResponse.data.items || [];
+          }
+          
+          // 检查是否有题目
+          if (questionsData.length === 0) {
+            message.error('无法发布：考试还没有添加题目，请先添加题目后再发布');
+            return;
+          }
+          
+          // 计算题目分数总和
+          const totalPoints = questionsData.reduce((sum, q) => sum + (q.points || 0), 0);
+          const examTotalScore = values.total_score ?? 100;
+          
+          // 验证题目分数总和是否等于总分
+          if (totalPoints !== examTotalScore) {
+            message.error(`无法发布：题目分数总和（${totalPoints}分）与考试总分（${examTotalScore}分）不相等，请调整题目分值后再发布`);
+            return;
+          }
+        } catch (error) {
+          message.error('验证失败：无法获取考试题目列表，请稍后重试');
+          return;
+        }
+        
+        // 转换发布时间为 ISO 字符串格式
+        params.published_at = values.published_at.format('YYYY-MM-DD HH:mm:ss');
+      } else {
+        // 如果未传入发布时间，设置为 null（表示未发布）
+        params.published_at = null;
+      }
       
       // 移除临时字段
       delete params.course_id;
@@ -797,12 +812,43 @@ function Exams() {
       dataIndex: 'durationMinutes',
       key: 'durationMinutes',
       width: 120,
+      render: (value) => {
+        if (value === 0 || value === null || value === undefined) {
+          return '不限制';
+        }
+        return value;
+      },
     },
     {
       title: '最大尝试次数',
       dataIndex: 'maxAttempts',
       key: 'maxAttempts',
       width: 120,
+      render: (value) => {
+        if (value === 0 || value === null || value === undefined) {
+          return '不限制';
+        }
+        return value;
+      },
+    },
+    {
+      title: '是否发布',
+      key: 'published',
+      width: 150,
+      render: (_, record) => {
+        if (record.publishedAt) {
+          return (
+            <Space direction="vertical" size={0}>
+              <Tag color="green">已发布</Tag>
+              <span style={{ fontSize: '12px', color: '#8c8c8c' }}>
+                {formatDateTime(record.publishedAt)}
+              </span>
+            </Space>
+          );
+        } else {
+          return <Tag color="default">未发布</Tag>;
+        }
+      },
     },
     {
       title: '创建时间',
@@ -1094,12 +1140,13 @@ function Exams() {
             name="duration_minutes"
             rules={[
               { required: true, message: '请输入考试时长' },
-              { type: 'number', min: 1, message: '考试时长必须大于0' },
+              { type: 'number', min: 0, message: '考试时长必须大于等于0（0表示不限制）' },
             ]}
+            tooltip="0表示不限制考试时长"
           >
             <InputNumber 
-              placeholder="请输入考试时长（分钟）" 
-              min={1}
+              placeholder="请输入考试时长（分钟），0表示不限制" 
+              min={0}
               style={{ width: '100%' }}
             />
           </Form.Item>
@@ -1109,12 +1156,13 @@ function Exams() {
             name="max_attempts"
             rules={[
               { required: true, message: '请输入最大尝试次数' },
-              { type: 'number', min: 1, message: '最大尝试次数必须大于0' },
+              { type: 'number', min: 0, message: '最大尝试次数必须大于等于0（0表示不限制）' },
             ]}
+            tooltip="0表示不限制尝试次数"
           >
             <InputNumber 
-              placeholder="请输入最大尝试次数" 
-              min={1}
+              placeholder="请输入最大尝试次数，0表示不限制" 
+              min={0}
               style={{ width: '100%' }}
             />
           </Form.Item>
@@ -1133,6 +1181,21 @@ function Exams() {
             valuePropName="checked"
           >
             <Switch />
+          </Form.Item>
+
+          <Form.Item
+            label="发布时间"
+            name="published_at"
+            tooltip={editingExam ? "设置发布时间后，考试将对用户可见。null表示未发布，未发布的考试不会在用户端显示。发布时会验证题目分数总和是否等于考试总分。" : "请先保存考试并添加题目后再设置发布时间。发布时会验证题目分数总和是否等于考试总分。"}
+          >
+            <DatePicker
+              showTime
+              format="YYYY-MM-DD HH:mm:ss"
+              placeholder="选择发布时间（留空表示未发布）"
+              style={{ width: '100%' }}
+              allowClear
+              disabled={!editingExam}
+            />
           </Form.Item>
         </Form>
       </Modal>
@@ -1166,10 +1229,10 @@ function Exams() {
               {viewingExam.passScore}
             </Descriptions.Item>
             <Descriptions.Item label="考试时长">
-              {viewingExam.durationMinutes} 分钟
+              {viewingExam.durationMinutes === 0 || viewingExam.durationMinutes === null || viewingExam.durationMinutes === undefined ? '不限制' : `${viewingExam.durationMinutes} 分钟`}
             </Descriptions.Item>
             <Descriptions.Item label="最大尝试次数">
-              {viewingExam.maxAttempts}
+              {viewingExam.maxAttempts === 0 || viewingExam.maxAttempts === null || viewingExam.maxAttempts === undefined ? '不限制' : viewingExam.maxAttempts}
             </Descriptions.Item>
             <Descriptions.Item label="随机题目顺序">
               {viewingExam.isQuestionRandom ? '是' : '否'}

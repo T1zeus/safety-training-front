@@ -223,42 +223,51 @@ function ExamTaking() {
       
       // 计算剩余时间
       if (examInfoData) {
-        const examDuration = (examInfoData.duration_minutes || 60) * 60; // 秒
+        // duration_minutes 为 0 表示不限制时长
+        const examDuration = examInfoData.duration_minutes !== undefined && examInfoData.duration_minutes !== null && examInfoData.duration_minutes > 0
+          ? examInfoData.duration_minutes * 60 // 转换为秒
+          : null; // null 表示不限制
         
-        // 优先使用后端返回的开始时间（支持多种字段名）
-        let startTime = null;
-        const backendStartTime = recordData.started_at || recordData.start_time || recordData.startTime;
-        
-        if (backendStartTime) {
-          startTime = new Date(backendStartTime).getTime();
-          // 保存到 localStorage
-          const startTimeKey = getExamStartTimeKey();
-          localStorage.setItem(startTimeKey, startTime.toString());
-        } else {
-          // 如果没有后端开始时间，检查 localStorage
-          startTime = getExamStartTime();
-          if (!startTime) {
-            // 首次进入，记录开始时间
-            startTime = saveExamStartTime();
-          }
-        }
-        
-        const remaining = calculateRemainingTime(startTime, examDuration);
-        
-        // 只有在剩余时间确实小于等于0时才处理
-        if (remaining <= 0 && !isSubmitted) {
-          setRemainingTime(0);
-          // 延迟提交，确保题目已加载
-          setTimeout(() => {
-            if (shuffledQuestions && shuffledQuestions.length > 0) {
-              handleTimeUp();
-            } else {
-              message.warning('题目未加载完成，请刷新页面重试');
+        // 如果有时长限制，才计算剩余时间
+        if (examDuration !== null) {
+          // 优先使用后端返回的开始时间（支持多种字段名）
+          let startTime = null;
+          const backendStartTime = recordData.started_at || recordData.start_time || recordData.startTime;
+          
+          if (backendStartTime) {
+            startTime = new Date(backendStartTime).getTime();
+            // 保存到 localStorage
+            const startTimeKey = getExamStartTimeKey();
+            localStorage.setItem(startTimeKey, startTime.toString());
+          } else {
+            // 如果没有后端开始时间，检查 localStorage
+            startTime = getExamStartTime();
+            if (!startTime) {
+              // 首次进入，记录开始时间
+              startTime = saveExamStartTime();
             }
-          }, 1000);
+          }
+          
+          const remaining = calculateRemainingTime(startTime, examDuration);
+          
+          // 只有在剩余时间确实小于等于0时才处理
+          if (remaining <= 0 && !isSubmitted) {
+            setRemainingTime(0);
+            // 延迟提交，确保题目已加载
+            setTimeout(() => {
+              if (shuffledQuestions && shuffledQuestions.length > 0) {
+                handleTimeUp();
+              } else {
+                message.warning('题目未加载完成，请刷新页面重试');
+              }
+            }, 1000);
+          } else {
+            // 正常情况，设置剩余时间
+            setRemainingTime(remaining);
+          }
         } else {
-          // 正常情况，设置剩余时间
-          setRemainingTime(remaining);
+          // 不限制时长，设置为 null
+          setRemainingTime(null);
         }
       }
     } catch (error) {
@@ -285,9 +294,13 @@ function ExamTaking() {
         title: examInfo.title,
         totalScore: examInfo.total_score || 100,
         passScore: examInfo.pass_score || 60,
-        timeLimit: (examInfo.duration_minutes || 60) * 60,
+        timeLimit: examInfo.duration_minutes !== undefined && examInfo.duration_minutes !== null && examInfo.duration_minutes > 0
+          ? examInfo.duration_minutes * 60
+          : null, // null 表示不限制
         isQuestionRandom: examInfo.is_question_random || false,
         isOptionRandom: examInfo.is_option_random || false,
+        relatedId: examInfo.related_id, // 保存关联ID
+        relatedType: examInfo.related_type, // 保存关联类型
       };
       
       setExamData(examDataObj);
@@ -482,7 +495,7 @@ function ExamTaking() {
       startTimeRef.current = startTime;
     }
     
-    // 基于开始时间重新计算剩余时间
+    // 基于开始时间重新计算剩余时间（只有当时长限制存在时才计算）
     if (examData && examData.timeLimit) {
       const remaining = calculateRemainingTime(startTimeRef.current, examData.timeLimit);
       setRemainingTime(remaining);
@@ -492,21 +505,28 @@ function ExamTaking() {
         handleTimeUp();
         return;
       }
+      
+      // 只有当时长限制存在时才启动定时器
+      timerRef.current = setInterval(() => {
+        if (!examData || !examData.timeLimit) {
+          clearInterval(timerRef.current);
+          return;
+        }
+        
+        const remaining = calculateRemainingTime(startTimeRef.current, examData.timeLimit);
+        
+        if (remaining <= 0) {
+          clearInterval(timerRef.current);
+          handleTimeUp();
+          setRemainingTime(0);
+        } else {
+          setRemainingTime(remaining);
+        }
+      }, 1000);
+    } else {
+      // 不限制时长，不启动定时器
+      setRemainingTime(null);
     }
-    
-    timerRef.current = setInterval(() => {
-      if (!examData || !examData.timeLimit) return;
-      
-      const remaining = calculateRemainingTime(startTimeRef.current, examData.timeLimit);
-      
-      if (remaining <= 0) {
-        clearInterval(timerRef.current);
-        handleTimeUp();
-        setRemainingTime(0);
-      } else {
-        setRemainingTime(remaining);
-      }
-    }, 1000);
   };
 
 
@@ -729,7 +749,7 @@ function ExamTaking() {
         submitTime: Date.now(),
         isSubmitted: true,
         isAutoSubmit,
-        timeUsed: examData?.timeLimit ? examData.timeLimit - remainingTime : 0,
+        timeUsed: examData?.timeLimit && remainingTime !== null ? examData.timeLimit - remainingTime : 0,
       };
 
       setExamResult(finalResult);
@@ -828,7 +848,7 @@ function ExamTaking() {
         submitTime: Date.now(),
         isSubmitted: true,
         isAutoSubmit,
-        timeUsed: examData?.timeLimit ? examData.timeLimit - remainingTime : 0,
+        timeUsed: examData?.timeLimit && remainingTime !== null ? examData.timeLimit - remainingTime : 0,
         recordData: submittedRecord,
       });
       
@@ -843,6 +863,7 @@ function ExamTaking() {
 
       // 根据后端返回的状态判断是否已批阅
       // 状态：0=进行中，1=已提交，2=已批阅
+      // 注意：现在提交后后端会自动批阅，直接返回 status=2
       const isGraded = submittedRecord.status === 2 || submittedRecord.status === 'graded' || submittedRecord.status === 'completed';
       
       if (isGraded) {
@@ -852,11 +873,12 @@ function ExamTaking() {
         } else {
           message.warning(`考试未通过，得分：${finalScore}分，请重新考试`);
         }
-      } else if (submittedRecord.status === 1 || submittedRecord.status === 'submitted') {
-        // 已提交但未批阅（理论上后端应该自动批阅，但以防万一）
-        message.info(`考试已提交，系统正在自动批阅...`);
+      } else {
+        // 如果后端返回的状态不是已批阅（理论上不应该发生，因为现在是自动批阅）
+        // 但为了兼容性，仍然显示提交成功信息
+        message.info(`考试已提交，得分：${finalScore}分`);
         
-        // 等待一下后再次获取记录，确认是否已批阅
+        // 等待一下后再次获取记录，确认是否已批阅（兜底逻辑）
         setTimeout(async () => {
           try {
             const checkRecordResponse = await examRecordService.getExamRecordDetail(recordId);
@@ -879,10 +901,7 @@ function ExamTaking() {
             }
           } catch (error) {
           }
-        }, 2000);
-      } else {
-        // 其他状态
-        message.info(`考试已提交，得分：${finalScore}分`);
+        }, 1000);
       }
       
       // 提交成功后，如果是从考试页面进入的，通知父页面刷新历史记录
@@ -1225,19 +1244,28 @@ function ExamTaking() {
         
         <div className="exam-header-bar">
           <div className="exam-title">{examData.title}</div>
-          <div className="exam-timer">
-            <span className="timer-label">剩余时间：</span>
-            <span className={`timer-value ${remainingTime < 300 ? 'warning' : ''}`}>
-              {formatTime(remainingTime)}
-            </span>
-          </div>
+          {remainingTime !== null && examData.timeLimit ? (
+            <div className="exam-timer">
+              <span className="timer-label">剩余时间：</span>
+              <span className={`timer-value ${remainingTime < 300 ? 'warning' : ''}`}>
+                {formatTime(remainingTime)}
+              </span>
+            </div>
+          ) : (
+            <div className="exam-timer">
+              <span className="timer-label">剩余时间：</span>
+              <span className="timer-value">不限制</span>
+            </div>
+          )}
         </div>
-        <Progress 
-          percent={parseFloat(timePercent)} 
-          status={remainingTime < 300 ? 'exception' : 'active'}
-          showInfo={false}
-          style={{ marginBottom: 24 }}
-        />
+        {remainingTime !== null && examData.timeLimit && (
+          <Progress 
+            percent={parseFloat(timePercent)} 
+            status={remainingTime < 300 ? 'exception' : 'active'}
+            showInfo={false}
+            style={{ marginBottom: 24 }}
+          />
+        )}
 
         {isSubmitted && examResult && (
           <div className="exam-result-summary">
@@ -1313,12 +1341,21 @@ function ExamTaking() {
               type="primary"
               size="large"
               onClick={() => {
-                if (examRecord?.related_type === 'course' && examRecord?.related_id) {
+                // 优先从 examData 中获取课程信息（因为考试信息中包含关联信息）
+                if (examData?.relatedType === 'course' && examData?.relatedId) {
+                  navigate(`/course/${examData.relatedId}`);
+                } else if (examRecord?.related_type === 'course' && examRecord?.related_id) {
                   navigate(`/course/${examRecord.related_id}`);
                 } else if (courseId) {
                   navigate(`/course/${courseId}`);
                 } else {
-                  navigate('/');
+                  // 如果都没有，尝试从 examRecord 的 exam_id 获取考试信息
+                  if (examRecord?.exam_id) {
+                    // 这里可以尝试获取考试信息，但为了避免额外的请求，先返回主页
+                    navigate('/');
+                  } else {
+                    navigate('/');
+                  }
                 }
               }}
               className="back-button"

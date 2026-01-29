@@ -109,23 +109,27 @@ function Exam({ courseId: propCourseId }) {
         exams = response.data.rows || response.data.data || response.data.items || [];
       }
 
-      if (exams.length === 0) {
-        message.info('该课程暂无考试');
+      // 过滤掉未发布的考试（published_at 为 null）
+      const publishedExams = exams.filter(exam => exam.published_at !== null && exam.published_at !== undefined);
+
+      if (publishedExams.length === 0) {
+        message.info('该课程暂无已发布的考试');
         setExams([]);
       } else {
-        // 保存所有考试
-        const formattedExams = exams.map(exam => ({
+        // 保存所有已发布的考试
+        const formattedExams = publishedExams.map(exam => ({
           id: exam.id,
           title: exam.title,
           description: exam.description,
           totalScore: exam.total_score || 100,
           passScore: exam.pass_score || 60,
-          timeLimit: (exam.duration_minutes || 60) * 60, // 转换为秒
-          maxAttempts: exam.max_attempts || 1,
+          timeLimit: exam.duration_minutes !== undefined && exam.duration_minutes !== null ? exam.duration_minutes * 60 : null, // 转换为秒，0表示不限制
+          maxAttempts: exam.max_attempts !== undefined && exam.max_attempts !== null ? exam.max_attempts : null, // 0表示不限制
           isQuestionRandom: exam.is_question_random || false,
           isOptionRandom: exam.is_option_random || false,
           deadline: exam.deadline,
           resultAnnounceTime: exam.result_announce_time,
+          publishedAt: exam.published_at, // 保存发布时间
         }));
         setExams(formattedExams);
         // 默认选择第一个考试
@@ -412,6 +416,13 @@ function Exam({ courseId: propCourseId }) {
       const exam = exams.find(e => e.id === examId);
       if (!exam) {
         message.error('考试信息不存在');
+        return;
+      }
+
+      // 检查考试是否已发布
+      if (!exam.publishedAt) {
+        message.error('该考试尚未发布，无法进行考试');
+        setLoading(false);
         return;
       }
 
@@ -999,10 +1010,10 @@ function Exam({ courseId: propCourseId }) {
             <span className="info-label">及格分数:</span>
             <span className="info-value">{exam.passScore}分</span>
           </div>
-          {exam.maxAttempts && (
+          {exam.maxAttempts !== null && exam.maxAttempts !== undefined && (
             <div className="info-item">
               <span className="info-label">最大尝试次数:</span>
-              <span className="info-value">{exam.maxAttempts}次</span>
+              <span className="info-value">{exam.maxAttempts === 0 ? '不限制' : `${exam.maxAttempts}次`}</span>
             </div>
           )}
           {historyData.attemptsCount > 0 && (

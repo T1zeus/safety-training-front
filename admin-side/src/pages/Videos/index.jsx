@@ -40,6 +40,7 @@ import { categoryService } from '../../services/category';
 import { chapterService } from '../../services/chapter';
 import { lessonService } from '../../services/lesson';
 import { resourceService } from '../../services/resource';
+import { parseDeleteError } from '../../utils/errorHandler';
 import OSS from 'ali-oss';
 
 const { Option } = Select;
@@ -453,7 +454,8 @@ function Courses() {
       // 删除后重新加载，保持当前分页和分类筛选（参考题库管理页面的实现）
       loadCourses(pagination.current, pagination.pageSize, selectedCategory);
     } catch (error) {
-      message.error(error.message || '删除失败');
+      const errorMsg = parseDeleteError(error, 'course');
+      message.error(errorMsg);
     }
   };
 
@@ -764,7 +766,8 @@ function Courses() {
         await loadChapters(currentCourse.id);
       }
     } catch (error) {
-      message.error(error.message || '删除失败');
+      const errorMsg = parseDeleteError(error, 'chapter');
+      message.error(errorMsg);
     }
   };
 
@@ -951,7 +954,8 @@ function Courses() {
       message.success('删除成功');
       await loadLessons(chapterId);
     } catch (error) {
-      message.error(error.message || '删除失败');
+      const errorMsg = parseDeleteError(error, 'lesson');
+      message.error(errorMsg);
     }
   };
 
@@ -1290,7 +1294,8 @@ function Courses() {
       message.success('删除成功');
       await loadResources(lessonId);
     } catch (error) {
-      message.error(error.message || '删除失败');
+      const errorMsg = parseDeleteError(error, 'resource');
+      message.error(errorMsg);
     }
   };
 
@@ -2045,7 +2050,8 @@ function Courses() {
                         await loadResources(editingLesson.id);
                         message.success('视频资源已删除');
                       } catch (error) {
-                        message.error('删除资源失败: ' + (error.message || '未知错误'));
+                        const errorMsg = parseDeleteError(error, 'resource');
+                        message.error('删除资源失败: ' + errorMsg);
                       }
                     }}
                     okText="确定"

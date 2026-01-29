@@ -16,6 +16,7 @@ import dayjs from 'dayjs';
 
 import './index.less';
 import { categoryService } from '../../services/category';
+import { parseDeleteError } from '../../utils/errorHandler';
 
 function Categories() {
   const [categories, setCategories] = useState([]);
@@ -139,7 +140,8 @@ function Categories() {
       message.success('删除成功');
       loadCategories(pagination.current, pagination.pageSize, sortInfo.field, sortInfo.order);
     } catch (error) {
-      message.error(error.message || '删除失败');
+      const errorMsg = parseDeleteError(error, 'category');
+      message.error(errorMsg);
     }
   };
 

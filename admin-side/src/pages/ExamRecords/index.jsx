@@ -17,6 +17,7 @@ import {
   EyeOutlined,
   LeftOutlined,
   RightOutlined,
+  DownloadOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 
@@ -24,6 +25,7 @@ import './index.less';
 import { examRecordService } from '../../services/examRecord';
 import { examService } from '../../services/exam';
 import { organizationService } from '../../services/organization';
+import { exportToCSV } from '../../utils/csvExport';
 
 const { Option } = Select;
 
@@ -205,6 +207,85 @@ function ExamRecords() {
     form.resetFields();
     setPagination(prev => ({ ...prev, current: 1 }));
     loadRecordsWithFilters(1, pagination.pageSize, clearedFilters);
+  };
+
+  const handleExport = async () => {
+    // 导出所有筛选后的数据，而不仅仅是当前页
+    setLoading(true);
+    try {
+      // 使用 all: true 来获取所有筛选后的数据
+      const params = {
+        all: true, // 使用 all 参数获取全部数据
+        sort: '-created_at',
+      };
+      
+      // 添加当前筛选条件
+      if (filters.exam_id) {
+        params.exam_id = filters.exam_id;
+      }
+      if (filters.user_name) {
+        params.user_name = filters.user_name;
+      }
+      if (filters.owner) {
+        params.owner = filters.owner;
+      }
+      if (filters.status !== null && filters.status !== undefined && filters.status !== '') {
+        params.status = filters.status;
+      }
+
+      const response = await examRecordService.getExamRecordList(params);
+      
+      let allRecords = [];
+      if (Array.isArray(response.data)) {
+        allRecords = response.data;
+      } else if (response.data && typeof response.data === 'object') {
+        allRecords = response.data.rows || response.data.data || response.data.items || [];
+      }
+
+      // 定义自定义渲染器，处理状态等复杂字段
+      const customRenderers = {
+        user_name: (value, record) => {
+          // 尝试多种可能的字段名
+          const userName = record.user_name || record.username || record.user || record.name || record.userName;
+          return userName && String(userName).trim() ? String(userName).trim() : '-';
+        },
+        owner: (value, record) => {
+          // 尝试从组织列表中查找显示名称
+          const org = organizations.find(o => o.name === value);
+          return org ? (org.display_name || org.name) : (value || '-');
+        },
+        exam: (value, record) => {
+          // 优先使用记录中直接返回的exam对象
+          if (record.exam && record.exam.title) {
+            return record.exam.title;
+          }
+          // 如果没有exam对象，尝试通过exam_id查找（兼容处理）
+          const examId = record.exam_id || record.examId || record.exam;
+          return getExamName(examId, record);
+        },
+        status: (value) => {
+          const statusMap = { 0: '进行中', 1: '已提交', 2: '已批阅' };
+          return statusMap[value] || value || '';
+        },
+        score: (value) => {
+          return value !== null && value !== undefined ? `${value} 分` : '-';
+        },
+        started_at: (value) => {
+          return formatDateTime(value);
+        },
+        submitted_at: (value) => {
+          return formatDateTime(value);
+        },
+        created_at: (value) => {
+          return formatDateTime(value);
+        },
+      };
+      exportToCSV(allRecords, columns, '考试记录', customRenderers);
+    } catch (error) {
+      message.error(error.message || '导出失败');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleViewDetail = async (record) => {
@@ -424,8 +505,14 @@ function ExamRecords() {
   return (
     <Fragment>
       <Card className="exam-records-card">
-        <div style={{ marginBottom: 16 }}>
+        <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2>考试记录管理</h2>
+          <Button 
+            icon={<DownloadOutlined />}
+            onClick={handleExport}
+          >
+            导出CSV
+          </Button>
         </div>
 
         {/* 筛选区域 */}

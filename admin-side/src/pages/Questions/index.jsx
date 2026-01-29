@@ -22,6 +22,7 @@ import './index.less';
 import dayjs from 'dayjs';
 import { questionService } from '../../services/question';
 import { tagService } from '../../services/tag';
+import { parseDeleteError } from '../../utils/errorHandler';
 
 const { Option } = Select;
 const { TextArea } = Input;
@@ -322,7 +323,8 @@ function Questions() {
       message.success('删除成功');
       loadQuestions(pagination.current, pagination.pageSize);
     } catch (error) {
-      message.error(error.message || '删除失败');
+      const errorMsg = parseDeleteError(error, 'question');
+      message.error(errorMsg);
     }
   };
 
@@ -506,7 +508,8 @@ function Questions() {
         loadQuestions(pagination.current, pagination.pageSize);
       }
     } catch (error) {
-      message.error(error.message || '删除失败');
+      const errorMsg = parseDeleteError(error, 'tag');
+      message.error(errorMsg);
     }
   };
 

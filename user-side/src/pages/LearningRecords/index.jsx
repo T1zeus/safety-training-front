@@ -14,11 +14,13 @@ import {
 import { 
   SearchOutlined,
   ReloadOutlined,
+  DownloadOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 
 import './index.less';
 import { learningRecordService } from '../../services/learningRecord';
+import { exportToCSV } from '../../utils/csvExport';
 
 function LearningRecords() {
   const [records, setRecords] = useState([]);
@@ -32,7 +34,10 @@ function LearningRecords() {
   
   // 筛选条件
   const [filters, setFilters] = useState({
-    user_name: null,
+    user: null, // 用户(精确查询)
+    course_title: null, // 课程标题(模糊查询)
+    chapter_title: null, // 章节标题(模糊查询)
+    lesson_title: null, // 课时标题(模糊查询)
   });
 
   useEffect(() => {
@@ -66,6 +71,7 @@ function LearningRecords() {
       const params = {
         page,
         page_size: pageSize,
+        sort: '-created_at', // 按创建时间降序
       };
       
       // 只有企业管理员才传递 owner 参数，系统管理员不传 owner 以显示全部记录
@@ -74,8 +80,17 @@ function LearningRecords() {
       }
       
       // 添加筛选条件
-      if (activeFilters.user_name) {
-        params.user_name = activeFilters.user_name;
+      if (activeFilters.user && activeFilters.user.trim()) {
+        params.user = activeFilters.user.trim();
+      }
+      if (activeFilters.course_title && activeFilters.course_title.trim()) {
+        params.course_title = activeFilters.course_title.trim();
+      }
+      if (activeFilters.chapter_title && activeFilters.chapter_title.trim()) {
+        params.chapter_title = activeFilters.chapter_title.trim();
+      }
+      if (activeFilters.lesson_title && activeFilters.lesson_title.trim()) {
+        params.lesson_title = activeFilters.lesson_title.trim();
       }
 
       const response = await learningRecordService.getLearningRecordList(params);
@@ -119,7 +134,10 @@ function LearningRecords() {
 
   const handleSearch = (values) => {
     const newFilters = {
-      user_name: values.user_name?.trim() || null,
+      user: values.user?.trim() || null,
+      course_title: values.course_title?.trim() || null,
+      chapter_title: values.chapter_title?.trim() || null,
+      lesson_title: values.lesson_title?.trim() || null,
     };
     setFilters(newFilters);
     setPagination(prev => ({ ...prev, current: 1 }));
@@ -129,11 +147,124 @@ function LearningRecords() {
   const handleReset = () => {
     form.resetFields();
     const clearedFilters = {
-      user_name: null,
+      user: null,
+      course_title: null,
+      chapter_title: null,
+      lesson_title: null,
     };
     setFilters(clearedFilters);
     setPagination(prev => ({ ...prev, current: 1 }));
     loadRecords(1, pagination.pageSize, clearedFilters);
+  };
+
+  const formatDuration = (seconds) => {
+    if (!seconds && seconds !== 0) return '-';
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const secs = seconds % 60;
+    
+    if (hours > 0) {
+      return `${hours}小时${minutes}分钟${secs}秒`;
+    } else if (minutes > 0) {
+      return `${minutes}分钟${secs}秒`;
+    } else {
+      return `${secs}秒`;
+    }
+  };
+
+  const handleExport = async () => {
+    // 导出所有筛选后的数据，而不仅仅是当前页
+    setLoading(true);
+    try {
+      // 使用 all: true 来获取所有筛选后的数据
+      const params = {
+        all: true, // 使用 all 参数获取全部数据
+        sort: '-created_at',
+      };
+      
+      // 添加当前筛选条件
+      if (filters.user && filters.user.trim()) {
+        params.user = filters.user.trim();
+      }
+      if (filters.course_title && filters.course_title.trim()) {
+        params.course_title = filters.course_title.trim();
+      }
+      if (filters.chapter_title && filters.chapter_title.trim()) {
+        params.chapter_title = filters.chapter_title.trim();
+      }
+      if (filters.lesson_title && filters.lesson_title.trim()) {
+        params.lesson_title = filters.lesson_title.trim();
+      }
+
+      const response = await learningRecordService.getLearningRecordList(params);
+      
+      let allRecords = [];
+      if (response.data && typeof response.data === 'object') {
+        allRecords = response.data.rows || response.data.data || response.data.items || [];
+      } else if (Array.isArray(response.data)) {
+        allRecords = response.data;
+      }
+
+      // 前端状态筛选
+      let filteredData = allRecords;
+      if (filters.status) {
+        filteredData = allRecords.filter(record => {
+          if (filters.status === 'completed') {
+            return record.completed_at;
+          } else if (filters.status === 'learning') {
+            return record.heartbeat_at && !record.completed_at;
+          } else if (filters.status === 'started') {
+            return record.started_at && !record.heartbeat_at && !record.completed_at;
+          }
+          return true;
+        });
+      }
+
+      const customRenderers = {
+        user_name: (value, record) => {
+          const userName = record.user_name || record.username || record.user || record.name || record.userName;
+          return userName && String(userName).trim() ? String(userName).trim() : '-';
+        },
+        course_name: (value, record) => {
+          if (record.course) {
+            return record.course.title || record.course.name || '-';
+          }
+          return '-';
+        },
+        chapter_name: (value, record) => {
+          if (record.chapter) {
+            return record.chapter.title || record.chapter.name || '-';
+          }
+          return '-';
+        },
+        lesson_name: (value, record) => {
+          if (record.lesson) {
+            return record.lesson.title || record.lesson.name || '-';
+          }
+          return '-';
+        },
+        status: (value, record) => {
+          if (record.completed_at) return '已完成';
+          if (record.heartbeat_at) return '学习中';
+          if (record.started_at) return '已开始';
+          return '未开始';
+        },
+        progress: (value, record) => {
+          if (record.completed_at) return '100%';
+          if (!record.max_position || record.max_position === 0) return '-';
+          const progress = Math.round((record.current_position / record.max_position) * 100);
+          return `${progress}%`;
+        },
+        completed_at: (value) => {
+          return formatDateTime(value);
+        },
+      };
+      exportToCSV(filteredData, columns, '学习记录', customRenderers);
+    } catch (error) {
+      message.error(error.message || '导出失败');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const formatDateTime = (dateTimeStr) => {
@@ -235,12 +366,20 @@ function LearningRecords() {
       <Card 
         title="学习记录"
         extra={
-          <Button 
-            icon={<ReloadOutlined />} 
-            onClick={() => loadRecords(pagination.current, pagination.pageSize)}
-          >
-            刷新
-          </Button>
+          <Space>
+            <Button 
+              icon={<DownloadOutlined />}
+              onClick={handleExport}
+            >
+              导出CSV
+            </Button>
+            <Button 
+              icon={<ReloadOutlined />} 
+              onClick={() => loadRecords(pagination.current, pagination.pageSize)}
+            >
+              刷新
+            </Button>
+          </Space>
         }
       >
         <Form
@@ -249,11 +388,36 @@ function LearningRecords() {
           onFinish={handleSearch}
           style={{ marginBottom: 16 }}
         >
-          <Form.Item name="user_name" label="用户名">
+          <Form.Item name="user" label="用户名">
             <Input 
               placeholder="请输入用户名" 
               allowClear
               style={{ width: 200 }}
+              onPressEnter={() => form.submit()}
+            />
+          </Form.Item>
+          <Form.Item name="course_title" label="课程名称">
+            <Input 
+              placeholder="请输入课程名称" 
+              allowClear
+              style={{ width: 200 }}
+              onPressEnter={() => form.submit()}
+            />
+          </Form.Item>
+          <Form.Item name="chapter_title" label="章节名称">
+            <Input 
+              placeholder="请输入章节名称" 
+              allowClear
+              style={{ width: 200 }}
+              onPressEnter={() => form.submit()}
+            />
+          </Form.Item>
+          <Form.Item name="lesson_title" label="课时名称">
+            <Input 
+              placeholder="请输入课时名称" 
+              allowClear
+              style={{ width: 200 }}
+              onPressEnter={() => form.submit()}
             />
           </Form.Item>
           <Form.Item>
@@ -261,7 +425,7 @@ function LearningRecords() {
               <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
                 查询
               </Button>
-              <Button onClick={handleReset}>
+              <Button onClick={handleReset} icon={<ReloadOutlined />}>
                 重置
               </Button>
             </Space>

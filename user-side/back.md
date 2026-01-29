@@ -118,9 +118,9 @@ Authorization: Bearer {access_token}
 
 | 接口                     | 方法  | 说明                 |
 | ------------------------ | ----- | -------------------- |
-| `/user/{owner}/{name}` | GET   | 获取用户详情（路径参数：owner-所属组织，name-用户名，均为必需） |
-| `/user`                | GET   | 获取用户列表（分页，查询参数：owner-所属组织精确查询，可选） |
-| `/user/{owner}/{name}` | PATCH | 更新用户（禁用状态，路径参数：owner-所属组织，name-用户名，均为必需；请求体：blocked-是否禁用，可选） |
+| `/user/{owner}/{name}` | GET   | 获取用户详情         |
+| `/user`                | GET   | 获取用户列表（分页） |
+| `/user/{owner}/{name}` | PATCH | 更新用户（禁用状态） |
 
 ---
 
@@ -635,3 +635,153 @@ Authorization: Bearer {access_token}
 3. 累计所有题目得分作为总分
 4. 与及格分数对比判断是否通过
 5. 更新考试记录状态为"已提交"
+
+---
+
+## 数据关联与完整性约束
+
+系统实现了严格的数据关联完整性约束，确保删除或更新操作不会导致数据孤立或引用失效。
+
+### 表关联关系图
+
+```mermaid
+erDiagram
+    Category ||--o{ CourseCategory : "多对多"
+    Course ||--o{ CourseCategory : "多对多"
+    Course ||--o{ Chapter : "一对多"
+    Course }o--|| Resource : "封面 cover_id"
+  
+    Chapter ||--o{ Lesson : "一对多"
+  
+    Lesson }o--|| Resource : "封面 cover_id"
+    Lesson ||--o{ Resource : "关联资源 related_id"
+    Lesson ||--o{ LearningRecord : "一对多"
+  
+    Resource ||--o{ LearningRecord : "一对多"
+  
+    Tag ||--o{ QuestionTag : "多对多"
+    Question ||--o{ QuestionTag : "多对多"
+    Question ||--o{ ExamQuestion : "多对多"
+  
+    Exam ||--o{ ExamQuestion : "多对多"
+    Exam ||--o{ ExamRecord : "一对多"
+    Exam }o--o| Course : "related_type=course"
+    Exam }o--o| Chapter : "related_type=chapter"
+    Exam }o--o| Lesson : "related_type=lesson"
+
+    Category {
+        uuid id PK
+        string name
+    }
+  
+    Course {
+        uuid id PK
+        string title
+        uuid cover_id FK
+    }
+  
+    Chapter {
+        uuid id PK
+        uuid course_id FK
+        string title
+    }
+  
+    Lesson {
+        uuid id PK
+        uuid chapter_id FK
+        uuid cover_id FK
+        string title
+    }
+  
+    Resource {
+        uuid id PK
+        int type
+        string related_type
+        uuid related_id
+    }
+  
+    LearningRecord {
+        uuid lesson_id PK
+        uuid resource_id PK
+        string user PK
+    }
+  
+    Tag {
+        uuid id PK
+        string name
+    }
+  
+    Question {
+        uuid id PK
+        int type
+        text content
+    }
+  
+    Exam {
+        uuid id PK
+        string title
+        string related_type
+        uuid related_id
+    }
+  
+    ExamRecord {
+        uuid id PK
+        uuid exam_id FK
+        string user
+        int status
+    }
+```
+
+### 删除操作约束
+
+删除操作会严格检查关联数据，存在关联时将**拒绝删除**：
+
+| 实体           | 删除前检查           | 限制     |
+| -------------- | -------------------- | -------- |
+| **课程** | 是否存在关联章节     | 无法删除 |
+| **课程** | 是否存在关联考试     | 无法删除 |
+| **章节** | 是否存在关联课时     | 无法删除 |
+| **章节** | 是否存在关联考试     | 无法删除 |
+| **课时** | 是否存在关联考试     | 无法删除 |
+| **课时** | 是否存在关联学习记录 | 无法删除 |
+| **题目** | 是否存在关联考试     | 无法删除 |
+| **标签** | 是否存在关联题目     | 无法删除 |
+| **资源** | 是否被课程引用为封面 | 无法删除 |
+| **资源** | 是否被课时引用为封面 | 无法删除 |
+| **资源** | 是否存在关联学习记录 | 无法删除 |
+| **分类** | 是否存在关联课程     | 无法删除 |
+
+### 删除操作的级联清理
+
+删除操作成功时，会自动清理相关的关联数据：
+
+| 实体           | 级联清理                                                         |
+| -------------- | ---------------------------------------------------------------- |
+| **课程** | 取消关联的封面资源 (resource.related_id=null)、删除课程-分类关联 |
+| **课时** | 取消关联的资源 (resource.related_id=null)                        |
+| **考试** | 删除考试-题目关联                                                |
+| **题目** | 删除题目-标签关联                                                |
+
+### 更新操作的关联处理
+
+更新封面等关联资源时，会自动处理新旧关联：
+
+| 实体           | 更新操作      | 关联处理                                   |
+| -------------- | ------------- | ------------------------------------------ |
+| **课程** | 更新 cover_id | 先取消旧封面资源关联，再设置新封面资源关联 |
+| **课时** | 更新 cover_id | 先取消旧封面资源关联，再设置新封面资源关联 |
+
+### 推荐的删除顺序
+
+如需删除完整的课程结构，建议按以下顺序操作：
+
+```plaintext
+1. 删除关联的考试记录
+2. 删除关联的考试
+3. 删除关联的学习记录 (如有)
+4. 取消课时关联的资源 或 删除资源
+5. 删除课时
+6. 删除章节
+7. 删除课程
+8. 删除分类 (如无其他课程关联)
+```

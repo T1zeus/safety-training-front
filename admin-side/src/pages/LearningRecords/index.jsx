@@ -7,26 +7,24 @@ import {
   Button,
   message, 
   Space, 
-  Spin,
   Tag,
   Empty,
-  Select,
 } from 'antd';
 import { 
   SearchOutlined,
   ReloadOutlined,
+  DownloadOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 
 import './index.less';
 import { learningRecordService } from '../../services/learningRecord';
-import { organizationService } from '../../services/organization';
+import { exportToCSV } from '../../utils/csvExport';
 
 function LearningRecords() {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
-  const [organizations, setOrganizations] = useState([]); // 组织列表
   const [pagination, setPagination] = useState({
     current: 1,
     pageSize: 10,
@@ -35,36 +33,16 @@ function LearningRecords() {
   
   // 筛选条件
   const [filters, setFilters] = useState({
-    user_name: null,
-    owner: null, // 所属组织
-    status: null, // 状态筛选：'completed' 已完成, 'learning' 学习中, 'started' 已开始
+    user: null, // 用户(精确查询)
+    course_title: null, // 课程标题(模糊查询)
+    chapter_title: null, // 章节标题(模糊查询)
+    lesson_title: null, // 课时标题(模糊查询)
   });
 
   useEffect(() => {
-    loadOrganizations();
     loadRecords(pagination.current, pagination.pageSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters]);
-
-  const loadOrganizations = async () => {
-    try {
-      const response = await organizationService.getOrganizationList({
-        all: true,
-        sort: 'name',
-      });
-      
-      let responseData = [];
-      if (Array.isArray(response.data)) {
-        responseData = response.data;
-      } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.rows || response.data.data || response.data.items || [];
-      }
-      
-      setOrganizations(responseData);
-    } catch (error) {
-      setOrganizations([]);
-    }
-  };
 
   const loadRecords = async (page = 1, pageSize = 10) => {
     setLoading(true);
@@ -72,24 +50,30 @@ function LearningRecords() {
       const params = {
         page,
         page_size: pageSize,
+        sort: '-created_at', // 按创建时间降序
       };
       
       // 只添加非空的筛选条件
-      if (filters.user_name && filters.user_name.trim()) {
-        params.user_name = filters.user_name.trim();
+      if (filters.user && filters.user.trim()) {
+        params.user = filters.user.trim();
       }
-      if (filters.owner) {
-        params.owner = filters.owner;
+      if (filters.course_title && filters.course_title.trim()) {
+        params.course_title = filters.course_title.trim();
       }
-      // 状态筛选在前端处理（因为后端可能不支持状态筛选）
+      if (filters.chapter_title && filters.chapter_title.trim()) {
+        params.chapter_title = filters.chapter_title.trim();
+      }
+      if (filters.lesson_title && filters.lesson_title.trim()) {
+        params.lesson_title = filters.lesson_title.trim();
+      }
 
       const response = await learningRecordService.getLearningRecordList(params);
       
       let responseData = [];
       let total = 0;
       
-      // 根据 API 文档，GET /api/v1/learning-record 返回格式为 { code, message, data: { rows: [...] } }
-      // 优先使用 rows 字段
+      // 根据 API 文档，GET /api/v1/learning-record 返回格式为 { code, message, data: { page_info: {...}, rows: [...] } }
+      // 优先使用 rows 字段和 page_info
       if (response.data && typeof response.data === 'object') {
         responseData = response.data.rows || response.data.data || response.data.items || [];
         
@@ -104,26 +88,7 @@ function LearningRecords() {
         total = response.data.length;
       }
       
-      // 前端状态筛选
-      let filteredData = responseData;
-      if (filters.status) {
-        filteredData = responseData.filter(record => {
-          if (filters.status === 'completed') {
-            return record.completed_at;
-          } else if (filters.status === 'learning') {
-            return record.heartbeat_at && !record.completed_at;
-          } else if (filters.status === 'started') {
-            return record.started_at && !record.heartbeat_at && !record.completed_at;
-          }
-          return true;
-        });
-        // 如果进行了前端筛选，需要重新计算总数
-        if (filters.status) {
-          total = filteredData.length;
-        }
-      }
-      
-      setRecords(filteredData);
+      setRecords(responseData);
       setPagination({
         current: page,
         pageSize,
@@ -148,35 +113,139 @@ function LearningRecords() {
 
   const handleSearch = (values) => {
     const newFilters = {
-      user_name: values.user_name?.trim() || null,
-      owner: values.owner || null,
-      status: values.status || null,
+      user: values.user?.trim() || null,
+      course_title: values.course_title?.trim() || null,
+      chapter_title: values.chapter_title?.trim() || null,
+      lesson_title: values.lesson_title?.trim() || null,
     };
     setFilters(newFilters);
     setPagination(prev => ({ ...prev, current: 1 }));
     loadRecords(1, pagination.pageSize);
   };
 
-  // 处理筛选条件变化，立即触发请求（用于 Select 组件的 onChange）
-  const handleFilterChange = (key, value) => {
-    const newFilters = {
-      ...filters,
-      [key]: value,
-    };
-    setFilters(newFilters);
-    setPagination(prev => ({ ...prev, current: 1 }));
-    loadRecords(1, pagination.pageSize);
-  };
 
   const handleReset = () => {
     form.resetFields();
     setFilters({
-      user_name: null,
-      owner: null,
-      status: null,
+      user: null,
+      course_title: null,
+      chapter_title: null,
+      lesson_title: null,
     });
     setPagination(prev => ({ ...prev, current: 1 }));
     loadRecords(1, pagination.pageSize);
+  };
+
+  const handleExport = async () => {
+    // 导出所有筛选后的数据，而不仅仅是当前页
+    setLoading(true);
+    try {
+      // 使用 all: true 来获取所有筛选后的数据
+      const params = {
+        all: true, // 使用 all 参数获取全部数据
+        sort: '-created_at',
+      };
+      
+      // 添加当前筛选条件
+      if (filters.user && filters.user.trim()) {
+        params.user = filters.user.trim();
+      }
+      if (filters.course_title && filters.course_title.trim()) {
+        params.course_title = filters.course_title.trim();
+      }
+      if (filters.chapter_title && filters.chapter_title.trim()) {
+        params.chapter_title = filters.chapter_title.trim();
+      }
+      if (filters.lesson_title && filters.lesson_title.trim()) {
+        params.lesson_title = filters.lesson_title.trim();
+      }
+
+      const response = await learningRecordService.getLearningRecordList(params);
+      
+      let allRecords = [];
+      if (response.data && typeof response.data === 'object') {
+        allRecords = response.data.rows || response.data.data || response.data.items || [];
+      } else if (Array.isArray(response.data)) {
+        allRecords = response.data;
+      }
+
+      // 前端状态筛选
+      let filteredData = allRecords;
+      if (filters.status) {
+        filteredData = allRecords.filter(record => {
+          if (filters.status === 'completed') {
+            return record.completed_at;
+          } else if (filters.status === 'learning') {
+            return record.heartbeat_at && !record.completed_at;
+          } else if (filters.status === 'started') {
+            return record.started_at && !record.heartbeat_at && !record.completed_at;
+          }
+          return true;
+        });
+      }
+
+      const customRenderers = {
+        user_name: (value, record) => {
+          // 尝试多种可能的字段名
+          const userName = record.user_name || record.username || record.user || record.name || record.userName;
+          return userName && String(userName).trim() ? String(userName).trim() : '-';
+        },
+        course_name: (value, record) => {
+          // 直接使用返回数据中的 course 对象
+          if (record.course) {
+            return record.course.title || record.course.name || '-';
+          }
+          return '-';
+        },
+        chapter_name: (value, record) => {
+          // 直接使用返回数据中的 chapter 对象
+          if (record.chapter) {
+            return record.chapter.title || record.chapter.name || '-';
+          }
+          return '-';
+        },
+        lesson_name: (value, record) => {
+          // 直接使用返回数据中的 lesson 对象
+          if (record.lesson) {
+            return record.lesson.title || record.lesson.name || '-';
+          }
+          return record.lesson_id || '-';
+        },
+        status: (value, record) => {
+          // 学习记录的状态判断
+          if (record.completed_at) return '已完成';
+          if (record.heartbeat_at) return '学习中';
+          if (record.started_at) return '已开始';
+          return '未开始';
+        },
+        current_position: (value) => {
+          return formatDuration(value);
+        },
+        max_position: (value) => {
+          return formatDuration(value);
+        },
+        progress: (value, record) => {
+          if (record.completed_at) return '100%';
+          if (!record.max_position || record.max_position === 0) return '-';
+          const progress = Math.round((record.current_position / record.max_position) * 100);
+          return `${progress}%`;
+        },
+        started_at: (value) => {
+          return formatDateTime(value);
+        },
+        heartbeat_at: (value) => {
+          return formatDateTime(value);
+        },
+        completed_at: (value) => {
+          return formatDateTime(value);
+        },
+      };
+      exportToCSV(filteredData, columns, '学习记录', customRenderers);
+    } catch (error) {
+      message.error(error.message || '导出失败');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const formatDuration = (seconds) => {
@@ -233,11 +302,7 @@ function LearningRecords() {
       key: 'owner',
       width: 150,
       ellipsis: true,
-      render: (value) => {
-        // 尝试从组织列表中查找显示名称
-        const org = organizations.find(o => o.name === value);
-        return org ? (org.display_name || org.name) : (value || '-');
-      },
+      render: (value) => value || '-',
     },
     {
       title: '课程名称',
@@ -341,50 +406,44 @@ function LearningRecords() {
 
   return (
     <Card className="learning-records-card">
-        <Form
-          form={form}
-          layout="inline"
-          onFinish={handleSearch}
-          style={{ marginBottom: 16 }}
-        >
-          <Form.Item name="user_name" label="用户名">
+        <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Form
+            form={form}
+            layout="inline"
+            onFinish={handleSearch}
+            style={{ flex: 1 }}
+          >
+          <Form.Item name="user" label="用户名">
             <Input 
               placeholder="请输入用户名" 
               allowClear
-              style={{ width: 150 }}
+              style={{ width: 200 }}
+              onPressEnter={() => form.submit()}
             />
           </Form.Item>
-          <Form.Item name="owner" label="所属组织">
-            <Select 
-              placeholder="全部组织" 
+          <Form.Item name="course_title" label="课程名称">
+            <Input 
+              placeholder="请输入课程名称" 
               allowClear
-              showSearch
-              filterOption={(input, option) =>
-                (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
-              }
               style={{ width: 200 }}
-              onChange={(value) => {
-                form.setFieldsValue({ owner: value });
-                handleFilterChange('owner', value || null);
-              }}
-            >
-              {organizations.map(org => (
-                <Select.Option key={org.name} value={org.name} label={org.display_name || org.name}>
-                  {org.display_name || org.name}
-                </Select.Option>
-              ))}
-            </Select>
+              onPressEnter={() => form.submit()}
+            />
           </Form.Item>
-          <Form.Item name="status" label="状态">
-            <Select 
-              placeholder="全部状态" 
+          <Form.Item name="chapter_title" label="章节名称">
+            <Input 
+              placeholder="请输入章节名称" 
               allowClear
-              style={{ width: 120 }}
-            >
-              <Select.Option value="completed">已完成</Select.Option>
-              <Select.Option value="learning">学习中</Select.Option>
-              <Select.Option value="started">已开始</Select.Option>
-            </Select>
+              style={{ width: 200 }}
+              onPressEnter={() => form.submit()}
+            />
+          </Form.Item>
+          <Form.Item name="lesson_title" label="课时名称">
+            <Input 
+              placeholder="请输入课时名称" 
+              allowClear
+              style={{ width: 200 }}
+              onPressEnter={() => form.submit()}
+            />
           </Form.Item>
           <Form.Item>
             <Space>
@@ -404,6 +463,13 @@ function LearningRecords() {
             </Space>
           </Form.Item>
         </Form>
+        <Button 
+          icon={<DownloadOutlined />}
+          onClick={handleExport}
+        >
+          导出CSV
+        </Button>
+        </div>
 
         <Table
           columns={columns}

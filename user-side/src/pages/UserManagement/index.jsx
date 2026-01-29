@@ -179,16 +179,12 @@ function UserManagement() {
       const userData = response.data || {};
       
       form.setFieldsValue({
-        username: userData.name || record.username,
-        name: userData.display_name || userData.name || record.name,
         blocked: userData.blocked || record.status === 'inactive',
       });
       setModalVisible(true);
     } catch (error) {
       // 如果获取详情失败，使用列表中的数据
       form.setFieldsValue({
-        username: record.username,
-        name: record.name,
         blocked: record.status === 'inactive',
       });
       setModalVisible(true);
@@ -373,7 +369,7 @@ function UserManagement() {
         onOk={() => form.submit()}
         okText="确认"
         cancelText="取消"
-        width={isMobile ? '90%' : 600}
+        width={isMobile ? '90%' : 500}
         className="user-modal"
       >
         <Form
@@ -382,31 +378,12 @@ function UserManagement() {
           onFinish={handleSubmit}
         >
           <Form.Item
-            name="username"
-            label="用户名"
-            rules={[{ required: true, message: '请输入用户名' }]}
-          >
-            <Input placeholder="请输入用户名" disabled={true} />
-          </Form.Item>
-          <Form.Item
-            name="name"
-            label="昵称（显示名称）"
-            rules={[{ required: true, message: '请输入昵称' }]}
-          >
-            <Input placeholder="请输入昵称" disabled={true} />
-          </Form.Item>
-          <Form.Item
             name="blocked"
             label="状态"
             valuePropName="checked"
           >
             <Switch checkedChildren="禁用" unCheckedChildren="启用" />
           </Form.Item>
-          <div style={{ padding: '12px', background: '#f5f5f5', borderRadius: 4, marginTop: 16 }}>
-            <p style={{ margin: 0, color: '#666', fontSize: '12px' }}>
-              注意：根据 API 文档，只能修改用户的禁用状态（blocked）。用户名和昵称不可修改。
-            </p>
-          </div>
         </Form>
       </Modal>
     </div>

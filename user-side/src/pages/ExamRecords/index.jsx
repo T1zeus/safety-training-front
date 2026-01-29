@@ -10,15 +10,18 @@ import {
   Button,
   Space,
   message,
+  Select,
 } from 'antd';
 import { 
   SearchOutlined,
   ReloadOutlined,
+  DownloadOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 
 import './index.less';
 import { examRecordService } from '../../services/examRecord';
+import { exportToCSV } from '../../utils/csvExport';
 
 function ExamRecords() {
   const [records, setRecords] = useState([]);
@@ -32,7 +35,9 @@ function ExamRecords() {
   
   // 筛选条件
   const [filters, setFilters] = useState({
-    user_name: null,
+    user: null, // 用户(精确查询)
+    exam_title: null, // 考试标题(模糊查询)
+    status: null, // 状态筛选：0=进行中, 1=已提交, 2=已批阅
   });
 
   useEffect(() => {
@@ -74,8 +79,11 @@ function ExamRecords() {
       }
       
       // 添加筛选条件
-      if (activeFilters.user_name) {
-        params.user_name = activeFilters.user_name;
+      if (activeFilters.user && activeFilters.user.trim()) {
+        params.user = activeFilters.user.trim();
+      }
+      if (activeFilters.exam_title && activeFilters.exam_title.trim()) {
+        params.exam_title = activeFilters.exam_title.trim();
       }
 
       const response = await examRecordService.getExamRecordList(params);
@@ -98,7 +106,20 @@ function ExamRecords() {
         total = response.data.length;
       }
       
-      setRecords(responseData);
+      // 前端状态筛选（如果后端不支持状态筛选）
+      let filteredData = responseData;
+      if (activeFilters.status !== null && activeFilters.status !== undefined && activeFilters.status !== '') {
+        filteredData = responseData.filter(record => {
+          const recordStatus = record.status;
+          // status: 0=进行中, 1=已提交, 2=已批阅
+          return recordStatus === activeFilters.status || 
+                 (typeof recordStatus === 'string' && String(recordStatus) === String(activeFilters.status));
+        });
+        // 如果进行了前端筛选，需要重新计算总数
+        total = filteredData.length;
+      }
+      
+      setRecords(filteredData);
       setPagination({
         current: page,
         pageSize,
@@ -119,7 +140,9 @@ function ExamRecords() {
 
   const handleSearch = (values) => {
     const newFilters = {
-      user_name: values.user_name?.trim() || null,
+      user: values.user?.trim() || null,
+      exam_title: values.exam_title?.trim() || null,
+      status: values.status !== undefined && values.status !== null && values.status !== '' ? values.status : null,
     };
     setFilters(newFilters);
     setPagination(prev => ({ ...prev, current: 1 }));
@@ -129,11 +152,84 @@ function ExamRecords() {
   const handleReset = () => {
     form.resetFields();
     const clearedFilters = {
-      user_name: null,
+      user: null,
+      exam_title: null,
+      status: null,
     };
     setFilters(clearedFilters);
     setPagination(prev => ({ ...prev, current: 1 }));
     loadRecords(1, pagination.pageSize, clearedFilters);
+  };
+
+  const handleExport = async () => {
+    // 导出所有筛选后的数据，而不仅仅是当前页
+    setLoading(true);
+    try {
+      // 使用 all: true 来获取所有筛选后的数据
+      const params = {
+        all: true, // 使用 all 参数获取全部数据
+        sort: '-created_at',
+      };
+      
+      // 添加当前筛选条件
+      if (filters.user && filters.user.trim()) {
+        params.user = filters.user.trim();
+      }
+      if (filters.exam_title && filters.exam_title.trim()) {
+        params.exam_title = filters.exam_title.trim();
+      }
+
+      const response = await examRecordService.getExamRecordList(params);
+      
+      let allRecords = [];
+      if (Array.isArray(response.data)) {
+        allRecords = response.data;
+      } else if (response.data && typeof response.data === 'object') {
+        allRecords = response.data.rows || response.data.data || response.data.items || [];
+      }
+
+      // 前端状态筛选
+      let filteredData = allRecords;
+      if (filters.status !== null && filters.status !== undefined && filters.status !== '') {
+        filteredData = allRecords.filter(record => {
+          return String(record.status) === String(filters.status);
+        });
+      }
+
+      const customRenderers = {
+        user_name: (value, record) => {
+          const userName = record.user_name || record.username || record.user || record.name || record.userName;
+          return userName && String(userName).trim() ? String(userName).trim() : '-';
+        },
+        exam: (value, record) => {
+          // 优先使用记录中直接返回的exam对象
+          if (record.exam && record.exam.title) {
+            return record.exam.title;
+          }
+          // 如果没有exam对象，尝试通过exam_id查找（兼容处理）
+          const examId = record.exam_id || record.examId || record.exam;
+          return examId || '-';
+        },
+        status: (value) => {
+          const statusMap = { 0: '进行中', 1: '已提交', 2: '已批阅' };
+          return statusMap[value] || value || '';
+        },
+        score: (value) => {
+          return value !== null && value !== undefined ? `${value} 分` : '-';
+        },
+        started_at: (value) => {
+          return formatDateTime(value);
+        },
+        submitted_at: (value) => {
+          return formatDateTime(value);
+        },
+      };
+      exportToCSV(filteredData, columns, '考试记录', customRenderers);
+    } catch (error) {
+      message.error(error.message || '导出失败');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const formatDateTime = (dateTimeStr) => {
@@ -227,12 +323,20 @@ function ExamRecords() {
       <Card 
         title="考试记录"
         extra={
-          <Button 
-            icon={<ReloadOutlined />} 
-            onClick={() => loadRecords(pagination.current, pagination.pageSize)}
-          >
-            刷新
-          </Button>
+          <Space>
+            <Button 
+              icon={<DownloadOutlined />}
+              onClick={handleExport}
+            >
+              导出CSV
+            </Button>
+            <Button 
+              icon={<ReloadOutlined />} 
+              onClick={() => loadRecords(pagination.current, pagination.pageSize)}
+            >
+              刷新
+            </Button>
+          </Space>
         }
       >
         <Form
@@ -241,19 +345,39 @@ function ExamRecords() {
           onFinish={handleSearch}
           style={{ marginBottom: 16 }}
         >
-          <Form.Item name="user_name" label="用户名">
+          <Form.Item name="user" label="用户名">
             <Input 
               placeholder="请输入用户名" 
               allowClear
               style={{ width: 200 }}
+              onPressEnter={() => form.submit()}
             />
+          </Form.Item>
+          <Form.Item name="exam_title" label="考试名称">
+            <Input 
+              placeholder="请输入考试名称" 
+              allowClear
+              style={{ width: 200 }}
+              onPressEnter={() => form.submit()}
+            />
+          </Form.Item>
+          <Form.Item name="status" label="状态">
+            <Select 
+              placeholder="全部状态" 
+              allowClear
+              style={{ width: 120 }}
+            >
+              <Select.Option value={0}>进行中</Select.Option>
+              <Select.Option value={1}>已提交</Select.Option>
+              <Select.Option value={2}>已批阅</Select.Option>
+            </Select>
           </Form.Item>
           <Form.Item>
             <Space>
               <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
                 查询
               </Button>
-              <Button onClick={handleReset}>
+              <Button onClick={handleReset} icon={<ReloadOutlined />}>
                 重置
               </Button>
             </Space>

@@ -47,8 +47,16 @@ export const learningRecordService = {
      * @param {string} params.resource_id - 资源ID (可选)
      * @param {string} params.course_id - 课程ID (可选)
      * @param {string} params.chapter_id - 章节ID (可选)
-     * @param {string} params.user_name - 用户名(精确查询) (可选)
-     * @returns {Promise} 返回 { code, message, data: { rows: [...] } }
+     * @param {string} params.user - 用户(精确查询) (可选)
+     * @param {string} params.owner - 组织(精确查询) (可选)
+     * @param {string} params.course_title - 课程标题(模糊查询) (可选)
+     * @param {string} params.chapter_title - 章节标题(模糊查询) (可选)
+     * @param {string} params.lesson_title - 课时标题(模糊查询) (可选)
+     * @param {number} params.page - 页码 (可选，默认1)
+     * @param {number} params.page_size - 每页数量 (可选，默认10)
+     * @param {string} params.sort - 排序 (可选)
+     * @param {boolean} params.all - 是否获取全部 (可选，默认false)
+     * @returns {Promise} 返回 { code, message, data: { page_info: {...}, rows: [...] } }
      */
     getLearningRecordList: (params = {}) => {
         return api.get('/learning-record', { params });
