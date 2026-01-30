@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Button, Spin, message } from 'antd';
+import { Button, Spin, message, Tooltip } from 'antd';
 import {
   ArrowLeftOutlined,
   PlayCircleOutlined,
@@ -287,17 +287,24 @@ const VideoPlayer = () => {
           setLastProgress(0);
           learningRecordPositionRef.current = 0;
         }
-        
+
         // 计算观看进度百分比
         // 如果已完成，进度固定为100%
         if (latestRecord.completed_at) {
           setWatchProgress(100);
-        } else if (latestRecord.max_position && latestRecord.max_position > 0) {
-          // 未完成时，根据 current_position / max_position 计算
-          const progress = Math.min(100, Math.round((latestRecord.current_position / latestRecord.max_position) * 100));
-          setWatchProgress(progress);
         } else {
-          setWatchProgress(0);
+          // 使用 duration（视频总时长）作为分母
+          // 使用 max_position（观看最大位置）作为分子
+          const duration = currentResource?.duration ?? currentResource?.duration_seconds ??
+                          latestRecord.duration ?? latestRecord.duration_seconds ??
+                          latestRecord.max_position ?? 0;
+          const maxPosition = latestRecord.max_position ?? latestRecord.current_position ?? 0;
+          if (duration > 0) {
+            const progress = Math.min(100, Math.round((maxPosition / duration) * 100));
+            setWatchProgress(progress);
+          } else {
+            setWatchProgress(0);
+          }
         }
       } else {
         // 没有学习记录
@@ -450,17 +457,33 @@ const VideoPlayer = () => {
       const progressMap = {};
       records.forEach(record => {
         const resourceId = record.resource_id;
-        
+
         // 如果已完成，进度固定为100%
         if (record.completed_at) {
           progressMap[resourceId] = 100;
         } else {
-          // 未完成时，根据 current_position / max_position 计算
-          const current = record.current_position || 0;
-          const max = record.max_position || 0;
-          
-          if (max > 0) {
-            const progress = Math.min(100, Math.round((current / max) * 100));
+          // 使用 duration（视频总时长）作为分母
+          // 使用 max_position（观看最大位置）作为分子
+          const maxPosition = record.max_position ?? record.current_position ?? 0;
+          // 尝试从多个位置获取 duration
+          let duration = record.duration ?? record.duration_seconds ?? 0;
+          // 如果记录中没有 duration，从 resources 中查找
+          if (duration === 0) {
+            for (const lessonResources of Object.values(resources)) {
+              const found = lessonResources.find(r => r.id === resourceId);
+              if (found) {
+                duration = found.duration ?? found.duration_seconds ?? 0;
+                break;
+              }
+            }
+          }
+          // 最后回退到 max_position
+          if (duration === 0) {
+            duration = record.max_position ?? 0;
+          }
+
+          if (duration > 0) {
+            const progress = Math.min(100, Math.round((maxPosition / duration) * 100));
             // 如果该资源已有进度记录，取较大值
             if (!progressMap[resourceId] || progressMap[resourceId] < progress) {
               progressMap[resourceId] = progress;
@@ -956,7 +979,13 @@ const VideoPlayer = () => {
   };
 
   const handleGoBack = () => {
-    navigate(-1);
+    // 返回到课程详情页，而不是浏览器历史记录的上一页
+    if (currentCourseId) {
+      navigate(`/course/${currentCourseId}`);
+    } else {
+      // 如果没有课程ID，回退到浏览器历史记录
+      navigate(-1);
+    }
   };
 
   if (loading) {
@@ -1038,9 +1067,11 @@ const VideoPlayer = () => {
             返回课程
           </Button>
           {courseInfo && (
-            <span className="course-breadcrumb">
-              {courseInfo.title}
-            </span>
+            <Tooltip title={courseInfo.title}>
+              <span className="course-breadcrumb">
+                {courseInfo.title}
+              </span>
+            </Tooltip>
           )}
         </div>
         </div>
@@ -1106,7 +1137,9 @@ const VideoPlayer = () => {
                       {/* 显示章节标题 */}
                       <div className="chapter-header">
                         <div className="chapter-number">{chapterIndex + 1}.</div>
-                        <div className="chapter-title">{chapter.title}</div>
+                        <Tooltip title={chapter.title} placement="right">
+                          <div className="chapter-title">{chapter.title}</div>
+                        </Tooltip>
                       </div>
                       
                       {/* 显示课时和资源 - 合并到一行 */}
@@ -1133,9 +1166,11 @@ const VideoPlayer = () => {
                             <div className="resource-icon">
                               {getResourceIcon(firstResource.type)}
                             </div>
-                            <div className="resource-title">
-                              {lesson.title}
-                            </div>
+                            <Tooltip title={lesson.title} placement="left">
+                              <div className="resource-title">
+                                {lesson.title}
+                              </div>
+                            </Tooltip>
                             <div className="resource-info">
                               {duration > 0 && (
                                 <div className="resource-duration">{formatDuration(duration)}</div>

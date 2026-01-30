@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, Collapse, Tag, Alert, Spin, message, Modal, Descriptions, Table, Space } from 'antd';
-import { CheckCircleOutlined, ClockCircleOutlined, FileTextOutlined, ExclamationCircleOutlined, EyeOutlined, HistoryOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, ClockCircleOutlined, FileTextOutlined, ExclamationCircleOutlined, EyeOutlined, HistoryOutlined, LeftOutlined, RightOutlined, CalendarOutlined } from '@ant-design/icons';
 
 import './index.less';
 import { examService } from '../../services/exam'; 
@@ -1010,6 +1010,13 @@ function Exam({ courseId: propCourseId }) {
             <span className="info-label">及格分数:</span>
             <span className="info-value">{exam.passScore}分</span>
           </div>
+          {exam.publishedAt && (
+            <div className="info-item">
+              <CalendarOutlined className="info-icon" />
+              <span className="info-label">发布时间:</span>
+              <span className="info-value">{formatDateTime(exam.publishedAt)}</span>
+            </div>
+          )}
           {exam.maxAttempts !== null && exam.maxAttempts !== undefined && (
             <div className="info-item">
               <span className="info-label">最大尝试次数:</span>

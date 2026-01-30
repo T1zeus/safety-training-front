@@ -339,50 +339,53 @@ function ExamRecords() {
           </Space>
         }
       >
-        <Form
-          form={form}
-          layout="inline"
-          onFinish={handleSearch}
-          style={{ marginBottom: 16 }}
-        >
-          <Form.Item name="user" label="用户名">
-            <Input 
-              placeholder="请输入用户名" 
-              allowClear
-              style={{ width: 200 }}
-              onPressEnter={() => form.submit()}
-            />
-          </Form.Item>
-          <Form.Item name="exam_title" label="考试名称">
-            <Input 
-              placeholder="请输入考试名称" 
-              allowClear
-              style={{ width: 200 }}
-              onPressEnter={() => form.submit()}
-            />
-          </Form.Item>
-          <Form.Item name="status" label="状态">
-            <Select 
-              placeholder="全部状态" 
-              allowClear
-              style={{ width: 120 }}
-            >
-              <Select.Option value={0}>进行中</Select.Option>
-              <Select.Option value={1}>已提交</Select.Option>
-              <Select.Option value={2}>已批阅</Select.Option>
-            </Select>
-          </Form.Item>
-          <Form.Item>
-            <Space>
-              <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
-                查询
-              </Button>
-              <Button onClick={handleReset} icon={<ReloadOutlined />}>
-                重置
-              </Button>
+        <div className="filter-section" style={{ marginBottom: 16 }}>
+          <Form
+            form={form}
+            layout="inline"
+            onFinish={handleSearch}
+          >
+            <Space wrap size={[0, 16]}>
+              <Form.Item name="user" label="用户名">
+                <Input 
+                  placeholder="请输入用户名" 
+                  allowClear
+                  style={{ width: 200 }}
+                  onPressEnter={() => form.submit()}
+                />
+              </Form.Item>
+              <Form.Item name="exam_title" label="考试名称">
+                <Input 
+                  placeholder="请输入考试名称" 
+                  allowClear
+                  style={{ width: 200 }}
+                  onPressEnter={() => form.submit()}
+                />
+              </Form.Item>
+              <Form.Item name="status" label="状态">
+                <Select 
+                  placeholder="全部状态" 
+                  allowClear
+                  style={{ width: 120 }}
+                >
+                  <Select.Option value={0}>进行中</Select.Option>
+                  <Select.Option value={1}>已提交</Select.Option>
+                  <Select.Option value={2}>已批阅</Select.Option>
+                </Select>
+              </Form.Item>
+              <Form.Item>
+                <Space>
+                  <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
+                    查询
+                  </Button>
+                  <Button onClick={handleReset} icon={<ReloadOutlined />}>
+                    重置
+                  </Button>
+                </Space>
+              </Form.Item>
             </Space>
-          </Form.Item>
-        </Form>
+          </Form>
+        </div>
         <Table
           columns={columns}
           dataSource={records}

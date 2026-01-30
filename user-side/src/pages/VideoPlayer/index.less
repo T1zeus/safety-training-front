@@ -59,6 +59,10 @@
         padding-left: 8px;
         border-left: 1px solid #e8e8e8;
         margin-left: 8px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 500px;
       }
     }
   }
@@ -261,6 +265,13 @@
               font-size: 13px;
               font-weight: 600;
               color: #fff;
+              overflow: hidden;
+              text-overflow: ellipsis;
+              display: -webkit-box;
+              -webkit-line-clamp: 2; // 最多显示两行
+              -webkit-box-orient: vertical;
+              line-height: 1.4;
+              word-break: break-word;
             }
           }
 
@@ -311,7 +322,12 @@
               margin-right: 12px;
               overflow: hidden;
               text-overflow: ellipsis;
-              white-space: nowrap;
+              display: -webkit-box;
+              -webkit-line-clamp: 2; // 最多显示两行
+              -webkit-box-orient: vertical;
+              line-height: 1.4;
+              min-height: 17px; // 12px * 1.4 ≈ 17px
+              word-break: break-word;
             }
 
             .resource-info {

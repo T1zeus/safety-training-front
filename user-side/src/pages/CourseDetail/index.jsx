@@ -413,7 +413,6 @@ function CourseDetail() {
                       
                       return (
                         <div key={lesson.id} className="lesson-section">
-                          <div className="lesson-title">{lesson.title}</div>
                           <div className="resources-list">
                             {lessonResources.map(resource => {
                               const progress = resourceProgress[resource.id] || 0;
@@ -426,12 +425,11 @@ function CourseDetail() {
                                   className={`resource-item ${resource.type === 1 ? 'resource-video' : 'resource-doc'}`}
                                   onClick={() => handleResourceClick(resource)}
                                 >
-                                  <div className="resource-icon">
+                                  <div className="resource-content">
+                                    <span className="lesson-title">{lesson.title}</span>
                                     {getResourceIcon(resource.type)}
-                                  </div>
-                                  <div className="resource-info">
                                     {duration > 0 && (
-                                      <div className="resource-duration">{formatDuration(duration)}</div>
+                                      <span className="resource-duration">{formatDuration(duration)}</span>
                                     )}
                                   </div>
                                   <div className="resource-progress">

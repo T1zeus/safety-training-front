@@ -947,7 +947,7 @@ function ExamTaking() {
           id={`question-${question.id}`}
         >
           <div className="question-title">
-            <Tag color="blue" style={{ marginRight: 8 }}>单选题</Tag>
+            <Tag color="blue" className="question-tag">单选题</Tag>
             {index + 1}. {question.title}（{question.score}分）
           </div>
           <Radio.Group
@@ -1028,7 +1028,7 @@ function ExamTaking() {
           id={`question-${question.id}`}
         >
           <div className="question-title">
-            <Tag color="green" style={{ marginRight: 8 }}>多选题</Tag>
+            <Tag color="green" className="question-tag">多选题</Tag>
             {index + 1}. {question.title}（{question.score}分）
           </div>
           <Checkbox.Group
@@ -1086,7 +1086,7 @@ function ExamTaking() {
           id={`question-${question.id}`}
         >
           <div className="question-title">
-            <Tag color="orange" style={{ marginRight: 8 }}>判断题</Tag>
+            <Tag color="orange" className="question-tag">判断题</Tag>
             {index + 1}. {question.title}（{question.score}分）
           </div>
           <Radio.Group
@@ -1263,7 +1263,7 @@ function ExamTaking() {
             percent={parseFloat(timePercent)} 
             status={remainingTime < 300 ? 'exception' : 'active'}
             showInfo={false}
-            style={{ marginBottom: 24 }}
+            className="exam-progress"
           />
         )}
 

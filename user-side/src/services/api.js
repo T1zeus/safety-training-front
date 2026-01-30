@@ -59,17 +59,33 @@ api.useRequestInterceptor(async (config) => {
     // 如果正在刷新，将当前请求加入队列
     if (isRefreshing && refreshPromise) {
       return new Promise((resolve, reject) => {
-        pendingRequests.push(() => {
-          // 重新获取token并重试请求
-          const token = authService.getToken();
-          if (token) {
-            config.headers = {
-              ...config.headers,
-              'Authorization': `Bearer ${token}`,
-            };
+        // 保存原始配置，确保 URL 等信息不丢失
+        const originalConfig = { ...config };
+        // 明确保存 URL，防止丢失
+        if (!originalConfig.url) {
+          reject(new Error('请求 URL 不能为空'));
+          return;
+        }
+        const savedUrl = originalConfig.url;
+        
+        pendingRequests.push((token) => {
+          // 使用传入的 token 或重新获取
+          const finalToken = token || authService.getToken();
+          const retryConfig = {
+            ...originalConfig,
+            url: savedUrl, // 明确使用保存的 URL
+            headers: {
+              ...originalConfig.headers,
+              ...(finalToken ? { 'Authorization': `Bearer ${finalToken}` } : {}),
+            },
+          };
+          // 再次确保 URL 存在
+          if (!retryConfig.url) {
+            reject(new Error('重试请求时 URL 丢失'));
+            return;
           }
           // 重新执行请求
-          api.request(config).then(resolve).catch(reject);
+          api.request(retryConfig).then(resolve).catch(reject);
         });
       });
     }
@@ -188,19 +204,36 @@ const errorInterceptor = async (error) => {
         // 如果正在刷新，将请求加入队列等待刷新完成
         if (isRefreshing && refreshPromise) {
           return new Promise((resolve, reject) => {
+            // 保存原始请求配置，确保 URL 等信息不丢失
+            if (!originalRequest || !originalRequest.url) {
+              reject(new Error('无法重试请求：缺少原始请求配置或 URL'));
+              return;
+            }
+            
+            const savedRequest = {
+              ...originalRequest,
+              url: originalRequest.url, // 明确保存 URL
+            };
+            
             pendingRequests.push((token) => {
-              // 使用新 token 更新请求头
-              if (originalRequest) {
-                originalRequest.headers = {
-                  ...originalRequest.headers,
+              // 使用新 token 更新请求头，但保持原始配置的其他属性
+              const retryRequest = {
+                ...savedRequest,
+                headers: {
+                  ...savedRequest.headers,
                   'Authorization': `Bearer ${token}`,
-                };
-                originalRequest._retry = true;
-                // 重新发起请求
-                api.request(originalRequest).then(resolve).catch(reject);
-              } else {
-                reject(new Error('无法重试请求：缺少原始请求配置'));
+                },
+                _retry: true,
+              };
+              
+              // 确保 URL 存在
+              if (!retryRequest.url) {
+                reject(new Error('重试请求时 URL 丢失'));
+                return;
               }
+              
+              // 重新发起请求
+              api.request(retryRequest).then(resolve).catch(reject);
             });
           });
         }
@@ -219,22 +252,38 @@ const errorInterceptor = async (error) => {
                   authService.saveToken(response.data);
                   const newToken = response.data.access_token || response.data.accessToken;
                   
-                  // 处理所有挂起的请求
+                  // 处理所有挂起的请求（传入新 token）
                   pendingRequests.forEach(callback => {
-                    callback(newToken);
+                    try {
+                      callback(newToken);
+                    } catch (error) {
+                      console.error('执行挂起请求失败:', error);
+                    }
                   });
                   pendingRequests = [];
                   
+                  // 确保原始请求配置完整，特别是 URL
+                  if (!originalRequest || !originalRequest.url) {
+                    throw new Error('无法重试请求：缺少原始请求配置或 URL');
+                  }
+                  
                   // 使用新 token 更新原始请求头并重试
-                  originalRequest.headers = {
-                    ...originalRequest.headers,
-                    'Authorization': `Bearer ${newToken}`,
+                  const retryRequest = {
+                    ...originalRequest,
+                    headers: {
+                      ...originalRequest.headers,
+                      'Authorization': `Bearer ${newToken}`,
+                    },
+                    _retry: true,
                   };
-                  // 保持 _retry 标记，避免无限重试
-                  // 如果重试后仍然401，说明token无效，会进入已重试的分支
+                  
+                  // 确保 URL 存在
+                  if (!retryRequest.url) {
+                    throw new Error('重试请求时 URL 丢失');
+                  }
                   
                   // 重新发起原始请求
-                  return api.request(originalRequest);
+                  return api.request(retryRequest);
                 } else {
                   throw new Error('刷新token响应数据无效');
                 }

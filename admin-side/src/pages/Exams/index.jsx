@@ -1356,8 +1356,8 @@ function Exams() {
           </TabPane>
           <TabPane tab="从题库选择" key="select">
             {/* 筛选区域 */}
-            <div style={{ marginBottom: 16 }}>
-              <Space wrap>
+            <div className="filter-section" style={{ marginBottom: 16 }}>
+              <Space wrap size={[0, 16]}>
                 <Space>
                   <span style={{ fontWeight: 500 }}>题型筛选：</span>
                   <Select
@@ -1401,7 +1401,6 @@ function Exams() {
                   <Button
                     size="small"
                     onClick={handleClearQuestionFilters}
-                    style={{ marginLeft: 8 }}
                   >
                     清除筛选
                   </Button>

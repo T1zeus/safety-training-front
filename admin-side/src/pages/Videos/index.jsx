@@ -1476,6 +1476,21 @@ function Courses() {
     }
   };
 
+  const formatDuration = (seconds) => {
+    if (!seconds && seconds !== 0) return '';
+    // 取整到秒，去掉小数部分
+    const totalSeconds = Math.floor(seconds);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const secs = totalSeconds % 60;
+    
+    if (hours > 0) {
+      return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    } else {
+      return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+  };
+
   const columns = [
     {
       title: '课程标题',
@@ -1868,13 +1883,24 @@ function Courses() {
                           <div style={{ marginLeft: 24 }}>
                             {chapterLessons.map(lesson => {
                               const lessonResources = resources[lesson.id] || [];
+                              // 获取第一个资源的时长（如果有多个资源，显示第一个）
+                              const firstResource = lessonResources.length > 0 ? lessonResources[0] : null;
+                              const duration = firstResource ? (firstResource.duration || firstResource.duration_seconds || 0) : 0;
+                              
                               return (
-                                <div key={lesson.id} style={{ marginBottom: 16, padding: 12, background: '#fafafa', borderRadius: 4 }}>
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                                    <span>
-                                      <FileOutlined style={{ marginRight: 8 }} />
-                                      {lesson.title}
-                                    </span>
+                                <div key={lesson.id} style={{ marginBottom: 8, padding: 12, background: '#fff', borderRadius: 4, border: '1px solid #e8e8e8' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', flex: 1 }}>
+                                      <span style={{ fontSize: '16px', fontWeight: 600, color: '#434343', marginRight: 12 }}>{lesson.title}</span>
+                                      {lessonResources.length > 0 && (
+                                        <>
+                                          <PlayCircleOutlined style={{ marginRight: 8, color: '#ff4d4f', fontSize: '16px' }} />
+                                          {duration > 0 && (
+                                            <span style={{ fontSize: '13px', color: '#8c8c8c' }}>{formatDuration(duration)}</span>
+                                          )}
+                                        </>
+                                      )}
+                                    </div>
                                     <Space size="small">
                                       <Button 
                                         type="link" 
@@ -1902,18 +1928,6 @@ function Courses() {
                                       </Popconfirm>
                                     </Space>
                                   </div>
-                                  {lessonResources.length > 0 && (
-                                    <div style={{ marginLeft: 24 }}>
-                                      {lessonResources.map(resource => (
-                                        <div key={resource.id} style={{ marginBottom: 8, padding: 8, background: '#fff', borderRadius: 4 }}>
-                                          <div style={{ display: 'flex', alignItems: 'center' }}>
-                                            <PlayCircleOutlined style={{ marginRight: 8, color: '#ff4d4f' }} />
-                                            <span style={{ color: '#8c8c8c', fontSize: '13px' }}>视频资源</span>
-                                          </div>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  )}
                                 </div>
                               );
                             })}

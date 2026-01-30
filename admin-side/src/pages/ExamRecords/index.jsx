@@ -516,69 +516,73 @@ function ExamRecords() {
         </div>
 
         {/* 筛选区域 */}
-        <Form form={form} layout="inline" style={{ marginBottom: 16 }}>
-          <Form.Item label="考试">
-            <Select
-              placeholder="全部考试"
-              allowClear
-              style={{ width: 200 }}
-              value={filters.exam_id}
-              onChange={(value) => handleFilterChange('exam_id', value)}
-            >
-              {exams.map(exam => (
-                <Option key={exam.id} value={exam.id}>
-                  {exam.title}
-                </Option>
-              ))}
-            </Select>
-          </Form.Item>
-          <Form.Item label="用户名">
-            <Input
-              placeholder="请输入用户名"
-              style={{ width: 150 }}
-              value={filters.user_name}
-              onChange={(e) => handleFilterChange('user_name', e.target.value || null)}
-              allowClear
-            />
-          </Form.Item>
-          <Form.Item label="所属组织">
-            <Select
-              placeholder="全部组织"
-              allowClear
-              showSearch
-              filterOption={(input, option) =>
-                (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
-              }
-              style={{ width: 200 }}
-              value={filters.owner}
-              onChange={(value) => handleFilterChange('owner', value || null)}
-            >
-              {organizations.map(org => (
-                <Option key={org.name} value={org.name} label={org.display_name || org.name}>
-                  {org.display_name || org.name}
-                </Option>
-              ))}
-            </Select>
-          </Form.Item>
-          <Form.Item label="状态">
-            <Select
-              placeholder="全部状态"
-              allowClear
-              style={{ width: 120 }}
-              value={filters.status}
-              onChange={(value) => handleFilterChange('status', value)}
-            >
-              <Option value={0}>进行中</Option>
-              <Option value={1}>已提交</Option>
-              <Option value={2}>已批阅</Option>
-            </Select>
-          </Form.Item>
-          <Form.Item>
-            <Button onClick={handleClearFilters}>
-              清除筛选
-            </Button>
-          </Form.Item>
-        </Form>
+        <div className="filter-section" style={{ marginBottom: 16 }}>
+          <Form form={form} layout="inline">
+            <Space wrap size={[0, 16]}>
+              <Form.Item label="考试">
+                <Select
+                  placeholder="全部考试"
+                  allowClear
+                  style={{ width: 200 }}
+                  value={filters.exam_id}
+                  onChange={(value) => handleFilterChange('exam_id', value)}
+                >
+                  {exams.map(exam => (
+                    <Option key={exam.id} value={exam.id}>
+                      {exam.title}
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+              <Form.Item label="用户名">
+                <Input
+                  placeholder="请输入用户名"
+                  style={{ width: 150 }}
+                  value={filters.user_name}
+                  onChange={(e) => handleFilterChange('user_name', e.target.value || null)}
+                  allowClear
+                />
+              </Form.Item>
+              <Form.Item label="所属组织">
+                <Select
+                  placeholder="全部组织"
+                  allowClear
+                  showSearch
+                  filterOption={(input, option) =>
+                    (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+                  }
+                  style={{ width: 200 }}
+                  value={filters.owner}
+                  onChange={(value) => handleFilterChange('owner', value || null)}
+                >
+                  {organizations.map(org => (
+                    <Option key={org.name} value={org.name} label={org.display_name || org.name}>
+                      {org.display_name || org.name}
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+              <Form.Item label="状态">
+                <Select
+                  placeholder="全部状态"
+                  allowClear
+                  style={{ width: 120 }}
+                  value={filters.status}
+                  onChange={(value) => handleFilterChange('status', value)}
+                >
+                  <Option value={0}>进行中</Option>
+                  <Option value={1}>已提交</Option>
+                  <Option value={2}>已批阅</Option>
+                </Select>
+              </Form.Item>
+              <Form.Item>
+                <Button onClick={handleClearFilters}>
+                  清除筛选
+                </Button>
+              </Form.Item>
+            </Space>
+          </Form>
+        </div>
 
         <Table
           columns={columns}

@@ -60,6 +60,11 @@ class Request {
   // 核心请求方法
   async request(config) {
     try {
+      // 验证 URL 是否存在
+      if (!config || !config.url) {
+        throw new Error(`请求配置无效：URL 不能为空。配置: ${JSON.stringify(config)}`);
+      }
+      
       // 合并配置
       const mergedConfig = {
         baseURL: this.baseURL,
@@ -70,6 +75,10 @@ class Request {
 
       // 处理GET请求参数
       let url = mergedConfig.url;
+      if (!url) {
+        throw new Error(`请求 URL 不能为空。配置: ${JSON.stringify(mergedConfig)}`);
+      }
+      
       if (mergedConfig.method?.toUpperCase() === 'GET' && mergedConfig.params) {
         url = this.buildURLWithParams(url, mergedConfig.params);
       }

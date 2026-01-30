@@ -1,26 +1,32 @@
 import { useState, useEffect } from 'react';
-import { 
-  Table, 
+import {
+  Table,
   Card,
   Tag,
   Empty,
   Spin,
   Form,
   Input,
+  Select,
   Button,
   Space,
   message,
+  Switch,
+  Tooltip,
 } from 'antd';
-import { 
+import {
   SearchOutlined,
   ReloadOutlined,
   DownloadOutlined,
+  SyncOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 
 import './index.less';
 import { learningRecordService } from '../../services/learningRecord';
 import { exportToCSV } from '../../utils/csvExport';
+
+const { Option } = Select;
 
 function LearningRecords() {
   const [records, setRecords] = useState([]);
@@ -31,22 +37,38 @@ function LearningRecords() {
     pageSize: 10,
     total: 0,
   });
-  
+  // 自动刷新开关（默认启用）
+  const [autoRefresh, setAutoRefresh] = useState(true);
+
   // 筛选条件
   const [filters, setFilters] = useState({
     user: null, // 用户(精确查询)
     course_title: null, // 课程标题(模糊查询)
     chapter_title: null, // 章节标题(模糊查询)
     lesson_title: null, // 课时标题(模糊查询)
+    status: null, // 状态筛选
   });
 
+  // 初始加载和筛选变化时加载
   useEffect(() => {
     loadRecords(pagination.current, pagination.pageSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters]);
 
-  const loadRecords = async (page = 1, pageSize = 10, customFilters = null) => {
-    setLoading(true);
+  // 自动轮询：每10秒刷新一次进度
+  useEffect(() => {
+    if (!autoRefresh) return;
+
+    const intervalId = setInterval(() => {
+      // 静默刷新（不显示 loading）
+      loadRecords(pagination.current, pagination.pageSize, null, true);
+    }, 10000); // 10秒刷新一次
+
+    return () => clearInterval(intervalId);
+  }, [autoRefresh, pagination.current, pagination.pageSize, filters]);
+
+  const loadRecords = async (page = 1, pageSize = 10, customFilters = null, silent = false) => {
+    if (!silent) setLoading(true);
     try {
       // 获取当前登录用户信息
       const userInfo = JSON.parse(localStorage.getItem('user_info') || '{}');
@@ -120,7 +142,9 @@ function LearningRecords() {
         total,
       });
     } catch (error) {
-      message.error(error.message || '加载学习记录失败');
+      if (!silent) {
+        message.error(error.message || '加载学习记录失败');
+      }
       setRecords([]);
       setPagination({
         current: page,
@@ -128,7 +152,7 @@ function LearningRecords() {
         total: 0,
       });
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -138,6 +162,7 @@ function LearningRecords() {
       course_title: values.course_title?.trim() || null,
       chapter_title: values.chapter_title?.trim() || null,
       lesson_title: values.lesson_title?.trim() || null,
+      status: values.status || null,
     };
     setFilters(newFilters);
     setPagination(prev => ({ ...prev, current: 1 }));
@@ -151,6 +176,7 @@ function LearningRecords() {
       course_title: null,
       chapter_title: null,
       lesson_title: null,
+      status: null,
     };
     setFilters(clearedFilters);
     setPagination(prev => ({ ...prev, current: 1 }));
@@ -251,8 +277,15 @@ function LearningRecords() {
         },
         progress: (value, record) => {
           if (record.completed_at) return '100%';
-          if (!record.max_position || record.max_position === 0) return '-';
-          const progress = Math.round((record.current_position / record.max_position) * 100);
+          // 使用 duration（视频总时长）作为分母
+          // 使用 max_position（观看最大位置）作为分子
+          const duration = record.duration ?? record.duration_seconds ??
+                          record.lesson?.duration ?? record.lesson?.duration_seconds ??
+                          record.resource?.duration ?? record.resource?.duration_seconds ??
+                          record.max_position;
+          const maxPosition = record.max_position ?? record.current_position ?? 0;
+          if (!duration || duration === 0) return '-';
+          const progress = Math.round((maxPosition / duration) * 100);
           return `${progress}%`;
         },
         completed_at: (value) => {
@@ -339,10 +372,21 @@ function LearningRecords() {
       key: 'progress',
       width: 120,
       render: (_, record) => {
-        if (!record.max_position || record.max_position === 0) {
+        // 如果已完成，进度固定为100%
+        if (record.completed_at) {
+          return '100%';
+        }
+        // 使用 duration（视频总时长）作为分母
+        // 使用 max_position（观看最大位置）作为分子
+        const duration = record.duration ?? record.duration_seconds ??
+                        record.lesson?.duration ?? record.lesson?.duration_seconds ??
+                        record.resource?.duration ?? record.resource?.duration_seconds ??
+                        record.max_position;
+        const maxPosition = record.max_position ?? record.current_position ?? 0;
+        if (!duration || duration === 0) {
           return '-';
         }
-        const progress = Math.round((record.current_position / record.max_position) * 100);
+        const progress = Math.round((maxPosition / duration) * 100);
         return `${progress}%`;
       },
     },
@@ -363,18 +407,26 @@ function LearningRecords() {
 
   return (
     <div className="learning-records-page">
-      <Card 
+      <Card
         title="学习记录"
         extra={
           <Space>
-            <Button 
+            <Tooltip title={autoRefresh ? "已启用自动刷新（每10秒）" : "已禁用自动刷新"}>
+              <Switch
+                checked={autoRefresh}
+                onChange={setAutoRefresh}
+                checkedChildren={<SyncOutlined spin={autoRefresh} />}
+                unCheckedChildren={<SyncOutlined />}
+              />
+            </Tooltip>
+            <Button
               icon={<DownloadOutlined />}
               onClick={handleExport}
             >
               导出CSV
             </Button>
-            <Button 
-              icon={<ReloadOutlined />} 
+            <Button
+              icon={<ReloadOutlined />}
               onClick={() => loadRecords(pagination.current, pagination.pageSize)}
             >
               刷新
@@ -382,55 +434,69 @@ function LearningRecords() {
           </Space>
         }
       >
-        <Form
-          form={form}
-          layout="inline"
-          onFinish={handleSearch}
-          style={{ marginBottom: 16 }}
-        >
-          <Form.Item name="user" label="用户名">
-            <Input 
-              placeholder="请输入用户名" 
-              allowClear
-              style={{ width: 200 }}
-              onPressEnter={() => form.submit()}
-            />
-          </Form.Item>
-          <Form.Item name="course_title" label="课程名称">
-            <Input 
-              placeholder="请输入课程名称" 
-              allowClear
-              style={{ width: 200 }}
-              onPressEnter={() => form.submit()}
-            />
-          </Form.Item>
-          <Form.Item name="chapter_title" label="章节名称">
-            <Input 
-              placeholder="请输入章节名称" 
-              allowClear
-              style={{ width: 200 }}
-              onPressEnter={() => form.submit()}
-            />
-          </Form.Item>
-          <Form.Item name="lesson_title" label="课时名称">
-            <Input 
-              placeholder="请输入课时名称" 
-              allowClear
-              style={{ width: 200 }}
-              onPressEnter={() => form.submit()}
-            />
-          </Form.Item>
-          <Form.Item>
-            <Space>
-              <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
-                查询
-              </Button>
-              <Button onClick={handleReset} icon={<ReloadOutlined />}>
-                重置
-              </Button>
+        <div className="filter-section" style={{ marginBottom: 16 }}>
+          <Form
+            form={form}
+            layout="inline"
+            onFinish={handleSearch}
+          >
+            <Space wrap size={[0, 16]}>
+              <Form.Item name="user" label="用户名">
+                <Input 
+                  placeholder="请输入用户名" 
+                  allowClear
+                  style={{ width: 200 }}
+                  onPressEnter={() => form.submit()}
+                />
+              </Form.Item>
+              <Form.Item name="course_title" label="课程名称">
+                <Input 
+                  placeholder="请输入课程名称" 
+                  allowClear
+                  style={{ width: 200 }}
+                  onPressEnter={() => form.submit()}
+                />
+              </Form.Item>
+              <Form.Item name="chapter_title" label="章节名称">
+                <Input 
+                  placeholder="请输入章节名称" 
+                  allowClear
+                  style={{ width: 200 }}
+                  onPressEnter={() => form.submit()}
+                />
+              </Form.Item>
+              <Form.Item name="lesson_title" label="课时名称">
+                <Input 
+                  placeholder="请输入课时名称" 
+                  allowClear
+                  style={{ width: 200 }}
+                  onPressEnter={() => form.submit()}
+                />
+              </Form.Item>
+              <Form.Item name="status" label="状态">
+                <Select 
+                  placeholder="全部状态" 
+                  allowClear
+                  style={{ width: 120 }}
+                >
+                  <Option value="completed">已完成</Option>
+                  <Option value="learning">学习中</Option>
+                  <Option value="started">已开始</Option>
+                </Select>
+              </Form.Item>
+              <Form.Item>
+                <Space>
+                  <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
+                    查询
+                  </Button>
+                  <Button onClick={handleReset} icon={<ReloadOutlined />}>
+                    重置
+                  </Button>
+                </Space>
+              </Form.Item>
             </Space>
-          </Form.Item>
-        </Form>
+          </Form>
+        </div>
         <Table
           columns={columns}
           dataSource={records}
