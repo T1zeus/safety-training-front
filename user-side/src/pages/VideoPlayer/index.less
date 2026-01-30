@@ -244,34 +244,59 @@
 
       .directory-list {
         .directory-chapter {
-          margin-bottom: 20px;
+          margin-bottom: 16px;
+
+          &.active {
+            .chapter-header {
+              background: rgba(24, 144, 255, 0.08);
+              border-left-color: #1890ff;
+            }
+          }
 
           .chapter-header {
             display: flex;
             align-items: center;
-            padding: 12px 20px;
-            margin-bottom: 8px;
-            background: rgba(255, 255, 255, 0.03);
-            border-left: 3px solid #1890ff;
+            padding: 10px 16px;
+            margin-bottom: 0;
+            background: rgba(255, 255, 255, 0.04);
+            border-left: 3px solid transparent;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.2s ease;
+            gap: 8px;
 
-            .chapter-number {
-              font-size: 12px;
-              font-weight: 600;
+            &:hover {
+              background: rgba(255, 255, 255, 0.06);
+            }
+
+            .chapter-toggle-icon {
               color: #999;
-              margin-right: 8px;
+              font-size: 12px;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              width: 16px;
+              height: 16px;
+              flex-shrink: 0;
+              transition: transform 0.2s ease;
+
+              :global(.anticon) {
+                font-size: 12px;
+              }
             }
 
             .chapter-title {
               font-size: 13px;
               font-weight: 600;
-              color: #fff;
+              color: #e8e8e8;
               overflow: hidden;
               text-overflow: ellipsis;
               display: -webkit-box;
-              -webkit-line-clamp: 2; // 最多显示两行
+              -webkit-line-clamp: 2;
               -webkit-box-orient: vertical;
               line-height: 1.4;
               word-break: break-word;
+              flex: 1;
             }
           }
 

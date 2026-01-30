@@ -256,6 +256,8 @@ function CourseDetail() {
       const response = await learningRecordService.getLearningRecordList({
         course_id: courseId,
         user_name: userName,
+        all: true, // 获取所有记录，不分页
+        page_size: 1000, // 设置一个较大的页面大小
       });
       
       let records = [];
@@ -269,21 +271,38 @@ function CourseDetail() {
       const progressMap = {};
       records.forEach(record => {
         const resourceId = record.resource_id;
-        
+
         // 如果已完成，进度固定为100%
         if (record.completed_at) {
           progressMap[resourceId] = 100;
         } else {
-          // 未完成时，根据 current_position / max_position 计算
-          const current = record.current_position || 0;
-          const max = record.max_position || 0;
-          
-          if (max > 0) {
-            const progress = Math.min(100, Math.round((current / max) * 100));
-            // 如果该资源已有进度记录，取较大值
-            if (!progressMap[resourceId] || progressMap[resourceId] < progress) {
-              progressMap[resourceId] = progress;
-            }
+          // 使用 duration（视频总时长）作为分母
+          // 使用 max_position（观看最大位置）作为分子
+          const maxPosition = record.max_position ?? record.current_position ?? 0;
+          // 尝试从多个位置获取 duration
+          let duration = record.duration ?? record.duration_seconds ?? 0;
+
+          // 如果记录中没有 duration，从 resources 中查找
+          if (duration === 0) {
+            // 遍历所有课时资源
+            Object.values(resources).forEach(lessonResources => {
+              if (lessonResources && Array.isArray(lessonResources)) {
+                const found = lessonResources.find(r => r.id === resourceId);
+                if (found) {
+                  duration = found.duration ?? found.duration_seconds ?? 0;
+                }
+              }
+            });
+          }
+
+          // 最后回退到 max_position
+          if (duration === 0) {
+            duration = record.max_position ?? 0;
+          }
+
+          if (duration > 0) {
+            const progress = Math.min(100, Math.round((maxPosition / duration) * 100));
+            progressMap[resourceId] = progress;
           }
         }
       });
