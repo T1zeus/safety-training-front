@@ -49,12 +49,17 @@ npm run preview
 
 ### 认证机制
 
-使用 JWT Token 认证，核心实现在 [services/api.js](admin-side/src/services/api.js)：
+使用 **OAuth2 授权码模式** + JWT Token 认证：
 
-- 自动添加 `Authorization: Bearer {token}` 请求头
-- **自动 Token 刷新**：检测 Token 过期时自动调用 `/auth/token` 刷新
-- **请求队列**：防止并发刷新导致的多个请求
-- **401 处理**：Token 刷新失败时自动跳转登录页
+- **授权流程**：[services/auth.js](admin-side/src/services/auth.js)
+  - 企业标识（client_id）作为组织唯一标识
+  - State 参数验证防止 CSRF 攻击
+  - 授权码换取 access_token
+- **Token 管理**：[services/api.js](admin-side/src/services/api.js)
+  - 自动添加 `Authorization: Bearer {token}` 请求头
+  - **自动 Token 刷新**：检测 Token 过期时自动调用 `/auth/token` 刷新
+  - **请求队列**：防止并发刷新导致的多个请求
+  - **401 处理**：Token 刷新失败时自动跳转登录页
 - API base URL：`http://10.1.2.237:17890/api/v1`
 
 关键代码位置：
@@ -69,6 +74,8 @@ npm run preview
 - **PublicRoute** - 已登录用户访问时重定向
 - **Layout 嵌套** - AdminLayout/MainLayout 包裹子路由
 
+**注意**：user-side 使用非 BrowserRouter 的根路由结构（使用 `<div>`），实际路由在 MainLayout 内部
+
 示例：[App.jsx](admin-side/src/App.jsx#L16-L54)
 
 ## 代码规范
@@ -78,3 +85,25 @@ npm run preview
 - 组件放置在 `components/` 目录
 - 页面放置在 `pages/` 目录
 - API 调用统一使用 `services/api.js` 导出的 `api` 实例
+
+### 常用模式
+
+#### 防重复加载
+在组件中使用 `useRef` 标记防止重复加载数据：
+
+```javascript
+const loadingRef = useRef(false);
+useEffect(() => {
+  if (loadingRef.current) return;
+  loadingRef.current = true;
+  // 加载数据...
+}, []);
+```
+
+#### API 数据格式转换
+后端返回多种数据格式，需要统一处理：
+- `response.data.rows` - 列表数据
+- `response.data.data` - 数据对象
+- `response.data.items` - 项目数组
+
+部分字段需要转换，如 `is_admin` 字符串转布尔值

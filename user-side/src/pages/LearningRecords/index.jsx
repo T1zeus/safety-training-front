@@ -34,7 +34,6 @@ function LearningRecords() {
     pageSize: 10,
     total: 0,
   });
-
   // 筛选条件
   const [filters, setFilters] = useState({
     user: null, // 用户(精确查询)
