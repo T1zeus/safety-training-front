@@ -3,10 +3,6 @@ import Request from '../utils/request';
 import { message } from 'antd';
 import { authService } from './auth';
 
-// API 版本前缀（根据后端接口文档，可能需要 /api/v1/ 前缀）
-const API_VERSION = import.meta.env.VITE_API_VERSION || '/v1';
-const API_PREFIX = import.meta.env.VITE_API_PREFIX || '/api';
-
 // 创建 API 实例
 const api = new Request({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://10.1.2.237:17890/api/v1',
@@ -123,7 +119,7 @@ api.useResponseInterceptor(async (response) => {
     try {
       responseData = JSON.parse(responseData);
       response.data = responseData;
-    } catch (e) {
+    } catch {
       // 如果解析失败，保持原样
     }
   }
@@ -150,13 +146,9 @@ api.useResponseInterceptor(async (response) => {
 });
 
 // 错误拦截器 - 全局错误处理
-// 注意：错误拦截器需要在 request.js 中特殊处理
 const errorInterceptor = async (error) => {
   // 如果状态码是 200-299，说明实际上是成功响应，不应该被当作错误处理
-  // 这种情况可能是响应拦截器处理时出现了问题，但响应本身是成功的
   if (error.status && error.status >= 200 && error.status < 300) {
-    // 如果是成功响应被误判为错误，直接返回响应对象，让调用方处理
-    // 将错误对象转换为响应对象
     const response = {
       data: error.data || error,
       status: error.status,
@@ -164,10 +156,9 @@ const errorInterceptor = async (error) => {
       headers: error.headers,
       config: error.config,
     };
-    // 不抛出错误，直接返回响应
     return response;
   }
-  
+
   // 处理 HTTP 错误（只处理非 2xx 状态码）
   if (error.status && error.status >= 400) {
     // 解析错误数据（可能是字符串格式的 JSON）
@@ -176,47 +167,43 @@ const errorInterceptor = async (error) => {
       try {
         errorData = JSON.parse(errorData);
         error.data = errorData;
-      } catch (e) {
+      } catch {
         // 如果解析失败，保持原样
       }
     }
-    
+
     // 提取错误信息
     const errorMessage = errorData?.message || errorData?.error || error.message;
-    
+
     switch (error.status) {
-      case 401:
-        // 未授权，尝试使用 refresh_token 刷新
-        // 获取原始请求配置（从错误对象的 config 字段）
+      case 401: {
+        // 401 错误静默处理，不显示错误提示（token 刷新机制自动处理）
         const originalRequest = error.config;
-        
-        // 如果当前请求就是刷新token的请求，说明refresh_token也过期了，直接跳转登录
+
+        // 如果当前请求就是刷新token的请求，说明refresh_token也过期了，静默跳转登录
         const isTokenRequest = originalRequest && originalRequest.url === '/auth/token';
         if (isTokenRequest) {
           authService.clearToken();
-          message.error('登录已过期，请重新登录');
           setTimeout(() => {
             window.location.href = '/login';
           }, 1000);
           break;
         }
-        
+
         // 如果正在刷新，将请求加入队列等待刷新完成
         if (isRefreshing && refreshPromise) {
           return new Promise((resolve, reject) => {
-            // 保存原始请求配置，确保 URL 等信息不丢失
             if (!originalRequest || !originalRequest.url) {
               reject(new Error('无法重试请求：缺少原始请求配置或 URL'));
               return;
             }
-            
+
             const savedRequest = {
               ...originalRequest,
-              url: originalRequest.url, // 明确保存 URL
+              url: originalRequest.url,
             };
-            
+
             pendingRequests.push((token) => {
-              // 使用新 token 更新请求头，但保持原始配置的其他属性
               const retryRequest = {
                 ...savedRequest,
                 headers: {
@@ -225,34 +212,29 @@ const errorInterceptor = async (error) => {
                 },
                 _retry: true,
               };
-              
-              // 确保 URL 存在
+
               if (!retryRequest.url) {
                 reject(new Error('重试请求时 URL 丢失'));
                 return;
               }
-              
-              // 重新发起请求
+
               api.request(retryRequest).then(resolve).catch(reject);
             });
           });
         }
-        
+
         // 如果未在刷新，开始刷新token
         if (!isRefreshing && originalRequest) {
-          // 标记请求已重试，避免无限循环
           if (!originalRequest._retry) {
             originalRequest._retry = true;
-            
+
             isRefreshing = true;
             refreshPromise = authService.refreshToken()
               .then(response => {
                 if (response && response.data) {
-                  // 保存新的access_token和过期时间
                   authService.saveToken(response.data);
                   const newToken = response.data.access_token || response.data.accessToken;
-                  
-                  // 处理所有挂起的请求（传入新 token）
+
                   pendingRequests.forEach(callback => {
                     try {
                       callback(newToken);
@@ -261,13 +243,11 @@ const errorInterceptor = async (error) => {
                     }
                   });
                   pendingRequests = [];
-                  
-                  // 确保原始请求配置完整，特别是 URL
+
                   if (!originalRequest || !originalRequest.url) {
                     throw new Error('无法重试请求：缺少原始请求配置或 URL');
                   }
-                  
-                  // 使用新 token 更新原始请求头并重试
+
                   const retryRequest = {
                     ...originalRequest,
                     headers: {
@@ -276,74 +256,64 @@ const errorInterceptor = async (error) => {
                     },
                     _retry: true,
                   };
-                  
-                  // 确保 URL 存在
+
                   if (!retryRequest.url) {
                     throw new Error('重试请求时 URL 丢失');
                   }
-                  
-                  // 重新发起原始请求
+
                   return api.request(retryRequest);
                 } else {
                   throw new Error('刷新token响应数据无效');
                 }
               })
-              .catch(refreshError => {
-                // 刷新失败，清除所有状态
+              .catch(() => {
                 pendingRequests = [];
                 authService.clearToken();
-                message.error('登录已过期，请重新登录');
                 setTimeout(() => {
                   window.location.href = '/login';
                 }, 1000);
-                throw refreshError;
               })
               .finally(() => {
                 isRefreshing = false;
                 refreshPromise = null;
               });
-            
-            // 返回刷新和重试的结果
+
             try {
               return await refreshPromise;
-            } catch (refreshError) {
-              // 刷新失败，继续抛出错误
+            } catch {
               break;
             }
           } else {
-            // 如果已经重试过，说明刷新失败或出现循环，直接跳转登录
             authService.clearToken();
-            message.error('登录已过期，请重新登录');
             setTimeout(() => {
               window.location.href = '/login';
             }, 1000);
             throw new Error('刷新token失败，已重试');
           }
         } else if (!originalRequest) {
-          // 如果没有原始请求配置，无法重试，直接抛出错误
           break;
         }
         break;
-      case 403:
+      }
+      case 403: {
         // 检查是否是订阅相关的错误
         const errorDataStr = typeof errorData === 'string' ? errorData : JSON.stringify(errorData || {});
         const isSubscriptionError = errorMessage && (
-          errorMessage.includes('订阅') || 
+          errorMessage.includes('订阅') ||
           errorMessage.includes('subscription') ||
           errorDataStr.includes('订阅') ||
           errorDataStr.includes('subscription') ||
           errorDataStr.includes('未订阅') ||
           errorDataStr.includes('已过期')
         );
-        
+
         if (isSubscriptionError) {
-          // 订阅相关错误，显示友好提示
           message.error('该应用未订阅或订阅已过期，无法使用');
         } else {
-          // 其他 403 错误
           message.error(errorMessage || '没有权限访问该资源');
         }
         break;
+      }
       case 404:
         break;
       case 500:
@@ -358,7 +328,7 @@ const errorInterceptor = async (error) => {
   } else {
     // 网络请求失败
   }
-  
+
   throw error;
 };
 
