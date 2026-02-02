@@ -474,7 +474,7 @@ function LearningRecords() {
         <Table
           columns={columns}
           dataSource={records}
-          rowKey={(record, index) => {
+          rowKey={(record) => {
             if (record.id) {
               return record.id;
             }
@@ -482,8 +482,8 @@ function LearningRecords() {
             const lessonId = record.lesson_id || 'no-lesson';
             const resourceId = record.resource_id || 'no-resource';
             const owner = record.owner || 'no-owner';
-            const timestamp = record.started_at || record.heartbeat_at || record.completed_at || index;
-            return `${owner}_${user}_${lessonId}_${resourceId}_${timestamp}_${index}`;
+            const timestamp = record.started_at || record.heartbeat_at || record.completed_at || record.created_at || 'no-time';
+            return `${owner}_${user}_${lessonId}_${resourceId}_${timestamp}`;
           }}
           loading={loading}
           scroll={{ 

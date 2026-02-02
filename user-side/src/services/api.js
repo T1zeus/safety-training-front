@@ -288,7 +288,7 @@ const errorInterceptor = async (error) => {
             setTimeout(() => {
               window.location.href = '/login';
             }, 1000);
-            throw new Error('刷新token失败，已重试');
+            // 不抛出错误，避免显示错误提示
           }
         } else if (!originalRequest) {
           break;

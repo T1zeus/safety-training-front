@@ -389,15 +389,15 @@ function ExamRecords() {
         <Table
           columns={columns}
           dataSource={records}
-          rowKey={(record, index) => {
+          rowKey={(record) => {
             if (record.id) {
               return record.id;
             }
             const user = record.user_name || record.user || record.username || record.name || 'unknown';
             const examId = record.exam_id || record.examId || 'no-exam';
             const owner = record.owner || 'no-owner';
-            const timestamp = record.started_at || record.submitted_at || record.created_at || index;
-            return `${owner}_${user}_${examId}_${timestamp}_${index}`;
+            const timestamp = record.started_at || record.submitted_at || record.created_at || 'no-time';
+            return `${owner}_${user}_${examId}_${timestamp}`;
           }}
           loading={loading}
           scroll={{ 

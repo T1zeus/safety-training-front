@@ -313,7 +313,7 @@ const errorInterceptor = async (error) => {
               } else {
                 throw new Error('刷新token响应数据无效');
               }
-            } catch (refreshError) {
+            } catch {
               pendingRequests.forEach(callback => {
                 try {
                   callback();
@@ -327,7 +327,7 @@ const errorInterceptor = async (error) => {
               setTimeout(() => {
                 window.location.href = '/login';
               }, 1000);
-              throw refreshError;
+              // 不抛出错误，避免显示错误提示
             }
           } else {
             authService.clearToken();

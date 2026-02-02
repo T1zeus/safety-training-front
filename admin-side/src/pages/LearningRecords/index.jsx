@@ -513,19 +513,19 @@ function LearningRecords() {
         <Table
           columns={columns}
           dataSource={records}
-          rowKey={(record, index) => {
+          rowKey={(record) => {
             // 优先使用 id 字段（如果存在）
             if (record.id) {
               return record.id;
             }
-            // 否则使用组合字段，并添加索引确保唯一性
+            // 否则使用组合字段确保唯一性
             const user = record.user_name || record.user || record.username || record.name || 'unknown';
             const lessonId = record.lesson_id || 'no-lesson';
             const resourceId = record.resource_id || 'no-resource';
             const owner = record.owner || 'no-owner';
-            // 添加 started_at 或索引来确保唯一性
-            const timestamp = record.started_at || record.heartbeat_at || record.completed_at || index;
-            return `${owner}_${user}_${lessonId}_${resourceId}_${timestamp}_${index}`;
+            // 使用时间戳确保唯一性
+            const timestamp = record.started_at || record.heartbeat_at || record.completed_at || record.created_at || 'no-time';
+            return `${owner}_${user}_${lessonId}_${resourceId}_${timestamp}`;
           }}
           loading={loading}
           scroll={{ x: 1500 }}

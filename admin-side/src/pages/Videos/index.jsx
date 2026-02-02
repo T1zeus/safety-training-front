@@ -1810,7 +1810,7 @@ function Courses() {
       <Drawer
         title={`章节管理 - ${managingCourse?.title || ''}`}
         placement="right"
-        width={800}
+        size="large"
         open={chapterDrawerVisible}
         onClose={() => {
           setChapterDrawerVisible(false);

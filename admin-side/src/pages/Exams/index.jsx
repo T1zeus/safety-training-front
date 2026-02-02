@@ -838,7 +838,7 @@ function Exams() {
       render: (_, record) => {
         if (record.publishedAt) {
           return (
-            <Space direction="vertical" size={0}>
+            <Space orientation="vertical" size={0}>
               <Tag color="green">已发布</Tag>
               <span style={{ fontSize: '12px', color: '#8c8c8c' }}>
                 {formatDateTime(record.publishedAt)}
