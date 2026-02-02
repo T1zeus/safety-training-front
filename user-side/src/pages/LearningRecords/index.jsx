@@ -11,14 +11,11 @@ import {
   Button,
   Space,
   message,
-  Switch,
-  Tooltip,
 } from 'antd';
 import {
   SearchOutlined,
   ReloadOutlined,
   DownloadOutlined,
-  SyncOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 
@@ -37,8 +34,6 @@ function LearningRecords() {
     pageSize: 10,
     total: 0,
   });
-  // 自动刷新开关（默认启用）
-  const [autoRefresh, setAutoRefresh] = useState(true);
 
   // 筛选条件
   const [filters, setFilters] = useState({
@@ -54,18 +49,6 @@ function LearningRecords() {
     loadRecords(pagination.current, pagination.pageSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters]);
-
-  // 自动轮询：每10秒刷新一次进度
-  useEffect(() => {
-    if (!autoRefresh) return;
-
-    const intervalId = setInterval(() => {
-      // 静默刷新（不显示 loading）
-      loadRecords(pagination.current, pagination.pageSize, null, true);
-    }, 10000); // 10秒刷新一次
-
-    return () => clearInterval(intervalId);
-  }, [autoRefresh, pagination.current, pagination.pageSize, filters]);
 
   const loadRecords = async (page = 1, pageSize = 10, customFilters = null, silent = false) => {
     if (!silent) setLoading(true);
@@ -411,14 +394,6 @@ function LearningRecords() {
         title="学习记录"
         extra={
           <Space>
-            <Tooltip title={autoRefresh ? "已启用自动刷新（每10秒）" : "已禁用自动刷新"}>
-              <Switch
-                checked={autoRefresh}
-                onChange={setAutoRefresh}
-                checkedChildren={<SyncOutlined spin={autoRefresh} />}
-                unCheckedChildren={<SyncOutlined />}
-              />
-            </Tooltip>
             <Button
               icon={<DownloadOutlined />}
               onClick={handleExport}
