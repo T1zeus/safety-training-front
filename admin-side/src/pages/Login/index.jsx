@@ -149,7 +149,7 @@ function Login() {
                   const payload = JSON.parse(atob(accessToken.split('.')[1]));
                   username = payload.name || payload.sub;
                 }
-              } catch (err) {
+              } catch {
                 // 解析失败，忽略
               }
               
@@ -164,7 +164,7 @@ function Login() {
                       const payload = JSON.parse(atob(accessToken.split('.')[1]));
                       owner = payload.owner;
                     }
-                  } catch (jwtErr) {
+                  } catch {
                     // 解析失败，忽略
                   }
                   
@@ -199,7 +199,7 @@ function Login() {
                   } else {
                     throw new Error('用户详情接口返回数据为空');
                   }
-                } catch (err) {
+                } catch {
                   // 如果获取失败，尝试从 JWT token 中提取 owner
                   try {
                     const accessToken = tokenData.access_token || tokenData.accessToken;
@@ -215,7 +215,7 @@ function Login() {
                       
                       authService.saveUserInfo(fallbackUserInfo);
                     }
-                  } catch (jwtErr) {
+                  } catch {
                     // 如果都失败，使用默认值
                     authService.saveUserInfo({
                       name: username || '管理员',
@@ -280,7 +280,7 @@ function Login() {
               navigate(from, { replace: true });
               isProcessingRef.current = false;
               return;
-            } catch (saveError) {
+            } catch {
               isProcessingRef.current = false;
             }
           }

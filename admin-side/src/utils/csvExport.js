@@ -57,7 +57,7 @@ export const exportToCSV = (data, columns, filename = 'export', customRenderers 
           } else {
             value = value !== undefined && value !== null ? String(value) : '';
           }
-        } catch (error) {
+        } catch {
           // 如果render函数执行失败，使用原始值
           value = value !== undefined && value !== null ? String(value) : '';
         }

@@ -138,7 +138,7 @@ function Exams() {
         title: chapter.title,
         course_id: courseId,
       })));
-    } catch (error) {
+    } catch {
       setChapters([]);
     }
   };
@@ -163,7 +163,7 @@ function Exams() {
         title: lesson.title,
         chapter_id: chapterId,
       })));
-    } catch (error) {
+    } catch {
       setLessons([]);
     }
   };
@@ -309,7 +309,7 @@ function Exams() {
         ...prev,
         [examId]: responseData,
       }));
-    } catch (error) {
+    } catch {
       setExamQuestions(prev => ({
         ...prev,
         [examId]: [],
@@ -454,7 +454,7 @@ function Exams() {
       
       setViewingExam(examData);
       await loadExamQuestions(record.id);
-    } catch (error) {
+    } catch {
       message.error('加载考试详情失败');
       setViewingExam(record);
       await loadExamQuestions(record.id);
@@ -513,7 +513,7 @@ function Exams() {
             message.error(`无法发布：题目分数总和（${totalPoints}分）与考试总分（${examTotalScore}分）不相等，请调整题目分值后再发布`);
             return;
           }
-        } catch (error) {
+        } catch {
           message.error('验证失败：无法获取考试题目列表，请稍后重试');
           return;
         }
@@ -552,7 +552,7 @@ function Exams() {
       const examDetail = await examService.getExamDetail(examId);
       const totalScore = examDetail.data?.total_score || 100;
       setSelectedExamTotalScore(totalScore);
-    } catch (error) {
+    } catch {
       setSelectedExamTotalScore(100); // 默认值
     }
     // 加载标签列表和题目列表
@@ -781,7 +781,7 @@ function Exams() {
     if (!dateTimeStr) return '-';
     try {
       return dayjs(dateTimeStr).format('YYYY-MM-DD HH:mm:ss');
-    } catch (error) {
+    } catch {
       return dateTimeStr;
     }
   };

@@ -1,13 +1,13 @@
-import { useState, useEffect, Fragment } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { 
-  Table, 
-  Button, 
-  Modal, 
-  Form, 
-  Input, 
-  message, 
-  Space, 
+import {
+  Table,
+  Button,
+  Modal,
+  Form,
+  Input,
+  message,
+  Space,
   Tag,
   Card,
   Breadcrumb,
@@ -20,6 +20,25 @@ import { userService } from '../../services/user.js';
 import { organizationService } from '../../services/organization.js';
 
 const { Search } = Input;
+
+// 工具函数：将各种类型转换为布尔值
+const toBoolean = (value) => {
+  return value === true || value === 1 || value === 'true' || value === '1';
+};
+
+// 工具函数：转换用户数据格式
+const transformUserData = (user, organizationName) => {
+  return {
+    id: user.id || user.name,
+    username: user.name,
+    name: user.display_name || user.name,
+    owner: user.owner || organizationName,
+    isAdmin: toBoolean(user.is_admin),
+    status: user.blocked ? 'inactive' : 'active',
+    createTime: user.created_at || '-',
+    updatedAt: user.updated_at || '-',
+  };
+};
 
 function Employees() {
   const navigate = useNavigate();
@@ -40,7 +59,6 @@ function Employees() {
   });
 
   useEffect(() => {
-    // 只在 organizationName 变化时加载
     if (organizationName) {
       loadOrganization();
       loadUsers();
@@ -48,117 +66,85 @@ function Employees() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationName]);
 
-  const loadOrganization = async () => {
+  const loadOrganization = useCallback(async () => {
     try {
       const response = await organizationService.getOrganizationDetail(organizationName);
       const orgData = response.data || {};
-      
+
       setOrganization({
         name: orgData.display_name || orgData.name,
         code: orgData.name,
       });
-    } catch (error) {
-      message.error(error.message || '加载组织信息失败');
+    } catch {
+      message.error('加载组织信息失败');
       setOrganization({
         name: organizationName,
         code: organizationName,
       });
     }
-  };
+  }, [organizationName]);
 
-  const loadUsers = async (page = 1, pageSize = 10) => {
+  const loadUsers = useCallback(async (page = 1, pageSize = 10) => {
     setLoading(true);
     try {
-      // 根据组织获取用户列表，使用 owner 参数（根据 API 文档）
       const response = await userService.getUserList({
         page,
         page_size: pageSize,
-        owner: organizationName, // 使用 owner 参数按组织筛选
+        owner: organizationName,
       });
-      
-      // 处理响应数据 - 根据 API 文档，响应格式为 { page_info: {...}, rows: [...] }
+
       let responseData = [];
       let total = 0;
-      
+
       if (response.data && typeof response.data === 'object') {
-        // 根据 API 文档，响应结构为 { page_info: { page, page_size, total, page_count }, rows: [...] }
         responseData = response.data.rows || [];
-        
-        // 如果后端不支持 owner 参数筛选，在前端过滤数据
+
         if (organizationName) {
           responseData = responseData.filter(user => {
             const userOwner = user.owner || user.organization;
             return userOwner === organizationName;
           });
         }
-        
-        // 从 page_info 获取总数
-        if (response.data.page_info && response.data.page_info.total !== undefined) {
-          // 如果后端支持 owner 参数筛选，直接使用 page_info.total
-          // 如果不支持，需要重新计算过滤后的总数
+
+        if (response.data.page_info?.total !== undefined) {
           total = response.data.page_info.total;
-          // 如果过滤后数据量变化，说明后端不支持筛选，使用过滤后的数量
           if (organizationName && responseData.length !== response.data.page_info.total) {
-            // 需要重新获取总数，或者使用过滤后的数量
-            // 这里先使用过滤后的数量，如果需要准确的分页，需要后端支持 owner 参数
             total = responseData.length;
           }
         } else {
-          // 如果没有 page_info，使用过滤后的 rows 的长度作为总数
           total = responseData.length || 0;
         }
       }
-      
-      // 转换数据格式：后端格式 -> 前端格式
-      // 根据 API 文档，返回字段：id, name, display_name, owner, is_admin, blocked, created_at, updated_at
-      const usersData = responseData.map((user) => {
-        const isAdmin = user.is_admin === true || user.is_admin === 1 || user.is_admin === 'true' || user.is_admin === '1';
-        return {
-          id: user.id || user.name, // 用户ID或用户名作为唯一标识
-          username: user.name, // 用户名
-          name: user.display_name || user.name, // 显示名称（昵称）
-          owner: user.owner || organizationName, // 所属组织
-          isAdmin: isAdmin, // 是否管理员
-          status: user.blocked ? 'inactive' : 'active', // 状态
-          createTime: user.created_at || '-', // 创建时间
-          updatedAt: user.updated_at || '-', // 更新时间
-        };
-      });
+
+      const usersData = responseData.map(user => transformUserData(user, organizationName));
 
       setUsers(usersData);
-      setPagination({
-        current: page,
-        pageSize,
-        total,
-      });
-    } catch (error) {
-      message.error(error.message || '加载用户列表失败');
+      setPagination({ current: page, pageSize, total });
+    } catch {
+      message.error('加载用户列表失败');
       setUsers([]);
-      setPagination({
-        current: page,
-        pageSize,
-        total: 0,
-      });
+      setPagination({ current: page, pageSize, total: 0 });
     } finally {
       setLoading(false);
     }
-  };
+  }, [organizationName]);
 
-  // 注意：根据 API 文档，没有创建用户接口，用户通过 OAuth2 登录时自动创建
-  // const handleAdd = () => {
-  //   setEditingUser(null);
-  //   form.resetFields();
-  //   setModalVisible(true);
-  // };
+  // 公共函数：设置表单值（延迟执行以等待 Form 挂载）
+  const setFormValues = useCallback((values) => {
+    setTimeout(() => form.setFieldsValue(values), 0);
+  }, [form]);
 
-  const handleEdit = async (record) => {
+  // 公共函数：重置模态框
+  const resetModal = useCallback(() => {
+    setModalVisible(false);
+    form.resetFields();
+  }, [form]);
+
+  const handleEdit = useCallback(async (record) => {
     setEditingUser(record);
-    // 先打开 Modal，等 Form 挂载后再设置值
     setModalVisible(true);
 
     try {
-      // 获取用户详情
-      // 根据 API 文档，返回字段：id, name, display_name, owner, is_admin, blocked, created_at, updated_at
       const owner = record.owner;
       if (!owner) {
         throw new Error('缺少所属组织信息');
@@ -166,64 +152,56 @@ function Employees() {
       const response = await userService.getUserDetail(owner, record.username);
       const userData = response.data || {};
 
-      // 使用 setTimeout 确保 Modal 和 Form 已经挂载到 DOM
-      setTimeout(() => {
-        form.setFieldsValue({
-          blocked: userData.blocked || record.status === 'inactive',
-        });
-      }, 0);
-    } catch (error) {
-      // 如果获取详情失败，使用列表中的数据
-      setTimeout(() => {
-        form.setFieldsValue({
-          blocked: record.status === 'inactive',
-        });
-      }, 0);
+      setFormValues({
+        blocked: userData.blocked || record.status === 'inactive',
+      });
+    } catch {
+      setFormValues({
+        blocked: record.status === 'inactive',
+      });
     }
-  };
+  }, [setFormValues]);
 
-  // 注意：根据 API 文档，没有删除用户接口，已移除删除功能
-  // const handleDelete = async (username) => {
-  //   ...
-  // };
+  const handleSubmit = useCallback(async (values) => {
+    if (!editingUser) {
+      return;
+    }
 
-  const handleSubmit = async (values) => {
+    const updateParams = {
+      blocked: values.blocked || false,
+    };
+
+    const owner = editingUser.owner;
+    if (!owner) {
+      message.error('缺少所属组织信息');
+      return;
+    }
+
     try {
-      if (!editingUser) {
-        return;
-      }
-      
-      const updateParams = {
-        blocked: values.blocked || false,
-      };
-      
-      const owner = editingUser.owner;
-      if (!owner) {
-        message.error('缺少所属组织信息');
-        return;
-      }
       await userService.updateUser(owner, editingUser.username, updateParams);
       message.success('更新成功');
-      setModalVisible(false);
-      form.resetFields();
+      resetModal();
       loadUsers(pagination.current, pagination.pageSize);
-    } catch (error) {
-      message.error(error.message || '更新失败');
+    } catch {
+      message.error('更新失败');
     }
-  };
+  }, [editingUser, pagination, resetModal, loadUsers]);
 
-  // 根据搜索文本过滤用户
-  const filteredUsers = users.filter(user => {
-    if (!searchText) return true;
+  // 使用 useMemo 缓存过滤后的用户列表
+  const filteredUsers = useMemo(() => {
+    if (!searchText) return users;
     const searchLower = searchText.toLowerCase();
-    return (
-      (user.username && user.username.toLowerCase().includes(searchLower)) ||
-      (user.name && user.name.toLowerCase().includes(searchLower)) ||
-      (user.owner && user.owner.toLowerCase().includes(searchLower))
-    );
-  });
+    return users.filter(user => {
+      return (
+        (user.username && user.username.toLowerCase().includes(searchLower)) ||
+        (user.name && user.name.toLowerCase().includes(searchLower)) ||
+        (user.owner && user.owner.toLowerCase().includes(searchLower))
+      );
+    });
+  }, [users, searchText]);
 
-  const columns = [
+  // 使用 useMemo 缓存 columns 定义
+  const columns = useMemo(() => [
     {
       title: '用户名',
       dataIndex: 'username',
@@ -269,29 +247,17 @@ function Employees() {
       key: 'action',
       render: (_, record) => (
         <Space size="middle">
-          <Button 
-            type="link" 
-            icon={<EditOutlined />} 
+          <Button
+            type="link"
+            icon={<EditOutlined />}
             onClick={() => handleEdit(record)}
           >
             编辑
           </Button>
-          {/* 注意：根据 API 文档，没有删除用户接口，已移除删除功能 */}
-          {/* 如果需要禁用用户，可以通过编辑功能设置 blocked=true */}
-          {/* <Popconfirm
-            title="确定要禁用这个用户吗？"
-            onConfirm={() => handleDelete(record.username)}
-            okText="确定"
-            cancelText="取消"
-          >
-            <Button type="link" danger icon={<DeleteOutlined />}>
-              禁用
-            </Button>
-          </Popconfirm> */}
         </Space>
       ),
     },
-  ];
+  ], [handleEdit]);
 
   if (!organizationName) {
     return (
@@ -307,7 +273,7 @@ function Employees() {
   }
 
   return (
-    <Fragment>
+    <>
       <Card className="admin-employees-card">
         <Breadcrumb
           items={[
@@ -320,9 +286,9 @@ function Employees() {
 
         <div className="page-header" style={{ marginBottom: 24 }}>
           <div>
-            <Button 
-              type="text" 
-              icon={<ArrowLeftOutlined />} 
+            <Button
+              type="text"
+              icon={<ArrowLeftOutlined />}
               onClick={() => navigate(`/companies`)}
               style={{ marginBottom: 16 }}
             >
@@ -330,10 +296,6 @@ function Employees() {
             </Button>
             <h2>{organization?.name || organizationName} - 员工管理</h2>
           </div>
-          {/* 注意：根据 API 文档，没有创建用户接口，用户通过 OAuth2 登录时自动创建 */}
-          {/* <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
-            添加用户
-          </Button> */}
         </div>
 
         <div style={{ marginBottom: 16 }}>
@@ -365,14 +327,10 @@ function Employees() {
         />
       </Card>
 
-      {/* 编辑用户弹窗 - 注意：根据 API 文档，没有创建用户接口，只支持编辑 */}
       <Modal
         title="编辑用户"
         open={modalVisible}
-        onCancel={() => {
-          setModalVisible(false);
-          form.resetFields();
-        }}
+        onCancel={resetModal}
         onOk={() => form.submit()}
         okText="确认"
         cancelText="取消"
@@ -392,7 +350,7 @@ function Employees() {
           </Form.Item>
         </Form>
       </Modal>
-    </Fragment>
+    </>
   );
 }
 

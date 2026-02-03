@@ -33,7 +33,6 @@ function Questions() {
   const [modalVisible, setModalVisible] = useState(false);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState(null);
-  const [originalCorrectAnswerFormat, setOriginalCorrectAnswerFormat] = useState(null); // 保存原始答案格式：'value' 或 'label'
   const [viewingQuestion, setViewingQuestion] = useState(null);
   const [form] = Form.useForm();
   const [pagination, setPagination] = useState({
@@ -270,7 +269,7 @@ function Questions() {
         } else if (detailData.tag_ids && Array.isArray(detailData.tag_ids)) {
           tagIds = detailData.tag_ids;
         }
-      } catch (error) {
+      } catch {
         // 如果获取详情失败，使用列表中的标签ID
       }
     }
@@ -286,7 +285,7 @@ function Questions() {
       const trimmed = correctAnswerForForm.trim();
       try {
         correctAnswerForForm = JSON.parse(trimmed);
-      } catch (e) {
+      } catch {
         correctAnswerForForm = trimmed;
       }
     }
@@ -364,7 +363,7 @@ function Questions() {
             tagNames: tagNames,
           });
         }
-      } catch (error) {
+      } catch {
         // 如果获取详情失败，使用列表中的信息
       }
     }
@@ -438,7 +437,6 @@ function Questions() {
       
       setModalVisible(false);
       form.resetFields();
-      setOriginalCorrectAnswerFormat(null); // 重置原始格式
       loadQuestions(pagination.current, pagination.pageSize);
     } catch (error) {
       message.error(error.message || (editingQuestion ? '更新失败' : '创建失败'));
@@ -731,7 +729,7 @@ function Questions() {
     if (!dateTimeStr) return '-';
     try {
       return dayjs(dateTimeStr).format('YYYY-MM-DD HH:mm:ss');
-    } catch (error) {
+    } catch {
       return dateTimeStr;
     }
   };
@@ -747,7 +745,7 @@ function Questions() {
         if (trimmed.startsWith('[')) {
           try {
             answerArray = JSON.parse(correctAnswer);
-          } catch (e) {
+          } catch {
             answerArray = [correctAnswer];
           }
         } else {
@@ -1084,7 +1082,6 @@ function Questions() {
         onCancel={() => {
           setModalVisible(false);
           form.resetFields();
-          setOriginalCorrectAnswerFormat(null); // 重置原始格式
         }}
         onOk={() => form.submit()}
         okText="确定"

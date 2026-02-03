@@ -73,16 +73,7 @@ function Courses() {
   const [editingLesson, setEditingLesson] = useState(null);
   const [selectedChapterId, setSelectedChapterId] = useState(null);
   const [lessonForm] = Form.useForm();
-  
-  // 资源管理
-  const [resourceModalVisible, setResourceModalVisible] = useState(false);
-  const [editingResource, setEditingResource] = useState(null);
-  const [selectedLessonId, setSelectedLessonId] = useState(null);
-  const [resourceForm] = Form.useForm();
-  const [uploading, setUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [videoFile, setVideoFile] = useState(null);
-  
+
   // 课时视频文件（用于在添加课时时上传）
   const [lessonVideoFile, setLessonVideoFile] = useState(null);
   const [lessonUploadProgress, setLessonUploadProgress] = useState(0);
@@ -154,17 +145,18 @@ function Courses() {
       
       // 如果明确传入了 categoryId 参数（包括 null），使用传入的值；否则使用 selectedCategory 状态
       // 使用 undefined 来区分"没有传入"和"明确传入 null"
+      // null 表示取消筛选，不传 category_id 参数以获取全部课程
       const actualCategoryId = categoryId !== undefined ? categoryId : selectedCategory;
       
       // 注意：all=true 和分页参数（page, page_size）是互斥的
       // - all=true 用于不分页获取所有数据（如考试管理页面的下拉选择）
       // - 分页查询时不应该使用 all=true，只传分页参数即可
       // 根据 API 文档，category_id 是可选的，不带 category_id 应该能获取全部课程（分页）
-      if (actualCategoryId) {
+      if (actualCategoryId != null) {
         // 有分类筛选时，使用 category_id 参数
         params.category_id = actualCategoryId;
       }
-      // 没有分类筛选时，不传 category_id 和 all，只传分页参数，让后端返回全部课程（分页）
+      // 没有分类筛选时（actualCategoryId 为 null 或 undefined），不传 category_id 和 all，只传分页参数，让后端返回全部课程（分页）
 
       const response = await courseService.getCourseList(params);
       
@@ -430,13 +422,13 @@ function Courses() {
           } else {
             setCoverPreview(null);
           }
-        } catch (e) {
+        } catch {
           setCoverPreview(null);
         }
       } else {
         setCoverPreview(null);
       }
-    } catch (error) {
+    } catch {
       // 如果获取详情失败，使用列表中的数据
       const categoryIds = Array.isArray(record.categoryIds) ? record.categoryIds : [];
       setTimeout(() => {
@@ -489,13 +481,13 @@ function Courses() {
       }
       
       // 不再加载章节列表，章节管理已移到抽屉中
-      
+
       setViewingCourse({
         ...record,
         ...courseData,
         categoryIds: categoryIds, // 确保使用处理后的分类ID数组
       });
-    } catch (error) {
+    } catch {
       message.error('加载课程详情失败');
       setViewingCourse(record);
     } finally {
@@ -569,10 +561,9 @@ function Courses() {
               });
               
               // 上传文件
-              const uploadResult = await client.put(object, file, {
+              await client.put(object, file, {
                 mime: file.type || 'image/jpeg',
               });
-              
               
               // 上传成功，设置封面ID
               form.setFieldsValue({ cover_id: resourceId });
@@ -656,10 +647,12 @@ function Courses() {
                 if (resourceDetail.data && resourceDetail.data.url) {
                   setCoverPreview(resourceDetail.data.url);
                 }
-              } catch (e) {
+              } catch {
+                // 静默处理
               }
             }
-          } catch (e) {
+          } catch {
+            // 静默处理
           }
         }
         
@@ -690,7 +683,7 @@ function Courses() {
               related_type: 'course',
               related_id: createdCourseId,
             });
-          } catch (error) {
+          } catch {
             // 即使更新资源关联失败，也不影响课程创建成功
           }
         }
@@ -716,7 +709,7 @@ function Courses() {
     // 加载章节数据
     try {
       await loadChapters(record.id);
-    } catch (error) {
+    } catch {
       message.error('加载章节失败');
     }
   };
@@ -755,7 +748,7 @@ function Courses() {
           order: chapterData.order !== undefined ? chapterData.order : (chapter.order || 0),
         });
       }, 0);
-    } catch (error) {
+    } catch {
       // 如果获取详情失败，使用列表中的数据
       setTimeout(() => {
         chapterForm.setFieldsValue({
@@ -921,12 +914,12 @@ function Courses() {
         description: lessonData.description || lesson.description,
         order: lessonData.order !== undefined ? lessonData.order : (lesson.order || 0),
       });
-      
+
       // 加载该课时下的资源
       await loadResources(lesson.id);
-      
+
       setLessonModalVisible(true);
-    } catch (error) {
+    } catch {
       // 如果获取详情失败，使用列表中的数据
       lessonForm.setFieldsValue({
         title: lesson.title,
@@ -937,9 +930,10 @@ function Courses() {
       // 尝试加载资源
       try {
         await loadResources(lesson.id);
-      } catch (resourceError) {
+      } catch {
+        // 静默处理
       }
-      
+
       setLessonModalVisible(true);
     }
   };
@@ -952,11 +946,11 @@ function Courses() {
         for (const resource of lessonResources) {
           try {
             await resourceService.deleteResource(resource.id);
-          } catch (resourceError) {
+          } catch {
             // 继续删除其他资源，不中断流程
           }
         }
-      } catch (error) {
+      } catch {
         // 继续删除课时，不中断流程
       }
       
@@ -1033,7 +1027,7 @@ function Courses() {
             for (const resource of lessonResources) {
               try {
                 await resourceService.deleteResource(resource.id);
-              } catch (resourceError) {
+              } catch {
                 // 继续删除其他资源，不中断流程
               }
             }
@@ -1051,7 +1045,6 @@ function Courses() {
             const resourceResponse = await resourceService.createResource(createResourceParams);
             
             if (resourceResponse.data && resourceResponse.data.id) {
-              const resourceId = resourceResponse.data.id;
               const uploadAddress = resourceResponse.data.upload_address;
               const uploadAuth = resourceResponse.data.upload_auth;
               
@@ -1195,7 +1188,6 @@ function Courses() {
             const resourceResponse = await resourceService.createResource(createResourceParams);
             
             if (resourceResponse.data && resourceResponse.data.id) {
-              const resourceId = resourceResponse.data.id;
               const uploadAddress = resourceResponse.data.upload_address;
               const uploadAuth = resourceResponse.data.upload_auth;
               
@@ -1266,187 +1258,7 @@ function Courses() {
     }
   };
 
-  // 资源管理
-  const handleAddResource = (lessonId) => {
-    setSelectedLessonId(lessonId);
-    setEditingResource(null);
-    setVideoFile(null);
-    setUploadProgress(0);
-    resourceForm.resetFields();
-    resourceForm.setFieldsValue({
-      lesson_id: lessonId,
-      type: 1, // 视频类型
-      source: 'vod', // 阿里云VOD
-    });
-    setResourceModalVisible(true);
-  };
-
-  const handleEditResource = async (resource) => {
-    setEditingResource(resource);
-    setSelectedLessonId(resource.related_id || resource.lesson_id);
-    setVideoFile(null);
-    setUploadProgress(0);
-    try {
-      // 根据 API 文档：GET /api/v1/resource/{id}
-      // 获取资源详情以确保数据是最新的
-      const response = await resourceService.getResourceDetail(resource.id);
-      const resourceData = response.data || {};
-      
-      setResourceModalVisible(true);
-    } catch (error) {
-      // 如果获取详情失败，仍然打开编辑弹窗
-      setResourceModalVisible(true);
-    }
-  };
-
-  const handleDeleteResource = async (resourceId, lessonId) => {
-    try {
-      await resourceService.deleteResource(resourceId);
-      message.success('删除成功');
-      await loadResources(lessonId);
-    } catch (error) {
-      const errorMsg = parseDeleteError(error, 'resource');
-      message.error(errorMsg);
-    }
-  };
-
-  const handleResourceSubmit = async (values) => {
-    try {
-      if (editingResource) {
-        // 编辑资源时，不需要更新任何字段（资源标题和描述已移除）
-        message.info('资源信息无需更新');
-        setResourceModalVisible(false);
-        resourceForm.resetFields();
-        await loadResources(selectedLessonId);
-      } else {
-        // 根据 API 文档：POST /api/v1/resource
-        // 验证 file_name 是必需字段
-        let fileName = values.file_name;
-        if (!fileName && videoFile) {
-          fileName = videoFile.name;
-        }
-        if (!fileName || fileName.trim() === '') {
-          message.error('文件名不能为空，请选择视频文件');
-          return;
-        }
-        
-        // 验证 related_id 是 UUID 格式
-        if (!selectedLessonId) {
-          message.error('课时ID不能为空');
-          return;
-        }
-        const uuidRegex = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-        if (!uuidRegex.test(selectedLessonId)) {
-          message.error('课时ID格式不正确，必须是UUID格式');
-          return;
-        }
-        
-        // 获取课时标题作为资源标题（API要求title不能为空）
-        let resourceTitle = '';
-        try {
-          const lessonResponse = await lessonService.getLessonDetail(selectedLessonId);
-          resourceTitle = lessonResponse.data?.title || '';
-        } catch (error) {
-        }
-        
-        const createParams = {
-          title: resourceTitle || '视频资源', // 使用课时标题作为资源标题，如果获取失败则使用默认值
-          type: values.type || 1, // 必需字段：1=视频, 2=图片
-          source: values.source || 'vod', // 必需字段：vod=阿里云VOD
-          file_name: fileName, // 必需字段
-          related_type: 'lesson', // 默认关联类型：课时
-          related_id: selectedLessonId, // 关联ID：课时ID（UUID格式）
-        };
-        
-        const response = await resourceService.createResource(createParams);
-        
-        if (response.data && response.data.id) {
-          // 根据 API 文档，返回：{ code, message, data: { id, source_id, upload_address, upload_auth } }
-          const resourceId = response.data.id;
-          const uploadAddress = response.data.upload_address;
-          const uploadAuth = response.data.upload_auth;
-          
-          // 如果有上传凭证和视频文件，自动上传视频
-          if (uploadAddress && uploadAuth && videoFile) {
-            try {
-              // 解析 uploadAddress 和 uploadAuth（都是 base64 编码的 JSON 字符串）
-              const decodedAddress = atob(uploadAddress);
-              const addressData = JSON.parse(decodedAddress);
-              
-              const decodedAuth = atob(uploadAuth);
-              const authData = JSON.parse(decodedAuth);
-              
-              // 提取 OSS 配置信息
-              const endpoint = addressData.Endpoint || addressData.endpoint;
-              const bucket = addressData.Bucket || addressData.bucket;
-              const object = addressData.Object || addressData.object || addressData.FileName || addressData.fileName;
-              
-              // 提取 STS 凭证信息
-              const accessKeyId = authData.AccessKeyId || authData.accessKeyId;
-              const accessKeySecret = authData.AccessKeySecret || authData.accessKeySecret;
-              const securityToken = authData.SecurityToken || authData.securityToken;
-              
-              if (endpoint && bucket && object && accessKeyId && accessKeySecret && securityToken) {
-                // 使用 ali-oss SDK 上传视频文件
-                const client = new OSS({
-                  region: addressData.Region || addressData.region || 'cn-shanghai',
-                  accessKeyId: accessKeyId,
-                  accessKeySecret: accessKeySecret,
-                  stsToken: securityToken,
-                  bucket: bucket,
-                  endpoint: endpoint,
-                });
-                
-                // 显示上传进度
-                setUploadProgress(0);
-                message.info('开始上传视频文件...');
-                
-                // 上传文件（支持进度回调）
-                const uploadResult = await client.put(object, videoFile, {
-                  mime: videoFile.type || 'video/mp4',
-                  progress: (p, c, t) => {
-                    const percent = Math.round((c / t) * 100);
-                    setUploadProgress(percent);
-                  },
-                });
-                
-                message.success('视频上传成功');
-                
-                // 重新加载资源列表
-                await loadResources(selectedLessonId);
-              } else {
-                throw new Error('上传凭证信息不完整');
-              }
-            } catch (uploadError) {
-              message.warning('资源已创建，但视频上传到阿里云VOD出错: ' + (uploadError.message || '未知错误'));
-            }
-          } else {
-            message.success('资源已创建');
-          }
-        } else {
-          message.success('创建成功');
-        }
-        
-        setResourceModalVisible(false);
-        resourceForm.resetFields();
-        setVideoFile(null);
-        setUploadProgress(0);
-        await loadResources(selectedLessonId);
-      }
-    } catch (error) {
-      message.error(error.message || (editingResource ? '更新失败' : '创建失败'));
-    }
-  };
-
-  const handleVideoUpload = (file) => {
-    setVideoFile(file);
-    // 根据 API 文档，file_name 是必需字段，需要设置到表单中
-    resourceForm.setFieldsValue({ file_name: file.name });
-    // 这里可以添加文件大小、类型验证
-    return false; // 阻止自动上传
-  };
-
-  const handleTableChange = (newPagination, filters, sorter) => {
+  const handleTableChange = (newPagination) => {
     // 处理分页变化（参考分类管理页面的实现）
     // Ant Design Table 的 onChange 回调参数格式：pagination, filters, sorter
     const targetPage = newPagination.current || pagination.current;
@@ -1464,10 +1276,13 @@ function Courses() {
   };
 
   const handleCategoryFilter = (categoryId) => {
-    setSelectedCategory(categoryId);
+    // 使用 null 表示取消筛选（区别于 undefined 的"未传入参数"）
+    const newCategoryId = categoryId === undefined ? null : categoryId;
+    setSelectedCategory(newCategoryId);
     setPagination(prev => ({ ...prev, current: 1 }));
-    // 明确传入 categoryId 参数，确保使用最新的分类筛选（参考题库管理页面的实现）
-    loadCourses(1, pagination.pageSize, categoryId);
+    // 明确传入 newCategoryId 参数，确保使用最新的分类筛选
+    // null 表示取消筛选，不传 category_id 参数以获取全部课程
+    loadCourses(1, pagination.pageSize, newCategoryId);
   };
 
   const getCategoryNames = (categoryIds) => {
@@ -1482,7 +1297,7 @@ function Courses() {
     if (!dateTimeStr) return '-';
     try {
       return dayjs(dateTimeStr).format('YYYY-MM-DD HH:mm:ss');
-    } catch (error) {
+    } catch {
       return dateTimeStr;
     }
   };
@@ -2131,56 +1946,6 @@ function Courses() {
               style={{ width: '100%' }}
             />
           </Form.Item>
-        </Form>
-      </Modal>
-
-      {/* 资源管理弹窗 */}
-      <Modal
-        title={editingResource ? '编辑资源' : '添加资源'}
-        open={resourceModalVisible}
-        onCancel={() => {
-          setResourceModalVisible(false);
-          resourceForm.resetFields();
-          setVideoFile(null);
-        }}
-        onOk={() => resourceForm.submit()}
-        okText="确定"
-        cancelText="取消"
-        width={600}
-      >
-        <Form
-          form={resourceForm}
-          layout="vertical"
-          onFinish={handleResourceSubmit}
-        >
-          {!editingResource && (
-            <Form.Item
-              label="视频文件"
-              name="video"
-              rules={[
-                { required: true, message: '请选择视频文件' },
-              ]}
-            >
-              <Dragger
-                accept="video/*"
-                maxCount={1}
-                beforeUpload={handleVideoUpload}
-                fileList={videoFile ? [videoFile] : []}
-                onRemove={() => {
-                  setVideoFile(null);
-                  resourceForm.setFieldsValue({ video: undefined });
-                }}
-              >
-                <p className="ant-upload-drag-icon">
-                  <InboxOutlined />
-                </p>
-                <p className="ant-upload-text">点击或拖拽文件到此区域上传视频</p>
-                <p className="ant-upload-hint">
-                  支持单个视频文件上传，文件将上传到阿里云VOD
-                </p>
-              </Dragger>
-            </Form.Item>
-          )}
         </Form>
       </Modal>
     </div>

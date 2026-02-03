@@ -284,7 +284,7 @@ function LearningRecords() {
     if (!dateTimeStr) return '-';
     try {
       return dayjs(dateTimeStr).format('YYYY-MM-DD HH:mm:ss');
-    } catch (error) {
+    } catch {
       return dateTimeStr;
     }
   };

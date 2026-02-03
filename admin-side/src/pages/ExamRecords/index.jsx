@@ -1,19 +1,19 @@
-import { useState, useEffect, Fragment } from 'react';
-import { 
-  Table, 
-  Button, 
-  Modal, 
-  Form, 
-  Input, 
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  Table,
+  Button,
+  Modal,
+  Form,
+  Input,
   Select,
-  message, 
-  Space, 
+  message,
+  Space,
   Spin,
   Descriptions,
   Tag,
   Card,
 } from 'antd';
-import { 
+import {
   EyeOutlined,
   LeftOutlined,
   RightOutlined,
@@ -28,6 +28,53 @@ import { organizationService } from '../../services/organization';
 import { exportToCSV } from '../../utils/csvExport';
 
 const { Option } = Select;
+
+// 工具函数：格式化日期时间
+const formatDateTime = (dateTimeStr) => {
+  if (!dateTimeStr) return '-';
+  try {
+    return dayjs(dateTimeStr).format('YYYY-MM-DD HH:mm:ss');
+  } catch {
+    return dateTimeStr;
+  }
+};
+
+// 工具函数：获取状态名称
+const getStatusName = (status) => {
+  const statusMap = {
+    0: '进行中',
+    1: '已提交',
+    2: '已批阅',
+  };
+  return statusMap[status] || '未知';
+};
+
+// 工具函数：获取状态颜色
+const getStatusColor = (status) => {
+  const colorMap = {
+    0: 'processing',
+    1: 'warning',
+    2: 'success',
+  };
+  return colorMap[status] || 'default';
+};
+
+// 工具函数：获取用户名
+const getUserName = (record) => {
+  const userName = record.user_name || record.username || record.user || record.name || record.userName;
+  return userName && String(userName).trim() ? String(userName).trim() : '-';
+};
+
+// 工具函数：提取响应数据
+const extractResponseData = (response) => {
+  let responseData = [];
+  if (Array.isArray(response.data)) {
+    responseData = response.data;
+  } else if (response.data && typeof response.data === 'object') {
+    responseData = response.data.rows || response.data.data || response.data.items || [];
+  }
+  return responseData;
+};
 
 function ExamRecords() {
   const [records, setRecords] = useState([]);
@@ -56,69 +103,29 @@ function ExamRecords() {
     status: null,
   });
 
-  useEffect(() => {
-    loadExams();
-    loadOrganizations();
-    loadRecords(pagination.current, pagination.pageSize);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const loadExams = async () => {
+  const loadExams = useCallback(async () => {
     try {
-      const response = await examService.getExamList({
-        all: true,
-      });
-      
-      let responseData = [];
-      if (Array.isArray(response.data)) {
-        responseData = response.data;
-      } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.rows || response.data.data || response.data.items || [];
-      }
-      
-      setExams(responseData);
-    } catch (error) {
+      const response = await examService.getExamList({ all: true });
+      setExams(extractResponseData(response));
+    } catch {
       setExams([]);
     }
-  };
+  }, []);
 
-  const loadOrganizations = async () => {
+  const loadOrganizations = useCallback(async () => {
     try {
       const response = await organizationService.getOrganizationList({
         all: true,
         sort: 'name',
       });
-      
-      let responseData = [];
-      if (Array.isArray(response.data)) {
-        responseData = response.data;
-      } else if (response.data && typeof response.data === 'object') {
-        responseData = response.data.rows || response.data.data || response.data.items || [];
-      }
-      
-      setOrganizations(responseData);
-    } catch (error) {
+      setOrganizations(extractResponseData(response));
+    } catch {
       setOrganizations([]);
     }
-  };
+  }, []);
 
-  const loadRecords = async (page = 1, pageSize = 10) => {
-    loadRecordsWithFilters(page, pageSize);
-  };
-
-  const handleFilterChange = (key, value) => {
-    const newFilters = {
-      ...filters,
-      [key]: value,
-    };
-    setFilters(newFilters);
-    setPagination(prev => ({ ...prev, current: 1 }));
-    // 使用新的筛选条件立即加载
-    loadRecordsWithFilters(1, pagination.pageSize, newFilters);
-  };
-
-  // 使用指定筛选条件加载记录
-  const loadRecordsWithFilters = async (page = 1, pageSize = 10, customFilters = null) => {
+  // loadRecordsWithFilters 必须在 loadRecords 和 handleFilterChange 之前定义
+  const loadRecordsWithFilters = useCallback(async (page = 1, pageSize = 10, customFilters = null) => {
     setLoading(true);
     try {
       const params = {
@@ -183,8 +190,8 @@ function ExamRecords() {
         pageSize,
         total,
       });
-    } catch (error) {
-      message.error(error.message || '加载考试记录列表失败');
+    } catch {
+      message.error('加载考试记录列表失败');
       setRecords([]);
       setPagination({
         current: page,
@@ -194,9 +201,23 @@ function ExamRecords() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filters]);
 
-  const handleClearFilters = () => {
+  const loadRecords = useCallback((page = 1, pageSize = 10) => {
+    loadRecordsWithFilters(page, pageSize);
+  }, [loadRecordsWithFilters]);
+
+  const handleFilterChange = useCallback((key, value) => {
+    const newFilters = {
+      ...filters,
+      [key]: value,
+    };
+    setFilters(newFilters);
+    setPagination(prev => ({ ...prev, current: 1 }));
+    loadRecordsWithFilters(1, pagination.pageSize, newFilters);
+  }, [filters, pagination.pageSize, loadRecordsWithFilters]);
+
+  const handleClearFilters = useCallback(() => {
     const clearedFilters = {
       exam_id: null,
       user_name: null,
@@ -207,133 +228,60 @@ function ExamRecords() {
     form.resetFields();
     setPagination(prev => ({ ...prev, current: 1 }));
     loadRecordsWithFilters(1, pagination.pageSize, clearedFilters);
-  };
+  }, [form, pagination.pageSize, loadRecordsWithFilters]);
 
-  const handleExport = async () => {
-    // 导出所有筛选后的数据，而不仅仅是当前页
-    setLoading(true);
-    try {
-      // 使用 all: true 来获取所有筛选后的数据
-      const params = {
-        all: true, // 使用 all 参数获取全部数据
-        sort: '-created_at',
-      };
-      
-      // 添加当前筛选条件
-      if (filters.exam_id) {
-        params.exam_id = filters.exam_id;
-      }
-      if (filters.user_name) {
-        params.user_name = filters.user_name;
-      }
-      if (filters.owner) {
-        params.owner = filters.owner;
-      }
-      if (filters.status !== null && filters.status !== undefined && filters.status !== '') {
-        params.status = filters.status;
-      }
-
-      const response = await examRecordService.getExamRecordList(params);
-      
-      let allRecords = [];
-      if (Array.isArray(response.data)) {
-        allRecords = response.data;
-      } else if (response.data && typeof response.data === 'object') {
-        allRecords = response.data.rows || response.data.data || response.data.items || [];
-      }
-
-      // 定义自定义渲染器，处理状态等复杂字段
-      const customRenderers = {
-        user_name: (value, record) => {
-          // 尝试多种可能的字段名
-          const userName = record.user_name || record.username || record.user || record.name || record.userName;
-          return userName && String(userName).trim() ? String(userName).trim() : '-';
-        },
-        owner: (value, record) => {
-          // 尝试从组织列表中查找显示名称
-          const org = organizations.find(o => o.name === value);
-          return org ? (org.display_name || org.name) : (value || '-');
-        },
-        exam: (value, record) => {
-          // 优先使用记录中直接返回的exam对象
-          if (record.exam && record.exam.title) {
-            return record.exam.title;
-          }
-          // 如果没有exam对象，尝试通过exam_id查找（兼容处理）
-          const examId = record.exam_id || record.examId || record.exam;
-          return getExamName(examId, record);
-        },
-        status: (value) => {
-          const statusMap = { 0: '进行中', 1: '已提交', 2: '已批阅' };
-          return statusMap[value] || value || '';
-        },
-        score: (value) => {
-          return value !== null && value !== undefined ? `${value} 分` : '-';
-        },
-        started_at: (value) => {
-          return formatDateTime(value);
-        },
-        submitted_at: (value) => {
-          return formatDateTime(value);
-        },
-        created_at: (value) => {
-          return formatDateTime(value);
-        },
-      };
-      exportToCSV(allRecords, columns, '考试记录', customRenderers);
-    } catch (error) {
-      message.error(error.message || '导出失败');
-    } finally {
-      setLoading(false);
+  // getExamName 必须在 handleExport 之前定义，因为它被 handleExport 使用
+  const getExamName = useCallback((examId, record) => {
+    if (record && record.exam && record.exam.title) {
+      return record.exam.title;
     }
-  };
+    if (examId && examMap[examId]) {
+      return examMap[examId].title || '-';
+    }
+    const exam = exams.find(e => e.id === examId);
+    if (exam) {
+      return exam.title;
+    }
+    return examId || '-';
+  }, [examMap, exams]);
 
-  const handleViewDetail = async (record) => {
+  const handleViewDetail = useCallback(async (record) => {
     setViewingRecord(null);
-    setCurrentQuestionIndex(0); // 重置到第一题
+    setCurrentQuestionIndex(0);
     setDetailModalVisible(true);
     setDetailLoading(true);
-    
+
     try {
       const response = await examRecordService.getExamRecordDetail(record.id);
       let recordData = response.data;
-      
-      // 如果 paper_snapshot 中的题目没有正确答案，从考试题目接口重新加载
+
       if (recordData.exam_id && recordData.paper_snapshot && recordData.paper_snapshot.questions) {
         const hasNullCorrectAnswer = recordData.paper_snapshot.questions.some(
           q => q.correct_answer === null || q.correct_answer === undefined
         );
-        
+
         if (hasNullCorrectAnswer) {
           try {
-            // 从考试题目接口获取正确答案
             const questionsResponse = await examService.getExamQuestions(recordData.exam_id);
             let examQuestions = [];
-            
+
             if (Array.isArray(questionsResponse.data)) {
               examQuestions = questionsResponse.data;
             } else if (questionsResponse.data && typeof questionsResponse.data === 'object') {
-              // 根据 API 文档，GET /api/v1/exam/{id}/questions 返回格式为 { code, message, data: { questions: [...] } }
-              // 优先使用 questions 字段
               examQuestions = questionsResponse.data.questions || questionsResponse.data.rows || questionsResponse.data.data || questionsResponse.data.items || [];
             }
-            
-            // 将正确答案合并到 paper_snapshot.questions 中
+
             if (examQuestions.length > 0) {
               recordData.paper_snapshot.questions = recordData.paper_snapshot.questions.map(snapshotQuestion => {
-                // 查找对应的题目详情
                 const examQuestion = examQuestions.find(eq => {
-                  // 尝试多种可能的ID字段
                   const eqId = eq.Detail?.id || eq.detail?.id || eq.question?.id || eq.id || eq.question_id;
                   return eqId === snapshotQuestion.id;
                 });
-                
+
                 if (examQuestion) {
-                  // 提取正确答案
                   const questionData = examQuestion.Detail || examQuestion.detail || examQuestion.question || examQuestion;
                   const correctAnswer = questionData.correct_answer;
-                  
-                  // 如果找到了正确答案，更新 snapshot 中的题目
+
                   if (correctAnswer !== null && correctAnswer !== undefined) {
                     return {
                       ...snapshotQuestion,
@@ -341,80 +289,32 @@ function ExamRecords() {
                     };
                   }
                 }
-                
+
                 return snapshotQuestion;
               });
             }
-          } catch (questionsError) {
+          } catch {
             // 如果加载失败，继续使用原始数据
           }
         }
       }
-      
+
       setViewingRecord(recordData);
-    } catch (error) {
-      message.error(error.message || '加载考试记录详情失败');
+    } catch {
+      message.error('加载考试记录详情失败');
       setViewingRecord(record);
     } finally {
       setDetailLoading(false);
     }
-  };
+  }, []);
 
-  const getStatusName = (status) => {
-    const statusMap = {
-      0: '进行中',
-      1: '已提交',
-      2: '已批阅',
-    };
-    return statusMap[status] || '未知';
-  };
-
-  const getStatusColor = (status) => {
-    const colorMap = {
-      0: 'processing',
-      1: 'warning',
-      2: 'success',
-    };
-    return colorMap[status] || 'default';
-  };
-
-  const getExamName = (examId, record) => {
-    // 优先使用记录中直接返回的exam对象
-    if (record && record.exam && record.exam.title) {
-      return record.exam.title;
-    }
-    // 再检查 examMap
-    if (examId && examMap[examId]) {
-      return examMap[examId].title || '-';
-    }
-    // 最后检查 exams 列表
-    const exam = exams.find(e => e.id === examId);
-    if (exam) {
-      return exam.title;
-    }
-    return examId || '-';
-  };
-
-  const formatDateTime = (dateTimeStr) => {
-    if (!dateTimeStr) return '-';
-    try {
-      return dayjs(dateTimeStr).format('YYYY-MM-DD HH:mm:ss');
-    } catch (error) {
-      return dateTimeStr;
-    }
-  };
-
-  const columns = [
+  // 使用 useMemo 缓存 columns 定义
+  const columns = useMemo(() => [
     {
       title: '用户名',
       key: 'user_name',
       width: 150,
-      render: (_, record) => {
-        // 尝试多种可能的字段名
-        const userName = record.user_name || record.username || record.user || record.name || record.userName;
-        // 如果 user_name 为空或未定义，显示 '-'
-        return userName && String(userName).trim() ? String(userName).trim() : '-';
-      },
+      render: (_, record) => getUserName(record),
     },
     {
       title: '所属组织',
@@ -423,7 +323,6 @@ function ExamRecords() {
       width: 150,
       ellipsis: true,
       render: (value) => {
-        // 尝试从组织列表中查找显示名称
         const org = organizations.find(o => o.name === value);
         return org ? (org.display_name || org.name) : (value || '-');
       },
@@ -434,11 +333,9 @@ function ExamRecords() {
       width: 200,
       ellipsis: true,
       render: (_, record) => {
-        // 优先使用记录中直接返回的exam对象
         if (record.exam && record.exam.title) {
           return record.exam.title;
         }
-        // 如果没有exam对象，尝试通过exam_id查找（兼容处理）
         const examId = record.exam_id || record.examId || record.exam;
         return getExamName(examId, record);
       },
@@ -500,10 +397,61 @@ function ExamRecords() {
         </Space>
       ),
     },
-  ];
+  ], [organizations, getExamName, handleViewDetail]);
+
+  const handleExport = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = {
+        all: true,
+        sort: '-created_at',
+      };
+
+      if (filters.exam_id) params.exam_id = filters.exam_id;
+      if (filters.user_name) params.user_name = filters.user_name;
+      if (filters.owner) params.owner = filters.owner;
+      if (filters.status !== null && filters.status !== undefined && filters.status !== '') {
+        params.status = filters.status;
+      }
+
+      const response = await examRecordService.getExamRecordList(params);
+      const allRecords = extractResponseData(response);
+
+      const customRenderers = {
+        user_name: (_, record) => getUserName(record),
+        owner: (value) => {
+          const org = organizations.find(o => o.name === value);
+          return org ? (org.display_name || org.name) : (value || '-');
+        },
+        exam: (value, record) => {
+          if (record.exam && record.exam.title) return record.exam.title;
+          const examId = record.exam_id || record.examId || record.exam;
+          return getExamName(examId, record);
+        },
+        status: (value) => getStatusName(value) || value || '',
+        score: (value) => value !== null && value !== undefined ? `${value} 分` : '-',
+        started_at: formatDateTime,
+        submitted_at: formatDateTime,
+        created_at: formatDateTime,
+      };
+      exportToCSV(allRecords, columns, '考试记录', customRenderers);
+    } catch {
+      message.error('导出失败');
+    } finally {
+      setLoading(false);
+    }
+  }, [filters, organizations, columns, getExamName]);
+
+  // 初始化加载数据
+  useEffect(() => {
+    loadExams();
+    loadOrganizations();
+    loadRecords(pagination.current, pagination.pageSize);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
-    <Fragment>
+    <>
       <Card className="exam-records-card">
         <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2>考试记录管理</h2>
@@ -808,9 +756,8 @@ function ExamRecords() {
                             let processedAnswer = answerValue;
                             if (typeof answerValue === 'string') {
                               try {
-                                const parsed = JSON.parse(answerValue);
-                                processedAnswer = parsed;
-                              } catch (e) {
+                                processedAnswer = JSON.parse(answerValue);
+                              } catch {
                                 // 不是JSON字符串，保持原值
                               }
                             }
@@ -979,7 +926,7 @@ function ExamRecords() {
           )}
         </Spin>
       </Modal>
-    </Fragment>
+    </>
   );
 }
 
