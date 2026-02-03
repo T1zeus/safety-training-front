@@ -31,6 +31,21 @@ function Login() {
     }
   }, [organizationFromUrl]);
 
+  // 当 URL 中有企业标识时，自动跳转到授权页面
+  useEffect(() => {
+    if (organizationFromUrl && organizationFromUrl.trim()) {
+      // 直接使用 organizationFromUrl 跳转，不等待状态更新
+      const clientId = organizationFromUrl.trim();
+      const redirectUri = window.location.origin + '/login';
+      const authorizeUrl = authService.getAuthorizeUrl({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+      });
+      // 立即跳转
+      window.location.href = authorizeUrl;
+    }
+  }, [organizationFromUrl]);
+
   // 页面加载时，确保清除所有残留的认证信息
   useEffect(() => {
     // 如果没有 code 参数（不是 OAuth 回调），检查是否有残留的认证信息
