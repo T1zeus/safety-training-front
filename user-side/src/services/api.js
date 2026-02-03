@@ -180,13 +180,11 @@ const errorInterceptor = async (error) => {
         // 401 错误静默处理，不显示错误提示（token 刷新机制自动处理）
         const originalRequest = error.config;
 
-        // 如果当前请求就是刷新token的请求，说明refresh_token也过期了，静默跳转登录
+        // 如果当前请求就是刷新token的请求，说明refresh_token也过期了，直接刷新页面
         const isTokenRequest = originalRequest && originalRequest.url === '/auth/token';
         if (isTokenRequest) {
           authService.clearToken();
-          setTimeout(() => {
-            window.location.href = '/login';
-          }, 1000);
+          window.location.reload();
           break;
         }
 
@@ -269,9 +267,7 @@ const errorInterceptor = async (error) => {
               .catch(() => {
                 pendingRequests = [];
                 authService.clearToken();
-                setTimeout(() => {
-                  window.location.href = '/login';
-                }, 1000);
+                window.location.reload();
               })
               .finally(() => {
                 isRefreshing = false;
@@ -285,13 +281,15 @@ const errorInterceptor = async (error) => {
             }
           } else {
             authService.clearToken();
-            setTimeout(() => {
-              window.location.href = '/login';
-            }, 1000);
-            // 不抛出错误，避免显示错误提示
+            window.location.reload();
+            // 不抛出错误，直接刷新页面
+            return;
           }
         } else if (!originalRequest) {
-          break;
+          authService.clearToken();
+          window.location.reload();
+          // 不抛出错误，直接刷新页面
+          return;
         }
         break;
       }

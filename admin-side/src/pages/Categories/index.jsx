@@ -112,25 +112,31 @@ function Categories() {
 
   const handleEdit = async (record) => {
     setEditingCategory(record);
+    // 先打开 Modal，等 Form 挂载后再设置值
+    setModalVisible(true);
+
     try {
       // 根据 API 文档：GET /api/v1/category/{id}
       // 获取分类详情以确保数据是最新的
       const response = await categoryService.getCategoryDetail(record.id);
       const categoryData = response.data || {};
-      
-      form.setFieldsValue({
-        name: categoryData.name || record.name,
-        order: categoryData.order !== undefined ? categoryData.order : (record.order || 0),
-      });
-      setModalVisible(true);
+
+      // 使用 setTimeout 确保 Modal 和 Form 已经挂载到 DOM
+      setTimeout(() => {
+        form.setFieldsValue({
+          name: categoryData.name || record.name,
+          order: categoryData.order !== undefined ? categoryData.order : (record.order || 0),
+        });
+      }, 0);
     } catch (error) {
       // 如果获取详情失败，使用列表中的数据
       message.warning('获取分类详情失败，使用列表数据');
-      form.setFieldsValue({
-        name: record.name,
-        order: record.order || 0,
-      });
-      setModalVisible(true);
+      setTimeout(() => {
+        form.setFieldsValue({
+          name: record.name,
+          order: record.order || 0,
+        });
+      }, 0);
     }
   };
 

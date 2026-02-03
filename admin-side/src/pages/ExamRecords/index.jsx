@@ -644,16 +644,9 @@ function ExamRecords() {
                   })()}
                 </Descriptions.Item>
                 <Descriptions.Item label="得分">
-                  {viewingRecord.score !== null && viewingRecord.score !== undefined 
-                    ? `${viewingRecord.score} 分` 
+                  {viewingRecord.score !== null && viewingRecord.score !== undefined
+                    ? `${viewingRecord.score} 分`
                     : '-'}
-                </Descriptions.Item>
-                <Descriptions.Item label="是否通过">
-                  {viewingRecord.passed !== undefined ? (
-                    <Tag color={viewingRecord.passed ? 'success' : 'error'}>
-                      {viewingRecord.passed ? '通过' : '未通过'}
-                    </Tag>
-                  ) : '-'}
                 </Descriptions.Item>
                 <Descriptions.Item label="状态">
                   <Tag color={getStatusColor(viewingRecord.status)}>

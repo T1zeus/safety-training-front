@@ -293,171 +293,197 @@
     }
 
     // 课程目录列表
-    .course-directory {
-      .chapter-section {
-        margin-bottom: 32px;
+    .course-directory-collapse {
+      // 自定义 Collapse 样式
+      :global {
+        background: transparent;
+        border: none;
 
-        @media (max-width: 767px) {
-          margin-bottom: 24px;
-        }
-
-        &:last-child {
-          margin-bottom: 0;
-        }
-
-        .chapter-title {
-          font-size: 20px;
-          font-weight: 700;
-          color: #262626;
-          margin-bottom: 20px;
-          padding-bottom: 12px;
-          border-bottom: 2px solid #e8e8e8;
-          position: relative;
-          letter-spacing: -0.3px;
-
-          &::before {
-            content: '';
-            position: absolute;
-            left: 0;
-            bottom: -2px;
-            width: 80px;
-            height: 3px;
-            background: linear-gradient(90deg, #1890ff 0%, #40a9ff 100%);
-            border-radius: 2px;
-            box-shadow: 0 2px 6px rgba(24, 144, 255, 0.3);
-          }
+        .ant-collapse-item {
+          border: none;
+          margin-bottom: 32px;
 
           @media (max-width: 767px) {
-            font-size: 18px;
-            margin-bottom: 16px;
-          }
-        }
-
-        .lesson-section {
-          margin-bottom: 16px;
-          margin-left: 16px;
-
-          @media (max-width: 767px) {
-            margin-bottom: 12px;
-            margin-left: 8px;
+            margin-bottom: 24px;
           }
 
           &:last-child {
             margin-bottom: 0;
           }
 
-          .resources-list {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
+          .ant-collapse-header {
+            padding: 0 0 12px 0 !important;
+            background: transparent !important;
+            border-bottom: 2px solid #e8e8e8;
+            position: relative;
 
-            @media (max-width: 767px) {
-              gap: 6px;
+            &::before {
+              content: '';
+              position: absolute;
+              left: 0;
+              bottom: -2px;
+              width: 80px;
+              height: 3px;
+              background: linear-gradient(90deg, #1890ff 0%, #40a9ff 100%);
+              border-radius: 2px;
+              box-shadow: 0 2px 6px rgba(24, 144, 255, 0.3);
             }
 
-            .resource-item {
-              display: flex;
-              align-items: center;
-              justify-content: space-between;
-              padding: 14px 18px;
-              background: #fff;
-              border: 1.5px solid #e8e8e8;
-              border-radius: 10px;
-              cursor: pointer;
-              transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            .chapter-title-text {
+              font-size: 20px;
+              font-weight: 700;
+              color: #262626;
+              letter-spacing: -0.3px;
 
               @media (max-width: 767px) {
-                padding: 12px 14px;
+                font-size: 18px;
               }
+            }
+
+            .ant-collapse-expand-icon {
+              color: #1890ff;
+              font-size: 14px;
+              padding-right: 8px;
+            }
+          }
+
+          .ant-collapse-content {
+            border: none;
+            background: transparent;
+
+            .ant-collapse-content-box {
+              padding: 16px 0 0 16px;
+
+              @media (max-width: 767px) {
+                padding: 12px 0 0 8px;
+              }
+            }
+          }
+        }
+      }
+
+      .lesson-section {
+        margin-bottom: 16px;
+
+        @media (max-width: 767px) {
+          margin-bottom: 12px;
+        }
+
+        &:last-child {
+          margin-bottom: 0;
+        }
+
+        .resources-list {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+
+          @media (max-width: 767px) {
+            gap: 6px;
+          }
+
+          .resource-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 18px;
+            background: #fff;
+            border: 1.5px solid #e8e8e8;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+            @media (max-width: 767px) {
+              padding: 12px 14px;
+            }
+
+            &:hover {
+              border-color: #1890ff;
+              box-shadow: 0 4px 12px rgba(24, 144, 255, 0.15);
+              transform: translateY(-2px);
+              background: linear-gradient(135deg, #f0f5ff 0%, #ffffff 100%);
+            }
+
+            &.resource-video {
+              background: #f6ffed;
+              border-color: #b7eb8f;
 
               &:hover {
+                background: #f0f9e8;
+                border-color: #95de64;
+              }
+            }
+
+            &.resource-doc {
+              background: #fff;
+              border-color: #d9d9d9;
+
+              &:hover {
+                background: #f0f5ff;
                 border-color: #1890ff;
-                box-shadow: 0 4px 12px rgba(24, 144, 255, 0.15);
-                transform: translateY(-2px);
-                background: linear-gradient(135deg, #f0f5ff 0%, #ffffff 100%);
               }
+            }
 
-              &.resource-video {
-                background: #f6ffed;
-                border-color: #b7eb8f;
+            .resource-content {
+              display: flex;
+              align-items: center;
+              flex: 1;
 
-                &:hover {
-                  background: #f0f9e8;
-                  border-color: #95de64;
-                }
-              }
-
-              &.resource-doc {
-                background: #fff;
-                border-color: #d9d9d9;
-
-                &:hover {
-                  background: #f0f5ff;
-                  border-color: #1890ff;
-                }
-              }
-
-              .resource-content {
-                display: flex;
-                align-items: center;
-                flex: 1;
-
-                .lesson-title {
-                  font-size: 16px;
-                  font-weight: 600;
-                  color: #434343;
-                  margin-right: 12px;
-                  flex-shrink: 0;
-
-                  @media (max-width: 767px) {
-                    font-size: 15px;
-                    margin-right: 8px;
-                  }
-                }
-
-                :global {
-                  .anticon {
-                    margin-right: 8px;
-                    flex-shrink: 0;
-                  }
-                }
-
-                .resource-duration {
-                  font-size: 13px;
-                  color: #8c8c8c;
-                  flex-shrink: 0;
-
-                  @media (max-width: 767px) {
-                    font-size: 12px;
-                  }
-                }
-              }
-
-              .resource-progress {
-                display: flex;
-                align-items: center;
-                gap: 8px;
+              .lesson-title {
+                font-size: 16px;
+                font-weight: 600;
+                color: #434343;
+                margin-right: 12px;
                 flex-shrink: 0;
-                min-width: 150px;
-                justify-content: flex-end;
-                margin-left: 12px;
 
                 @media (max-width: 767px) {
-                  min-width: 100px;
-                  gap: 4px;
-                  margin-left: 8px;
+                  font-size: 15px;
+                  margin-right: 8px;
                 }
+              }
 
-                .progress-text {
+              :global {
+                .anticon {
+                  margin-right: 8px;
+                  flex-shrink: 0;
+                }
+              }
+
+              .resource-duration {
+                font-size: 13px;
+                color: #8c8c8c;
+                flex-shrink: 0;
+
+                @media (max-width: 767px) {
                   font-size: 12px;
-                  color: #595959;
-                  min-width: 35px;
-                  text-align: right;
+                }
+              }
+            }
 
-                  @media (max-width: 767px) {
-                    font-size: 11px;
-                    min-width: 30px;
-                  }
+            .resource-progress {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              flex-shrink: 0;
+              min-width: 150px;
+              justify-content: flex-end;
+              margin-left: 12px;
+
+              @media (max-width: 767px) {
+                min-width: 100px;
+                gap: 4px;
+                margin-left: 8px;
+              }
+
+              .progress-text {
+                font-size: 12px;
+                color: #595959;
+                min-width: 35px;
+                text-align: right;
+
+                @media (max-width: 767px) {
+                  font-size: 11px;
+                  min-width: 30px;
                 }
               }
             }

@@ -208,9 +208,7 @@ const errorInterceptor = async (error) => {
         const isTokenRequest = originalRequest && originalRequest.url === '/auth/token';
         if (isTokenRequest) {
           authService.clearToken();
-          setTimeout(() => {
-            window.location.href = '/login';
-          }, 1000);
+          window.location.reload();
           break;
         }
 
@@ -324,24 +322,20 @@ const errorInterceptor = async (error) => {
               pendingRequests = [];
               isRefreshing = false;
               authService.clearToken();
-              setTimeout(() => {
-                window.location.href = '/login';
-              }, 1000);
+              window.location.reload();
               // 不抛出错误，避免显示错误提示
             }
           } else {
             authService.clearToken();
-            setTimeout(() => {
-              window.location.href = '/login';
-            }, 1000);
-            throw new Error('刷新token失败，已重试');
+            window.location.reload();
+            // 不抛出错误，直接刷新页面
+            return;
           }
         } else if (!originalRequest) {
           authService.clearToken();
-          setTimeout(() => {
-            window.location.href = '/login';
-          }, 1000);
-          throw new Error('无法重试请求：缺少原始请求配置');
+          window.location.reload();
+          // 不抛出错误，直接刷新页面
+          return;
         }
         break;
       }

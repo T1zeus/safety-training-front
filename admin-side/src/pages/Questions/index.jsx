@@ -305,16 +305,21 @@ function Questions() {
         return matched ? String(matched.value) : String(ans);
       });
     }
-    
-    form.setFieldsValue({
-      type: record.type,
-      content: record.content,
-      options: record.type === 3 ? (record.options || []) : toFormOptionsFromApi(apiOptions),
-      correct_answer: answerArray,
-      explanation: record.explanation,
-      tag_ids: tagIds,
-    });
+
+    // 先打开 Modal，等 Form 挂载后再设置值
     setModalVisible(true);
+
+    // 使用 setTimeout 确保 Modal 和 Form 已经挂载到 DOM
+    setTimeout(() => {
+      form.setFieldsValue({
+        type: record.type,
+        content: record.content,
+        options: record.type === 3 ? (record.options || []) : toFormOptionsFromApi(apiOptions),
+        correct_answer: answerArray,
+        explanation: record.explanation,
+        tag_ids: tagIds,
+      });
+    }, 0);
   };
 
   const handleDelete = async (id) => {

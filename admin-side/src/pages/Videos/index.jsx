@@ -45,7 +45,6 @@ import OSS from 'ali-oss';
 
 const { Option } = Select;
 const { TextArea } = Input;
-const { Panel } = Collapse;
 const { Dragger } = Upload;
 
 function Courses() {
@@ -383,12 +382,15 @@ function Courses() {
 
   const handleEdit = async (record) => {
     setEditingCourse(record);
+    // 先打开 Modal，等 Form 挂载后再设置值
+    setModalVisible(true);
+
     try {
       // 根据 API 文档：GET /api/v1/course/{id}
       // 获取最新的课程详情，确保获取到正确的分类关联
       const response = await courseService.getCourseDetail(record.id);
       const courseData = response.data || {};
-      
+
       // 根据 API 文档，categories 是对象数组，每个对象包含 id 和 name
       let categoryIds = [];
       if (courseData.categories && Array.isArray(courseData.categories)) {
@@ -402,13 +404,16 @@ function Courses() {
       else if (record.categoryIds && Array.isArray(record.categoryIds)) {
         categoryIds = record.categoryIds.map(id => String(id)).filter(id => id);
       }
-      
-      form.setFieldsValue({
-        title: courseData.title || record.title,
-        description: courseData.description || record.description,
-        cover_id: courseData.cover_id || record.coverId, // 使用 cover_id 字段名（UUID格式）
-        category_ids: categoryIds,
-      });
+
+      // 使用 setTimeout 确保 Modal 和 Form 已经挂载到 DOM
+      setTimeout(() => {
+        form.setFieldsValue({
+          title: courseData.title || record.title,
+          description: courseData.description || record.description,
+          cover_id: courseData.cover_id || record.coverId, // 使用 cover_id 字段名（UUID格式）
+          category_ids: categoryIds,
+        });
+      }, 0);
       setCoverFile(null);
       // 优先使用 cover_url，如果没有则尝试通过 cover_id 获取资源详情
       if (courseData.cover_url) {
@@ -431,19 +436,19 @@ function Courses() {
       } else {
         setCoverPreview(null);
       }
-      setModalVisible(true);
     } catch (error) {
       // 如果获取详情失败，使用列表中的数据
       const categoryIds = Array.isArray(record.categoryIds) ? record.categoryIds : [];
-      form.setFieldsValue({
-        title: record.title,
-        description: record.description,
-        cover_id: record.coverId, // 使用 cover_id 字段名（UUID格式）
-        category_ids: categoryIds,
-      });
+      setTimeout(() => {
+        form.setFieldsValue({
+          title: record.title,
+          description: record.description,
+          cover_id: record.coverId, // 使用 cover_id 字段名（UUID格式）
+          category_ids: categoryIds,
+        });
+      }, 0);
       setCoverFile(null);
       setCoverPreview(record.coverImage || null);
-      setModalVisible(true);
     }
   };
 
@@ -733,26 +738,32 @@ function Courses() {
 
   const handleEditChapter = async (chapter) => {
     setEditingChapter(chapter);
+    // 先打开 Modal，等 Form 挂载后再设置值
+    setChapterModalVisible(true);
+
     try {
       // 根据 API 文档：GET /api/v1/chapter/{id}
       // 获取章节详情以确保数据是最新的
       const response = await chapterService.getChapterDetail(chapter.id);
       const chapterData = response.data || {};
-      
-      chapterForm.setFieldsValue({
-        title: chapterData.title || chapter.title,
-        description: chapterData.description || chapter.description,
-        order: chapterData.order !== undefined ? chapterData.order : (chapter.order || 0),
-      });
-      setChapterModalVisible(true);
+
+      // 使用 setTimeout 确保 Modal 和 Form 已经挂载到 DOM
+      setTimeout(() => {
+        chapterForm.setFieldsValue({
+          title: chapterData.title || chapter.title,
+          description: chapterData.description || chapter.description,
+          order: chapterData.order !== undefined ? chapterData.order : (chapter.order || 0),
+        });
+      }, 0);
     } catch (error) {
       // 如果获取详情失败，使用列表中的数据
-      chapterForm.setFieldsValue({
-        title: chapter.title,
-        description: chapter.description,
-        order: chapter.order || 0,
-      });
-      setChapterModalVisible(true);
+      setTimeout(() => {
+        chapterForm.setFieldsValue({
+          title: chapter.title,
+          description: chapter.description,
+          order: chapter.order || 0,
+        });
+      }, 0);
     }
   };
 
@@ -1830,117 +1841,114 @@ function Courses() {
                 </Button>
               </div>
               {chapters.length > 0 ? (
-                <Collapse>
-                  {chapters.map(chapter => {
+                <Collapse
+                  items={chapters.map(chapter => {
                     const chapterLessons = lessons[chapter.id] || [];
-                    return (
-                      <Panel
-                        key={chapter.id}
-                        header={
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span>
-                              <FolderOutlined style={{ marginRight: 8 }} />
-                              {chapter.title}
-                            </span>
-                            <Space size="small" onClick={(e) => e.stopPropagation()}>
-                              <Button 
-                                type="link" 
+                    return {
+                      key: chapter.id,
+                      label: (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span>
+                            <FolderOutlined style={{ marginRight: 8 }} />
+                            {chapter.title}
+                          </span>
+                          <Space size="small" onClick={(e) => e.stopPropagation()}>
+                            <Button
+                              type="link"
+                              size="small"
+                              icon={<PlusOutlined />}
+                              onClick={() => handleAddLesson(chapter.id)}
+                            >
+                              添加课时
+                            </Button>
+                            <Button
+                              type="link"
+                              size="small"
+                              icon={<EditOutlined />}
+                              onClick={() => handleEditChapter(chapter)}
+                            >
+                              编辑
+                            </Button>
+                            <Popconfirm
+                              title="确定要删除这个章节吗？"
+                              description="删除章节将同时删除其下的课时和资源"
+                              onConfirm={() => handleDeleteChapter(chapter.id)}
+                              okText="确定"
+                              cancelText="取消"
+                            >
+                              <Button
+                                type="link"
                                 size="small"
-                                icon={<PlusOutlined />}
-                                onClick={() => handleAddLesson(chapter.id)}
+                                danger
+                                icon={<DeleteOutlined />}
                               >
-                                添加课时
+                                删除
                               </Button>
-                              <Button 
-                                type="link" 
-                                size="small"
-                                icon={<EditOutlined />}
-                                onClick={() => handleEditChapter(chapter)}
-                              >
-                                编辑
-                              </Button>
-                              <Popconfirm
-                                title="确定要删除这个章节吗？"
-                                description="删除章节将同时删除其下的课时和资源"
-                                onConfirm={() => handleDeleteChapter(chapter.id)}
-                                okText="确定"
-                                cancelText="取消"
-                              >
-                                <Button 
-                                  type="link" 
-                                  size="small"
-                                  danger
-                                  icon={<DeleteOutlined />}
-                                >
-                                  删除
-                                </Button>
-                              </Popconfirm>
-                            </Space>
-                          </div>
-                        }
-                      >
-                        {chapterLessons.length > 0 ? (
-                          <div style={{ marginLeft: 24 }}>
-                            {chapterLessons.map(lesson => {
-                              const lessonResources = resources[lesson.id] || [];
-                              // 获取第一个资源的时长（如果有多个资源，显示第一个）
-                              const firstResource = lessonResources.length > 0 ? lessonResources[0] : null;
-                              const duration = firstResource ? (firstResource.duration || firstResource.duration_seconds || 0) : 0;
-                              
-                              return (
-                                <div key={lesson.id} style={{ marginBottom: 8, padding: 12, background: '#fff', borderRadius: 4, border: '1px solid #e8e8e8' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', flex: 1 }}>
-                                      <span style={{ fontSize: '16px', fontWeight: 600, color: '#434343', marginRight: 12 }}>{lesson.title}</span>
-                                      {lessonResources.length > 0 && (
-                                        <>
-                                          <PlayCircleOutlined style={{ marginRight: 8, color: '#ff4d4f', fontSize: '16px' }} />
-                                          {duration > 0 && (
-                                            <span style={{ fontSize: '13px', color: '#8c8c8c' }}>{formatDuration(duration)}</span>
-                                          )}
-                                        </>
-                                      )}
-                                    </div>
-                                    <Space size="small">
-                                      <Button 
-                                        type="link" 
-                                        size="small"
-                                        icon={<EditOutlined />}
-                                        onClick={() => handleEditLesson(lesson)}
-                                      >
-                                        编辑
-                                      </Button>
-                                      <Popconfirm
-                                        title="确定要删除这个课时吗？"
-                                        description="删除课时将同时删除其下的资源"
-                                        onConfirm={() => handleDeleteLesson(lesson.id, chapter.id)}
-                                        okText="确定"
-                                        cancelText="取消"
-                                      >
-                                        <Button 
-                                          type="link" 
-                                          size="small"
-                                          danger
-                                          icon={<DeleteOutlined />}
-                                        >
-                                          删除
-                                        </Button>
-                                      </Popconfirm>
-                                    </Space>
+                            </Popconfirm>
+                          </Space>
+                        </div>
+                      ),
+                      children: chapterLessons.length > 0 ? (
+                        <div style={{ marginLeft: 24 }}>
+                          {chapterLessons.map(lesson => {
+                            const lessonResources = resources[lesson.id] || [];
+                            // 获取第一个资源的时长（如果有多个资源，显示第一个）
+                            const firstResource = lessonResources.length > 0 ? lessonResources[0] : null;
+                            const duration = firstResource ? (firstResource.duration || firstResource.duration_seconds || 0) : 0;
+
+                            return (
+                              <div key={lesson.id} style={{ marginBottom: 8, padding: 12, background: '#fff', borderRadius: 4, border: '1px solid #e8e8e8' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', flex: 1 }}>
+                                    <span style={{ fontSize: '16px', fontWeight: 600, color: '#434343', marginRight: 12 }}>{lesson.title}</span>
+                                    {lessonResources.length > 0 && (
+                                      <>
+                                        <PlayCircleOutlined style={{ marginRight: 8, color: '#ff4d4f', fontSize: '16px' }} />
+                                        {duration > 0 && (
+                                          <span style={{ fontSize: '13px', color: '#8c8c8c' }}>{formatDuration(duration)}</span>
+                                        )}
+                                      </>
+                                    )}
                                   </div>
+                                  <Space size="small">
+                                    <Button
+                                      type="link"
+                                      size="small"
+                                      icon={<EditOutlined />}
+                                      onClick={() => handleEditLesson(lesson)}
+                                    >
+                                      编辑
+                                    </Button>
+                                    <Popconfirm
+                                      title="确定要删除这个课时吗？"
+                                      description="删除课时将同时删除其下的资源"
+                                      onConfirm={() => handleDeleteLesson(lesson.id, chapter.id)}
+                                      okText="确定"
+                                      cancelText="取消"
+                                    >
+                                      <Button
+                                        type="link"
+                                        size="small"
+                                        danger
+                                        icon={<DeleteOutlined />}
+                                      >
+                                        删除
+                                      </Button>
+                                    </Popconfirm>
+                                  </Space>
                                 </div>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <div style={{ marginLeft: 24, color: '#999', textAlign: 'center', padding: '20px 0' }}>
-                            暂无课时，请先添加课时
-                          </div>
-                        )}
-                      </Panel>
-                    );
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div style={{ marginLeft: 24, color: '#999', textAlign: 'center', padding: '20px 0' }}>
+                          暂无课时，请先添加课时
+                        </div>
+                      ),
+                    };
                   })}
-                </Collapse>
+                />
               ) : (
                 <div style={{ color: '#999', textAlign: 'center', padding: '20px 0' }}>
                   暂无章节，请先添加章节
@@ -2045,68 +2053,70 @@ function Courses() {
             name="video"
             help={editingLesson ? "上传新视频将替换现有视频资源" : undefined}
           >
-            {editingLesson && resources[editingLesson.id] && resources[editingLesson.id].length > 0 && (
-              <div style={{ marginBottom: 16, padding: 12, background: '#f5f5f5', borderRadius: 4 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span>
-                    <PlayCircleOutlined style={{ marginRight: 8, color: '#ff4d4f' }} />
-                    <span style={{ color: '#8c8c8c', fontSize: '13px' }}>当前视频资源</span>
-                  </span>
-                  <Popconfirm
-                    title="确定要删除这个视频资源吗？"
-                    description="删除后可以上传新视频替换"
-                    onConfirm={async () => {
-                      try {
-                        const lessonResources = resources[editingLesson.id] || [];
-                        for (const resource of lessonResources) {
-                          await resourceService.deleteResource(resource.id);
+            <div>
+              {editingLesson && resources[editingLesson.id] && resources[editingLesson.id].length > 0 && (
+                <div style={{ marginBottom: 16, padding: 12, background: '#f5f5f5', borderRadius: 4 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span>
+                      <PlayCircleOutlined style={{ marginRight: 8, color: '#ff4d4f' }} />
+                      <span style={{ color: '#8c8c8c', fontSize: '13px' }}>当前视频资源</span>
+                    </span>
+                    <Popconfirm
+                      title="确定要删除这个视频资源吗？"
+                      description="删除后可以上传新视频替换"
+                      onConfirm={async () => {
+                        try {
+                          const lessonResources = resources[editingLesson.id] || [];
+                          for (const resource of lessonResources) {
+                            await resourceService.deleteResource(resource.id);
+                          }
+                          await loadResources(editingLesson.id);
+                          message.success('视频资源已删除');
+                        } catch (error) {
+                          const errorMsg = parseDeleteError(error, 'resource');
+                          message.error('删除资源失败: ' + errorMsg);
                         }
-                        await loadResources(editingLesson.id);
-                        message.success('视频资源已删除');
-                      } catch (error) {
-                        const errorMsg = parseDeleteError(error, 'resource');
-                        message.error('删除资源失败: ' + errorMsg);
-                      }
-                    }}
-                    okText="确定"
-                    cancelText="取消"
-                  >
-                    <Button 
-                      type="link" 
-                      size="small"
-                      danger
-                      icon={<DeleteOutlined />}
+                      }}
+                      okText="确定"
+                      cancelText="取消"
                     >
-                      删除
-                    </Button>
-                  </Popconfirm>
+                      <Button
+                        type="link"
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                      >
+                        删除
+                      </Button>
+                    </Popconfirm>
+                  </div>
                 </div>
-              </div>
-            )}
-            <Dragger
-              accept="video/*"
-              maxCount={1}
-              beforeUpload={(file) => {
-                setLessonVideoFile(file);
-                return false; // 阻止自动上传
-              }}
-              fileList={lessonVideoFile ? [lessonVideoFile] : []}
-              onRemove={() => {
-                setLessonVideoFile(null);
-              }}
-            >
-              <p className="ant-upload-drag-icon">
-                <InboxOutlined />
-              </p>
-              <p className="ant-upload-text">点击或拖拽文件到此区域上传视频</p>
-              <p className="ant-upload-hint">
-                支持单个视频文件上传，文件将上传到阿里云VOD
-                {editingLesson && "，上传新视频将替换现有视频"}
-              </p>
-            </Dragger>
-            {lessonUploadProgress > 0 && lessonUploadProgress < 100 && (
-              <Progress percent={lessonUploadProgress} style={{ marginTop: 8 }} />
-            )}
+              )}
+              <Dragger
+                accept="video/*"
+                maxCount={1}
+                beforeUpload={(file) => {
+                  setLessonVideoFile(file);
+                  return false; // 阻止自动上传
+                }}
+                fileList={lessonVideoFile ? [lessonVideoFile] : []}
+                onRemove={() => {
+                  setLessonVideoFile(null);
+                }}
+              >
+                <p className="ant-upload-drag-icon">
+                  <InboxOutlined />
+                </p>
+                <p className="ant-upload-text">点击或拖拽文件到此区域上传视频</p>
+                <p className="ant-upload-hint">
+                  支持单个视频文件上传，文件将上传到阿里云VOD
+                  {editingLesson && "，上传新视频将替换现有视频"}
+                </p>
+              </Dragger>
+              {lessonUploadProgress > 0 && lessonUploadProgress < 100 && (
+                <Progress percent={lessonUploadProgress} style={{ marginTop: 8 }} />
+              )}
+            </div>
           </Form.Item>
           <Form.Item
             label="排序顺序"

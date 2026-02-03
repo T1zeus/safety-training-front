@@ -39,7 +39,6 @@ import { parseDeleteError } from '../../utils/errorHandler';
 
 const { Option } = Select;
 const { TextArea } = Input;
-const { TabPane } = Tabs;
 
 function Exams() {
   const [exams, setExams] = useState([]);
@@ -405,20 +404,25 @@ function Exams() {
 
   const handleEdit = (record) => {
     setEditingExam(record);
-    form.setFieldsValue({
-      title: record.title,
-      description: record.description,
-      total_score: record.totalScore,
-      pass_score: record.passScore,
-      duration_minutes: record.durationMinutes,
-      max_attempts: record.maxAttempts,
-      is_question_random: record.isQuestionRandom,
-      is_option_random: record.isOptionRandom,
-      related_type: record.relatedType,
-      related_id: record.relatedId,
-      published_at: record.publishedAt ? dayjs(record.publishedAt) : null,
-    });
+    // 先打开 Modal，等 Form 挂载后再设置值
     setModalVisible(true);
+
+    // 使用 setTimeout 确保 Modal 和 Form 已经挂载到 DOM
+    setTimeout(() => {
+      form.setFieldsValue({
+        title: record.title,
+        description: record.description,
+        total_score: record.totalScore,
+        pass_score: record.passScore,
+        duration_minutes: record.durationMinutes,
+        max_attempts: record.maxAttempts,
+        is_question_random: record.isQuestionRandom,
+        is_option_random: record.isOptionRandom,
+        related_type: record.relatedType,
+        related_id: record.relatedId,
+        published_at: record.publishedAt ? dayjs(record.publishedAt) : null,
+      });
+    }, 0);
   };
 
   const handleDelete = async (id) => {
@@ -1283,277 +1287,288 @@ function Exams() {
             </div>
           );
         })()}
-        <Tabs defaultActiveKey="questions">
-          <TabPane tab="已添加的题目" key="added">
-            {examQuestions[selectedExamId]?.length > 0 ? (
-              <Table
-                dataSource={examQuestions[selectedExamId]}
-                rowKey="id"
-                columns={[
-                  {
-                    title: '题目内容',
-                    key: 'question',
-                    render: (_, record) => {
-                      // 如果返回的数据中包含题目详情，直接使用
-                      if (record.question && record.question.content) {
-                        return (
-                          <div>
-                            <div>{record.question.content}</div>
-                            <Tag>{getQuestionTypeName(record.question.type)}</Tag>
-                          </div>
-                        );
-                      }
-                      
-                      // 否则从题目列表中查找
-                      const question = questions.find(q => q.id === record.question_id);
-                      return question ? (
-                        <div>
-                          <div>{question.content}</div>
-                          <Tag>{getQuestionTypeName(question.type)}</Tag>
-                        </div>
-                      ) : (record.question_id || '未知题目');
-                    },
-                  },
-                  {
-                    title: '分值',
-                    dataIndex: 'points',
-                    key: 'points',
-                    width: 120,
-                    render: (points, record) => (
-                      <InputNumber
-                        value={points}
-                        min={0}
-                        onChange={(value) => handleUpdateQuestionPoints(record.id, value)}
-                        style={{ width: '100%' }}
-                      />
-                    ),
-                  },
-                  {
-                    title: '操作',
-                    key: 'action',
-                    width: 100,
-                    render: (_, record) => (
-                      <Popconfirm
-                        title="确定要移除这个题目吗？"
-                        onConfirm={() => handleRemoveQuestion(record.id)}
-                        okText="确定"
-                        cancelText="取消"
-                      >
-                        <Button type="link" danger size="small">
-                          移除
-                        </Button>
-                      </Popconfirm>
-                    ),
-                  },
-                ]}
-                pagination={false}
-              />
-            ) : (
-              <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>
-                暂无题目，请从题库中选择题目添加
-              </div>
-            )}
-          </TabPane>
-          <TabPane tab="从题库选择" key="select">
-            {/* 筛选区域 */}
-            <div className="filter-section" style={{ marginBottom: 16 }}>
-              <Space wrap size={[0, 16]}>
-                <Space>
-                  <span style={{ fontWeight: 500 }}>题型筛选：</span>
-                  <Select
-                    placeholder="全部题型"
-                    allowClear
-                    style={{ width: 150 }}
-                    value={questionTypeFilter}
-                    onChange={handleQuestionTypeFilter}
-                  >
-                    <Option value={1}>单选题</Option>
-                    <Option value={2}>多选题</Option>
-                    <Option value={3}>判断题</Option>
-                  </Select>
-                </Space>
-                <Space>
-                  <span style={{ fontWeight: 500 }}>标签筛选：</span>
-                  <Select
-                    mode="multiple"
-                    placeholder="请选择标签（可多选）"
-                    allowClear
-                    showSearch
-                    style={{ width: 300 }}
-                    value={questionTagFilter}
-                    onChange={handleQuestionTagFilter}
-                    loading={tagLoading}
-                    filterOption={(input, option) => {
-                      const children = option?.children ?? option?.label ?? '';
-                      return String(children).toLowerCase().includes(input.toLowerCase());
-                    }}
-                    maxTagCount="responsive"
-                    notFoundContent={tagLoading ? <Spin size="small" /> : '暂无标签'}
-                  >
-                    {tags.map(tag => (
-                      <Option key={tag.id} value={tag.id} label={tag.name}>
-                        {tag.name}
-                      </Option>
-                    ))}
-                  </Select>
-                </Space>
-                {(questionTypeFilter || (questionTagFilter && questionTagFilter.length > 0)) && (
-                  <Button
-                    size="small"
-                    onClick={handleClearQuestionFilters}
-                  >
-                    清除筛选
-                  </Button>
-                )}
-                {(questionTypeFilter || (questionTagFilter && questionTagFilter.length > 0)) && (
-                  <Space size={[0, 8]} wrap>
-                    {questionTypeFilter && (
-                      <Tag
-                        closable
-                        onClose={() => handleQuestionTypeFilter(null)}
-                        color="blue"
-                      >
-                        题型: {questionTypeFilter === 1 ? '单选题' : questionTypeFilter === 2 ? '多选题' : '判断题'}
-                      </Tag>
-                    )}
-                    {questionTagFilter && questionTagFilter.length > 0 && questionTagFilter.map(tagId => {
-                      const tag = tags.find(t => t.id === tagId);
-                      return tag ? (
-                        <Tag
-                          key={tagId}
-                          closable
-                          onClose={() => {
-                            const newTags = questionTagFilter.filter(id => id !== tagId);
-                            handleQuestionTagFilter(newTags);
-                          }}
-                          color="green"
-                        >
-                          标签: {tag.name}
-                        </Tag>
-                      ) : null;
-                    })}
-                  </Space>
-                )}
-              </Space>
-            </div>
-            
-            <Spin spinning={questionLoading}>
-              <Table
-                dataSource={questions}
-                rowKey="id"
-                rowSelection={{
-                  type: 'checkbox',
-                  onChange: (selectedRowKeys) => {
-                    questionForm.setFieldsValue({ selected_questions: selectedRowKeys });
-                  },
-                }}
-                columns={[
-                  {
-                    title: '题目类型',
-                    dataIndex: 'type',
-                    key: 'type',
-                    width: 100,
-                    render: (type) => {
-                      const colorMap = {
-                        1: 'blue',
-                        2: 'green',
-                        3: 'orange',
-                      };
-                      return (
-                        <Tag color={colorMap[type] || 'default'}>
-                          {getQuestionTypeName(type)}
-                        </Tag>
-                      );
-                    },
-                  },
-                  {
-                    title: '题目内容',
-                    dataIndex: 'content',
-                    key: 'content',
-                    ellipsis: true,
-                  },
-                  {
-                    title: '标签',
-                    key: 'tags',
-                    width: 200,
-                    render: (_, record) => {
-                      let tagNames = [];
-                      if (record.tags && Array.isArray(record.tags)) {
-                        tagNames = record.tags.map(tag => tag.name).filter(Boolean);
-                      } else if (record.tag_ids && Array.isArray(record.tag_ids)) {
-                        tagNames = record.tag_ids.map(tagId => {
-                          const tag = tags.find(t => t.id === tagId);
-                          return tag ? tag.name : null;
-                        }).filter(Boolean);
-                      }
-                      
-                      if (tagNames.length > 0) {
-                        return (
-                          <Space size={[0, 8]} wrap>
-                            {tagNames.map((name, index) => (
-                              <Tag key={index} color="blue">{name}</Tag>
-                            ))}
-                          </Space>
-                        );
-                      }
-                      return <span style={{ color: '#999' }}>无标签</span>;
-                    },
-                  },
-                  {
-                    title: '操作',
-                    key: 'action',
-                    width: 150,
-                    render: (_, record) => (
-                      <Space>
-                        <Button
-                          type="link"
-                          size="small"
-                          onClick={() => {
-                            setPendingQuestionId(record.id);
-                            setPendingQuestionIds([]);
-                            pointsForm.setFieldsValue({ points: 10 });
-                            setPointsModalVisible(true);
-                          }}
-                        >
-                          添加
-                        </Button>
-                      </Space>
-                    ),
-                  },
-                ]}
-                pagination={{
-                  pageSize: 10,
-                  showTotal: (total) => `共 ${total} 条`,
-                }}
-              />
-              <div style={{ marginTop: 16 }}>
-                <Form form={questionForm} layout="inline">
-                  <Form.Item name="selected_questions" label="已选择题目">
-                    <Input disabled />
-                  </Form.Item>
-                  <Form.Item>
-                    <Button
-                      type="primary"
-                      onClick={() => {
-                        const selected = questionForm.getFieldValue('selected_questions') || [];
-                        if (selected.length === 0) {
-                          message.warning('请先选择题目');
-                          return;
+        <Tabs
+          defaultActiveKey="questions"
+          items={[
+            {
+              key: "added",
+              label: "已添加的题目",
+              children: examQuestions[selectedExamId]?.length > 0 ? (
+                <Table
+                  dataSource={examQuestions[selectedExamId]}
+                  rowKey="id"
+                  columns={[
+                    {
+                      title: '题目内容',
+                      key: 'question',
+                      render: (_, record) => {
+                        // 如果返回的数据中包含题目详情，直接使用
+                        if (record.question && record.question.content) {
+                          return (
+                            <div>
+                              <div>{record.question.content}</div>
+                              <Tag>{getQuestionTypeName(record.question.type)}</Tag>
+                            </div>
+                          );
                         }
-                        setPendingQuestionId(null);
-                        setPendingQuestionIds(selected);
-                        pointsForm.setFieldsValue({ points: 10 });
-                        setPointsModalVisible(true);
+
+                        // 否则从题目列表中查找
+                        const question = questions.find(q => q.id === record.question_id);
+                        return question ? (
+                          <div>
+                            <div>{question.content}</div>
+                            <Tag>{getQuestionTypeName(question.type)}</Tag>
+                          </div>
+                        ) : (record.question_id || '未知题目');
+                      },
+                    },
+                    {
+                      title: '分值',
+                      dataIndex: 'points',
+                      key: 'points',
+                      width: 120,
+                      render: (points, record) => (
+                        <InputNumber
+                          value={points}
+                          min={0}
+                          onChange={(value) => handleUpdateQuestionPoints(record.id, value)}
+                          style={{ width: '100%' }}
+                        />
+                      ),
+                    },
+                    {
+                      title: '操作',
+                      key: 'action',
+                      width: 100,
+                      render: (_, record) => (
+                        <Popconfirm
+                          title="确定要移除这个题目吗？"
+                          onConfirm={() => handleRemoveQuestion(record.id)}
+                          okText="确定"
+                          cancelText="取消"
+                        >
+                          <Button type="link" danger size="small">
+                            移除
+                          </Button>
+                        </Popconfirm>
+                      ),
+                    },
+                  ]}
+                  pagination={false}
+                />
+              ) : (
+                <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>
+                  暂无题目，请从题库中选择题目添加
+                </div>
+              ),
+            },
+            {
+              key: "select",
+              label: "从题库选择",
+              children: (
+                <>
+                  {/* 筛选区域 */}
+                  <div className="filter-section" style={{ marginBottom: 16 }}>
+                    <Space wrap size={[0, 16]}>
+                      <Space>
+                        <span style={{ fontWeight: 500 }}>题型筛选：</span>
+                        <Select
+                          placeholder="全部题型"
+                          allowClear
+                          style={{ width: 150 }}
+                          value={questionTypeFilter}
+                          onChange={handleQuestionTypeFilter}
+                        >
+                          <Option value={1}>单选题</Option>
+                          <Option value={2}>多选题</Option>
+                          <Option value={3}>判断题</Option>
+                        </Select>
+                      </Space>
+                      <Space>
+                        <span style={{ fontWeight: 500 }}>标签筛选：</span>
+                        <Select
+                          mode="multiple"
+                          placeholder="请选择标签（可多选）"
+                          allowClear
+                          showSearch
+                          style={{ width: 300 }}
+                          value={questionTagFilter}
+                          onChange={handleQuestionTagFilter}
+                          loading={tagLoading}
+                          filterOption={(input, option) => {
+                            const children = option?.children ?? option?.label ?? '';
+                            return String(children).toLowerCase().includes(input.toLowerCase());
+                          }}
+                          maxTagCount="responsive"
+                          notFoundContent={tagLoading ? <Spin size="small" /> : '暂无标签'}
+                        >
+                          {tags.map(tag => (
+                            <Option key={tag.id} value={tag.id} label={tag.name}>
+                              {tag.name}
+                            </Option>
+                          ))}
+                        </Select>
+                      </Space>
+                      {(questionTypeFilter || (questionTagFilter && questionTagFilter.length > 0)) && (
+                        <Button
+                          size="small"
+                          onClick={handleClearQuestionFilters}
+                        >
+                          清除筛选
+                        </Button>
+                      )}
+                      {(questionTypeFilter || (questionTagFilter && questionTagFilter.length > 0)) && (
+                        <Space size={[0, 8]} wrap>
+                          {questionTypeFilter && (
+                            <Tag
+                              closable
+                              onClose={() => handleQuestionTypeFilter(null)}
+                              color="blue"
+                            >
+                              题型: {questionTypeFilter === 1 ? '单选题' : questionTypeFilter === 2 ? '多选题' : '判断题'}
+                            </Tag>
+                          )}
+                          {questionTagFilter && questionTagFilter.length > 0 && questionTagFilter.map(tagId => {
+                            const tag = tags.find(t => t.id === tagId);
+                            return tag ? (
+                              <Tag
+                                key={tagId}
+                                closable
+                                onClose={() => {
+                                  const newTags = questionTagFilter.filter(id => id !== tagId);
+                                  handleQuestionTagFilter(newTags);
+                                }}
+                                color="green"
+                              >
+                                标签: {tag.name}
+                              </Tag>
+                            ) : null;
+                          })}
+                        </Space>
+                      )}
+                    </Space>
+                  </div>
+
+                  <Spin spinning={questionLoading}>
+                    <Table
+                      dataSource={questions}
+                      rowKey="id"
+                      rowSelection={{
+                        type: 'checkbox',
+                        onChange: (selectedRowKeys) => {
+                          questionForm.setFieldsValue({ selected_questions: selectedRowKeys });
+                        },
                       }}
-                    >
-                      批量添加
-                    </Button>
-                  </Form.Item>
-                </Form>
-              </div>
-            </Spin>
-          </TabPane>
-        </Tabs>
+                      columns={[
+                        {
+                          title: '题目类型',
+                          dataIndex: 'type',
+                          key: 'type',
+                          width: 100,
+                          render: (type) => {
+                            const colorMap = {
+                              1: 'blue',
+                              2: 'green',
+                              3: 'orange',
+                            };
+                            return (
+                              <Tag color={colorMap[type] || 'default'}>
+                                {getQuestionTypeName(type)}
+                              </Tag>
+                            );
+                          },
+                        },
+                        {
+                          title: '题目内容',
+                          dataIndex: 'content',
+                          key: 'content',
+                          ellipsis: true,
+                        },
+                        {
+                          title: '标签',
+                          key: 'tags',
+                          width: 200,
+                          render: (_, record) => {
+                            let tagNames = [];
+                            if (record.tags && Array.isArray(record.tags)) {
+                              tagNames = record.tags.map(tag => tag.name).filter(Boolean);
+                            } else if (record.tag_ids && Array.isArray(record.tag_ids)) {
+                              tagNames = record.tag_ids.map(tagId => {
+                                const tag = tags.find(t => t.id === tagId);
+                                return tag ? tag.name : null;
+                              }).filter(Boolean);
+                            }
+
+                            if (tagNames.length > 0) {
+                              return (
+                                <Space size={[0, 8]} wrap>
+                                  {tagNames.map((name, index) => (
+                                    <Tag key={index} color="blue">{name}</Tag>
+                                  ))}
+                                </Space>
+                              );
+                            }
+                            return <span style={{ color: '#999' }}>无标签</span>;
+                          },
+                        },
+                        {
+                          title: '操作',
+                          key: 'action',
+                          width: 150,
+                          render: (_, record) => (
+                            <Space>
+                              <Button
+                                type="link"
+                                size="small"
+                                onClick={() => {
+                                  setPendingQuestionId(record.id);
+                                  setPendingQuestionIds([]);
+                                  pointsForm.setFieldsValue({ points: 10 });
+                                  setPointsModalVisible(true);
+                                }}
+                              >
+                                添加
+                              </Button>
+                            </Space>
+                          ),
+                        },
+                      ]}
+                      pagination={{
+                        pageSize: 10,
+                        showTotal: (total) => `共 ${total} 条`,
+                      }}
+                    />
+                    <div style={{ marginTop: 16 }}>
+                      <Form form={questionForm} layout="inline">
+                        <Form.Item name="selected_questions" label="已选择题目">
+                          <Input disabled />
+                        </Form.Item>
+                        <Form.Item>
+                          <Button
+                            type="primary"
+                            onClick={() => {
+                              const selected = questionForm.getFieldValue('selected_questions') || [];
+                              if (selected.length === 0) {
+                                message.warning('请先选择题目');
+                                return;
+                              }
+                              setPendingQuestionId(null);
+                              setPendingQuestionIds(selected);
+                              pointsForm.setFieldsValue({ points: 10 });
+                              setPointsModalVisible(true);
+                            }}
+                          >
+                            批量添加
+                          </Button>
+                        </Form.Item>
+                      </Form>
+                    </div>
+                  </Spin>
+                </>
+              ),
+            },
+          ]}
+        />
       </Modal>
 
       {/* 分值输入弹窗 */}

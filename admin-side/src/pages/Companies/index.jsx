@@ -109,26 +109,32 @@ function Companies() {
 
   const handleEdit = async (record) => {
     setEditingCompany(record);
+    // 先打开 Modal，等 Form 挂载后再设置值
+    setModalVisible(true);
+
     try {
       // 获取最新的组织详情
       const response = await organizationService.getOrganizationDetail(record.code);
       const orgData = response.data || {};
-      
+
       // 转换数据格式用于表单回填
-      form.setFieldsValue({
-        name: orgData.name || record.name || record.code, // 企业名称作为唯一标识符
-        userLimit: orgData.max_user_count === -1 ? -1 : orgData.max_user_count,
-        blocked: orgData.blocked || false,
-      });
-      setModalVisible(true);
+      // 使用 setTimeout 确保 Modal 和 Form 已经挂载到 DOM
+      setTimeout(() => {
+        form.setFieldsValue({
+          name: orgData.name || record.name || record.code, // 企业名称作为唯一标识符
+          userLimit: orgData.max_user_count === -1 ? -1 : orgData.max_user_count,
+          blocked: orgData.blocked || false,
+        });
+      }, 0);
     } catch (error) {
       // 如果获取详情失败，使用列表中的数据
-      form.setFieldsValue({
-        name: record.name || record.code, // 企业名称作为唯一标识符
-        userLimit: record.userLimit === '无限制' ? -1 : record.userLimit,
-        blocked: record.blocked || false,
-      });
-      setModalVisible(true);
+      setTimeout(() => {
+        form.setFieldsValue({
+          name: record.name || record.code, // 企业名称作为唯一标识符
+          userLimit: record.userLimit === '无限制' ? -1 : record.userLimit,
+          blocked: record.blocked || false,
+        });
+      }, 0);
     }
   };
 

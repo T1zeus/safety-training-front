@@ -153,6 +153,9 @@ function Employees() {
 
   const handleEdit = async (record) => {
     setEditingUser(record);
+    // 先打开 Modal，等 Form 挂载后再设置值
+    setModalVisible(true);
+
     try {
       // 获取用户详情
       // 根据 API 文档，返回字段：id, name, display_name, owner, is_admin, blocked, created_at, updated_at
@@ -162,17 +165,20 @@ function Employees() {
       }
       const response = await userService.getUserDetail(owner, record.username);
       const userData = response.data || {};
-      
-      form.setFieldsValue({
-        blocked: userData.blocked || record.status === 'inactive',
-      });
-      setModalVisible(true);
+
+      // 使用 setTimeout 确保 Modal 和 Form 已经挂载到 DOM
+      setTimeout(() => {
+        form.setFieldsValue({
+          blocked: userData.blocked || record.status === 'inactive',
+        });
+      }, 0);
     } catch (error) {
       // 如果获取详情失败，使用列表中的数据
-      form.setFieldsValue({
-        blocked: record.status === 'inactive',
-      });
-      setModalVisible(true);
+      setTimeout(() => {
+        form.setFieldsValue({
+          blocked: record.status === 'inactive',
+        });
+      }, 0);
     }
   };
 

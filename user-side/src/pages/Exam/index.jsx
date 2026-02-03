@@ -4,10 +4,8 @@ import { Button, Card, Collapse, Tag, Alert, Spin, message, Modal, Descriptions,
 import { CheckCircleOutlined, ClockCircleOutlined, FileTextOutlined, ExclamationCircleOutlined, EyeOutlined, HistoryOutlined, LeftOutlined, RightOutlined, CalendarOutlined } from '@ant-design/icons';
 
 import './index.less';
-import { examService } from '../../services/exam'; 
+import { examService } from '../../services/exam';
 import { examRecordService } from '../../services/examRecord';
-
-const { Panel } = Collapse;
 
 function Exam({ courseId: propCourseId }) {
   const { courseId: paramCourseId } = useParams();
@@ -139,7 +137,7 @@ function Exam({ courseId: propCourseId }) {
       }
     } catch (error) {
       message.error(error.message || '加载考试信息失败');
-      setExamData(null);
+      setExams([]);
     } finally {
       setLoading(false);
     }
@@ -1081,83 +1079,85 @@ function Exam({ courseId: propCourseId }) {
           <Collapse
             style={{ marginTop: 16 }}
             ghost
-            defaultActiveKey={historyData.records.length <= 3 ? ['1'] : []} // 记录少于等于3条时默认展开
-          >
-            <Panel
-              header={
-                <Space>
-                  <HistoryOutlined />
-                  <span>历史记录</span>
-                  <Tag color="blue" style={{ marginLeft: 8 }}>
-                    {historyData.records.length} 条
-                  </Tag>
-                </Space>
-              }
-              key="1"
-            >
-              <Table
-                dataSource={historyData.records}
-                rowKey="id"
-                pagination={false}
-                scroll={{ x: 'max-content' }}
-                size={isMobile ? 'small' : 'middle'}
-                columns={[
-                  {
-                    title: '得分',
-                    dataIndex: 'score',
-                    key: 'score',
-                    width: isMobile ? 80 : 100,
-                    render: (score) => (
-                      <Tag color={score !== null && score !== undefined && score >= exam.passScore ? 'success' : 'error'}>
-                        {score !== null && score !== undefined ? `${score} 分` : '-'}
-                      </Tag>
-                    ),
-                  },
-                  {
-                    title: '状态',
-                    dataIndex: 'status',
-                    key: 'status',
-                    width: isMobile ? 80 : 100,
-                    render: (status) => (
-                      <Tag color={getStatusColor(status)}>
-                        {getStatusName(status)}
-                      </Tag>
-                    ),
-                  },
-                  {
-                    title: '开始时间',
-                    dataIndex: 'started_at',
-                    key: 'started_at',
-                    width: isMobile ? 140 : 180,
-                    render: (time) => time ? formatDateTime(time) : '-',
-                  },
-                  {
-                    title: '提交时间',
-                    dataIndex: 'submitted_at',
-                    key: 'submitted_at',
-                    width: isMobile ? 140 : 180,
-                    render: (time) => time ? formatDateTime(time) : '-',
-                  },
-                  {
-                    title: '操作',
-                    key: 'action',
-                    width: isMobile ? 60 : 100,
-                    fixed: isMobile ? 'right' : false,
-                    render: (_, record) => (
-                      <Button
-                        type="link"
-                        size="small"
-                        icon={<EyeOutlined />}
-                        onClick={() => handleViewRecordDetail(record)}
-                      >
-                        {isSmallMobile ? '' : '查看详情'}
-                      </Button>
-                    ),
-                  },
-                ]}
-              />
-            </Panel>
-          </Collapse>
+            items={[
+              {
+                key: '1',
+                label: (
+                  <Space>
+                    <HistoryOutlined />
+                    <span>历史记录</span>
+                    <Tag color="blue" style={{ marginLeft: 8 }}>
+                      {historyData.records.length} 条
+                    </Tag>
+                  </Space>
+                ),
+                children: (
+                  <Table
+                    dataSource={historyData.records}
+                    rowKey="id"
+                    pagination={false}
+                    scroll={{ x: 'max-content' }}
+                    size={isMobile ? 'small' : 'middle'}
+                    columns={[
+                      {
+                        title: '得分',
+                        dataIndex: 'score',
+                        key: 'score',
+                        width: isMobile ? 80 : 100,
+                        render: (score) => (
+                          <Tag color={score !== null && score !== undefined && score >= exam.passScore ? 'success' : 'error'}>
+                            {score !== null && score !== undefined ? `${score} 分` : '-'}
+                          </Tag>
+                        ),
+                      },
+                      {
+                        title: '状态',
+                        dataIndex: 'status',
+                        key: 'status',
+                        width: isMobile ? 80 : 100,
+                        render: (status) => (
+                          <Tag color={getStatusColor(status)}>
+                            {getStatusName(status)}
+                          </Tag>
+                        ),
+                      },
+                      {
+                        title: '开始时间',
+                        dataIndex: 'started_at',
+                        key: 'started_at',
+                        width: isMobile ? 140 : 180,
+                        render: (time) => time ? formatDateTime(time) : '-',
+                      },
+                      {
+                        title: '提交时间',
+                        dataIndex: 'submitted_at',
+                        key: 'submitted_at',
+                        width: isMobile ? 140 : 180,
+                        render: (time) => time ? formatDateTime(time) : '-',
+                      },
+                      {
+                        title: '操作',
+                        key: 'action',
+                        width: isMobile ? 60 : 100,
+                        fixed: isMobile ? 'right' : false,
+                        render: (_, record) => (
+                          <Button
+                            type="link"
+                            size="small"
+                            icon={<EyeOutlined />}
+                            onClick={() => handleViewRecordDetail(record)}
+                          >
+                            {isSmallMobile ? '' : '查看详情'}
+                          </Button>
+                        ),
+                      },
+                    ]}
+                  />
+                ),
+              },
+            ]}
+            defaultActiveKey={historyData.records.length <= 3 ? ['1'] : []}
+          />
         )}
       </Card>
     );
@@ -1181,10 +1181,12 @@ function Exam({ courseId: propCourseId }) {
         footer={null}
         width={isMobile ? '95%' : isSmallMobile ? '98%' : window.innerWidth < 992 ? '90%' : 1200}
         style={{ top: isMobile ? 20 : undefined }}
-        bodyStyle={{ 
-          maxHeight: isMobile ? 'calc(100vh - 120px)' : undefined,
-          overflowY: isMobile ? 'auto' : undefined,
-          padding: isMobile ? '16px' : '24px',
+        styles={{
+          body: {
+            maxHeight: isMobile ? 'calc(100vh - 120px)' : undefined,
+            overflowY: isMobile ? 'auto' : undefined,
+            padding: isMobile ? '16px' : '24px',
+          },
         }}
       >
         <Spin spinning={recordDetailLoading}>
@@ -1197,7 +1199,7 @@ function Exam({ courseId: propCourseId }) {
                 size={isMobile ? 'small' : 'default'}
               >
                 <Descriptions.Item label="得分">
-                  {viewingRecord.score !== null && viewingRecord.score !== undefined 
+                  {viewingRecord.score !== null && viewingRecord.score !== undefined
                     ? (() => {
                         const exam = exams.find(e => e.id === viewingRecord.exam_id);
                         const passScore = exam ? exam.passScore : 60;
@@ -1208,13 +1210,6 @@ function Exam({ courseId: propCourseId }) {
                         );
                       })()
                     : '-'}
-                </Descriptions.Item>
-                <Descriptions.Item label="是否通过">
-                  {viewingRecord.passed !== undefined ? (
-                    <Tag color={viewingRecord.passed ? 'success' : 'error'}>
-                      {viewingRecord.passed ? '通过' : '未通过'}
-                    </Tag>
-                  ) : '-'}
                 </Descriptions.Item>
                 <Descriptions.Item label="状态">
                   <Tag color={getStatusColor(viewingRecord.status)}>

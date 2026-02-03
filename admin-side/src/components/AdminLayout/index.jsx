@@ -1,9 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   VideoCameraOutlined,
   FileTextOutlined,
-  TeamOutlined,
   LogoutOutlined,
   DownOutlined,
   BankOutlined,
@@ -21,23 +20,15 @@ import { authService } from '../../services/auth';
 
 const { Header, Content, Footer, Sider } = Layout;
 
-function getItem(label, key, icon, children) {
-  return {
-    key,
-    icon,
-    children,
-    label,
-  };
-}
-
+// 菜单项配置
 const items = [
-  getItem('企业管理', '/companies', <BankOutlined />),
-  getItem('分类管理', '/categories', <AppstoreOutlined />),
-  getItem('课程管理', '/videos', <VideoCameraOutlined />),
-  getItem('题库管理', '/questions', <QuestionCircleOutlined />),
-  getItem('考试管理', '/exams', <FileTextOutlined />),
-  getItem('考试记录', '/exam-records', <HistoryOutlined />),
-  getItem('学习记录', '/learning-records', <BookOutlined />),
+  { key: '/companies', icon: <BankOutlined />, label: '企业管理' },
+  { key: '/categories', icon: <AppstoreOutlined />, label: '分类管理' },
+  { key: '/videos', icon: <VideoCameraOutlined />, label: '课程管理' },
+  { key: '/questions', icon: <QuestionCircleOutlined />, label: '题库管理' },
+  { key: '/exams', icon: <FileTextOutlined />, label: '考试管理' },
+  { key: '/exam-records', icon: <HistoryOutlined />, label: '考试记录' },
+  { key: '/learning-records', icon: <BookOutlined />, label: '学习记录' },
 ];
 
 function AdminLayout({ children }) {
@@ -47,7 +38,16 @@ function AdminLayout({ children }) {
 
   // 注意：登录检查由 ProtectedRoute 组件处理，这里不需要再次检查
 
-  const userInfo = JSON.parse(localStorage.getItem('user_info') || '{"name": "管理员"}');
+  // 安全解析用户信息
+  const userInfo = (() => {
+    try {
+      const userInfoStr = localStorage.getItem('user_info');
+      return userInfoStr ? JSON.parse(userInfoStr) : { name: '管理员' };
+    } catch (error) {
+      console.error('解析用户信息失败:', error);
+      return { name: '管理员' };
+    }
+  })();
 
   const handleMenuClick = ({ key }) => {
     navigate(key);
@@ -79,7 +79,7 @@ function AdminLayout({ children }) {
         try {
           // 调用后端 logout 接口，实现应用平台、安全培训系统、鉴权网关的统一登出
           await authService.logout();
-        } catch (error) {
+        } catch {
           // 即使调用失败，也清除本地token
         } finally {
           // 清除所有认证信息
@@ -94,10 +94,10 @@ function AdminLayout({ children }) {
 
   return (
     <Layout className={`admin-layout ${collapsed ? 'ant-layout-sider-collapsed' : ''}`}>
-      <Sider 
-        collapsible 
-        collapsed={collapsed} 
-        onCollapse={(value) => setCollapsed(value)}
+      <Sider
+        collapsible
+        collapsed={collapsed}
+        onCollapse={setCollapsed}
         width={240}
         className="admin-sider"
         trigger={null}
