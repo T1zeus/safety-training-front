@@ -38,21 +38,6 @@ function saveRequestConfig(originalRequest) {
 
 // 请求拦截器 - 添加认证 token 和统一路径处理
 api.useRequestInterceptor(async (config) => {
-  // 检测是否正在处理 OAuth 回调
-  const urlParams = new URLSearchParams(window.location.search);
-  const isOAuthCallback = urlParams.has('code');
-
-  // 如果正在处理 OAuth 回调，中止所有非 token 请求
-  // 避免在用 code 换 token 之前，旧 token 发起的请求导致 400 错误
-  if (isOAuthCallback) {
-    // 只允许 token 请求（用 code 换 token）
-    const isTokenRequest = config.url === '/auth/token' || config.url?.includes('/auth/token');
-    if (!isTokenRequest) {
-      // 返回一个立即 reject 的 Promise，中止请求
-      return Promise.reject(new Error('OAuth callback in progress'));
-    }
-  }
-
   // 刷新 token 的请求不需要添加 access_token，也不需要检查过期
   const isTokenRequest = config.url === '/auth/token';
 
@@ -65,96 +50,6 @@ api.useRequestInterceptor(async (config) => {
     if (config.data && !config.params) {
       config.params = config.data;
       delete config.data;
-    }
-  }
-
-  // 检查 token 是否过期，如果过期且不是刷新 token 的请求，则先刷新
-  if (!isTokenRequest && authService.isTokenExpired()) {
-    if (!isRefreshing) {
-      // 开始刷新 token
-      isRefreshing = true;
-      refreshPromise = authService.refreshToken()
-        .then(response => {
-          if (response.data) {
-            authService.saveToken(response.data);
-            const newToken = response.data.access_token || response.data.accessToken;
-            // 执行所有挂起的请求
-            pendingRequests.forEach(callback => {
-              try {
-                callback(newToken);
-              } catch {
-                // 执行挂起请求失败，静默处理
-              }
-            });
-            pendingRequests = [];
-            isRefreshing = false;
-            refreshPromise = null;
-            return newToken;
-          }
-          throw new Error('刷新 token 失败');
-        })
-        .catch(error => {
-          // 刷新失败，拒绝所有挂起的请求
-          const failedCallbacks = [...pendingRequests];
-          pendingRequests = [];
-
-          failedCallbacks.forEach(callback => {
-            try {
-              // 传递 null 表示刷新失败
-              if (typeof callback === 'function') {
-                callback(null);
-              }
-            } catch {
-              // 执行挂起请求失败，静默处理
-            }
-          });
-
-          isRefreshing = false;
-          refreshPromise = null;
-          // 不在这里直接跳转登录，让错误拦截器处理401错误
-          throw error;
-        });
-    }
-
-    // 如果正在刷新，将当前请求加入队列
-    if (isRefreshing && refreshPromise) {
-      return new Promise((resolve, reject) => {
-        const originalConfig = saveRequestConfig(config);
-        let isResolved = false;
-
-        pendingRequests.push((token) => {
-          if (isResolved) return;
-          if (!token) {
-            isResolved = true;
-            reject(new Error('token已失效，请重新登陆'));
-            return;
-          }
-
-          const retryConfig = {
-            ...originalConfig,
-            headers: {
-              ...originalConfig.headers,
-              'Authorization': `Bearer ${token}`,
-            },
-          };
-
-          // 确保 GET/HEAD 请求没有 body
-          const pendingMethod = (retryConfig.method || 'GET').toUpperCase();
-          if (pendingMethod === 'GET' || pendingMethod === 'HEAD') {
-            delete retryConfig.data;
-          }
-
-          isResolved = true;
-          api.request(retryConfig).then(resolve).catch(reject);
-        });
-
-        refreshPromise.catch(() => {
-          if (!isResolved) {
-            isResolved = true;
-            reject(new Error('token已失效，请重新登陆'));
-          }
-        });
-      });
     }
   }
 
@@ -219,12 +114,6 @@ api.useResponseInterceptor(async (response) => {
 // 错误拦截器 - 全局错误处理
 // 注意：错误拦截器需要在 request.js 中特殊处理
 const errorInterceptor = async (error) => {
-  // 静默处理 OAuth 回调期间被中止的请求
-  if (error.message === 'OAuth callback in progress') {
-    // 不显示错误消息，也不抛出错误
-    return Promise.reject(error);
-  }
-
   // 如果状态码是 200-299，说明实际上是成功响应，不应该被当作错误处理
   if (error.status && error.status >= 200 && error.status < 300) {
     // 如果是成功响应被误判为错误，直接返回响应对象，让调用方处理
@@ -258,20 +147,8 @@ const errorInterceptor = async (error) => {
     // 提取错误信息
     const errorMessage = errorData?.message || errorData?.error || errorData?.error_description || error.message;
 
-    // 检测是否正在处理 OAuth 回调（URL 中有 code 参数）
-    // 如果是，静默处理所有错误，不显示任何错误消息
-    const urlParams = new URLSearchParams(window.location.search);
-    const isOAuthCallback = urlParams.has('code');
-
     switch (error.status) {
-      case 400:
       case 401: {
-        // 检测是否正在处理 OAuth 回调（URL 中有 code 参数）
-        // 如果是，静默处理所有错误，不显示任何错误消息
-        if (isOAuthCallback) {
-          break;
-        }
-
         // 未授权，尝试使用 refresh_token 刷新
         // 但如果是 token 请求本身返回 401，不进行刷新（避免循环）
         if (isTokenRequest) {
@@ -336,14 +213,6 @@ const errorInterceptor = async (error) => {
 
         // 如果还没有开始刷新，尝试刷新
         if (!isRefreshing) {
-          // 检测是否正在处理 OAuth 回调，如果是，不进行刷新
-          if (isOAuthCallback) {
-            // 正在处理 OAuth 回调，不尝试刷新 token，直接失败
-            authService.clearToken();
-            window.location.href = '/login';
-            break;
-          }
-
           const savedConfig = saveRequestConfig(originalRequest);
 
           isRefreshing = true;
@@ -432,20 +301,16 @@ const errorInterceptor = async (error) => {
     // 处理业务逻辑错误或其他错误
     // 检查是否是取消的请求（AbortError），如果是则不显示错误消息
     const isAborted = error.name === 'AbortError' || error.isAborted === true;
-    // 静默处理 OAuth 回调期间被中止的请求
-    const isOAuthCallbackInProgress = error.message === 'OAuth callback in progress';
 
-    if (!isAborted && !isTokenRequest && !isOAuthCallbackInProgress) {
+    if (!isAborted && !isTokenRequest) {
       message.error(error.message);
     }
   } else {
     // 网络错误
     // 检查是否是取消的请求
     const isAborted = error.name === 'AbortError' || error.isAborted === true;
-    // 静默处理 OAuth 回调期间被中止的请求
-    const isOAuthCallbackInProgress = error.message === 'OAuth callback in progress';
 
-    if (!isAborted && !isTokenRequest && !isOAuthCallbackInProgress) {
+    if (!isAborted && !isTokenRequest) {
       message.error('网络请求失败，请检查网络连接');
     }
   }
