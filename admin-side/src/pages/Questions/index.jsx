@@ -240,19 +240,22 @@ function Questions() {
 
   const handleAdd = () => {
     setEditingQuestion(null);
-    form.resetFields();
-    form.setFieldsValue({
-      type: 1,
-      options: [
-        { label: 'A', value: '' },
-        { label: 'B', value: '' },
-        { label: 'C', value: '' },
-        { label: 'D', value: '' },
-      ],
-      correct_answer: [], // 单选题也使用数组格式
-      tag_ids: [],
-    });
-    setModalVisible(true);
+    setModalVisible(true); // 先打开 Modal
+    // 等待 Modal 和 Form 挂载后再设置表单值
+    setTimeout(() => {
+      form.resetFields();
+      form.setFieldsValue({
+        type: 1,
+        options: [
+          { label: 'A', value: '' },
+          { label: 'B', value: '' },
+          { label: 'C', value: '' },
+          { label: 'D', value: '' },
+        ],
+        correct_answer: [], // 单选题也使用数组格式
+        tag_ids: [],
+      });
+    }, 0);
   };
 
   const handleEdit = async (record) => {
@@ -926,28 +929,31 @@ function Questions() {
             >
             添加题目
           </Button>
-            <Button 
+            <Button
               onClick={() => {
-                setBatchCreateModalVisible(true);
                 setCurrentQuestionIndex(0);
-                batchCreateForm.resetFields();
-                batchCreateForm.setFieldsValue({
-                  questions: [
-                    {
-                      type: 1,
-                      content: '',
-                      options: [
-                        { label: 'A', value: '' },
-                        { label: 'B', value: '' },
-                        { label: 'C', value: '' },
-                        { label: 'D', value: '' },
-                      ],
-                      correct_answer: '',
-                      explanation: '',
-                      tag_ids: [],
-                    },
-                  ],
-                });
+                setBatchCreateModalVisible(true); // 先打开 Modal
+                // 等待 Modal 和 Form 挂载后再设置表单值
+                setTimeout(() => {
+                  batchCreateForm.resetFields();
+                  batchCreateForm.setFieldsValue({
+                    questions: [
+                      {
+                        type: 1,
+                        content: '',
+                        options: [
+                          { label: 'A', value: '' },
+                          { label: 'B', value: '' },
+                          { label: 'C', value: '' },
+                          { label: 'D', value: '' },
+                        ],
+                        correct_answer: '',
+                        explanation: '',
+                        tag_ids: [],
+                      },
+                    ],
+                  });
+                }, 0);
               }}
             >
               批量创建题目
@@ -1414,8 +1420,11 @@ function Questions() {
               type="primary"
               icon={<PlusOutlined />}
               onClick={() => {
-                tagCreateForm.resetFields();
-                setTagCreateModalVisible(true);
+                setTagCreateModalVisible(true); // 先打开 Modal
+                // 等待 Modal 和 Form 挂载后再重置表单
+                setTimeout(() => {
+                  tagCreateForm.resetFields();
+                }, 0);
               }}
             >
               创建标签
@@ -1441,10 +1450,13 @@ function Questions() {
                     icon={<EditOutlined />}
                     onClick={() => {
                       setEditingTag(record);
-                      tagEditForm.setFieldsValue({
-                        name: record.name,
-                      });
-                      setTagEditModalVisible(true);
+                      setTagEditModalVisible(true); // 先打开 Modal
+                      // 等待 Modal 和 Form 挂载后再设置表单值
+                      setTimeout(() => {
+                        tagEditForm.setFieldsValue({
+                          name: record.name,
+                        });
+                      }, 0);
                     }}
                   >
                     编辑

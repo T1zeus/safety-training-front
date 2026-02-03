@@ -89,8 +89,11 @@ function Categories() {
 
   const handleAdd = useCallback(() => {
     setEditingCategory(null);
-    form.resetFields();
-    setModalVisible(true);
+    setModalVisible(true); // 先打开 Modal
+    // 等待 Modal 和 Form 挂载后再重置表单
+    setTimeout(() => {
+      form.resetFields();
+    }, 0);
   }, [form]);
 
   const handleEdit = useCallback(async (record) => {

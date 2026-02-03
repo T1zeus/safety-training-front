@@ -3,10 +3,83 @@
  * 用于解析后端返回的错误信息，特别是关联约束错误
  */
 
+import { message } from 'antd';
+import { ERROR_MESSAGES } from '../constants';
+
+/**
+ * 通用的 API 错误处理器
+ * 自动提取错误信息并显示给用户
+ *
+ * @param {Error} error - 错误对象
+ * @param {string} defaultMessage - 默认错误消息
+ * @returns {string} 提取的错误消息
+ */
+export const handleApiError = (error, defaultMessage = ERROR_MESSAGES.UNKNOWN_ERROR) => {
+  const errorMessage = extractErrorMessage(error);
+
+  // 根据错误类型显示不同的提示
+  if (error.name === 'TypeError' && error.message.includes('fetch')) {
+    message.error(ERROR_MESSAGES.NETWORK_ERROR);
+  } else if (error.name === 'AbortError') {
+    message.error(ERROR_MESSAGES.TIMEOUT_ERROR);
+  } else {
+    message.error(errorMessage || defaultMessage);
+  }
+
+  return errorMessage;
+};
+
+/**
+ * 从错误对象中提取错误消息
+ * 支持多种错误格式
+ *
+ * @param {Error} error - 错误对象
+ * @returns {string} 错误消息
+ */
+export const extractErrorMessage = (error) => {
+  if (!error) {
+    return '';
+  }
+
+  // 检查 error.data
+  if (error.data) {
+    if (typeof error.data === 'string') {
+      return error.data;
+    }
+    if (error.data.message) {
+      return error.data.message;
+    }
+    if (error.data.error) {
+      return error.data.error;
+    }
+  }
+
+  // 检查 error.response.data
+  if (error.response?.data) {
+    const responseData = error.response.data;
+    if (typeof responseData === 'string') {
+      return responseData;
+    }
+    if (responseData.message) {
+      return responseData.message;
+    }
+    if (responseData.error) {
+      return responseData.error;
+    }
+  }
+
+  // 检查 error.message
+  if (error.message) {
+    return error.message;
+  }
+
+  return '';
+};
+
 /**
  * 解析删除操作的关联约束错误
  * 根据后端文档，删除操作会检查关联数据，存在关联时将拒绝删除
- * 
+ *
  * @param {Error} error - 错误对象
  * @param {string} entityType - 实体类型（course, chapter, lesson, question, tag, resource, category）
  * @returns {string} - 友好的错误提示信息

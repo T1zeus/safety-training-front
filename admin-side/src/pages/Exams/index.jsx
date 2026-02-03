@@ -389,17 +389,20 @@ function Exams() {
 
   const handleAdd = () => {
     setEditingExam(null);
-    form.resetFields();
-    form.setFieldsValue({
-      total_score: 100,
-      pass_score: 60,
-      duration_minutes: 60,
-      max_attempts: 1,
-      is_question_random: false,
-      is_option_random: false,
-      related_type: 'course',
-    });
-    setModalVisible(true);
+    setModalVisible(true); // 先打开 Modal
+    // 等待 Modal 和 Form 挂载后再设置表单值
+    setTimeout(() => {
+      form.resetFields();
+      form.setFieldsValue({
+        total_score: 100,
+        pass_score: 60,
+        duration_minutes: 60,
+        max_attempts: 1,
+        is_question_random: false,
+        is_option_random: false,
+        related_type: 'course',
+      });
+    }, 0);
   };
 
   const handleEdit = (record) => {

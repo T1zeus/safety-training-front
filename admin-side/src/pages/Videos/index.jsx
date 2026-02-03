@@ -47,7 +47,19 @@ const { Option } = Select;
 const { TextArea } = Input;
 const { Dragger } = Upload;
 
-function Courses() {
+/**
+ * 课程管理页面 (AdminVideos)
+ *
+ * 功能说明：
+ * - 管理课程（包括标题、描述、封面、分类）
+ * - 管理章节（课程的子模块）
+ * - 管理课时（章节下的具体课程内容）
+ * - 管理视频资源（上传到阿里云VOD）
+ *
+ * 路由路径: /videos
+ * 命名说明: 虽然路由是 /videos，但实际功能是完整的课程管理体系
+ */
+function AdminVideos() {
   const [courses, setCourses] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -366,10 +378,13 @@ function Courses() {
 
   const handleAdd = () => {
     setEditingCourse(null);
-    form.resetFields();
     setCoverFile(null);
     setCoverPreview(null);
-    setModalVisible(true);
+    setModalVisible(true); // 先打开 Modal
+    // 等待 Modal 和 Form 挂载后再重置表单
+    setTimeout(() => {
+      form.resetFields();
+    }, 0);
   };
 
   const handleEdit = async (record) => {
@@ -721,12 +736,15 @@ function Courses() {
     if (!currentCourse) return;
     setEditingChapter(null);
     setSelectedChapterId(null);
-    chapterForm.resetFields();
-    chapterForm.setFieldsValue({
-      course_id: currentCourse.id,
-      order: 0,
-    });
-    setChapterModalVisible(true);
+    setChapterModalVisible(true); // 先打开 Modal
+    // 等待 Modal 和 Form 挂载后再设置表单值
+    setTimeout(() => {
+      chapterForm.resetFields();
+      chapterForm.setFieldsValue({
+        course_id: currentCourse.id,
+        order: 0,
+      });
+    }, 0);
   };
 
   const handleEditChapter = async (chapter) => {
@@ -890,12 +908,15 @@ function Courses() {
   const handleAddLesson = (chapterId) => {
     setSelectedChapterId(chapterId);
     setEditingLesson(null);
-    lessonForm.resetFields();
-    lessonForm.setFieldsValue({
-      chapter_id: chapterId,
-      order: 0,
-    });
-    setLessonModalVisible(true);
+    setLessonModalVisible(true); // 先打开 Modal
+    // 等待 Modal 和 Form 挂载后再设置表单值
+    setTimeout(() => {
+      lessonForm.resetFields();
+      lessonForm.setFieldsValue({
+        chapter_id: chapterId,
+        order: 0,
+      });
+    }, 0);
   };
 
   const handleEditLesson = async (lesson) => {
@@ -903,30 +924,27 @@ function Courses() {
     setSelectedChapterId(lesson.chapter_id);
     setLessonVideoFile(null);
     setLessonUploadProgress(0);
+    setLessonModalVisible(true); // 先打开 Modal
+
     try {
       // 根据 API 文档：GET /api/v1/lesson/{id}
       // 获取课时详情以确保数据是最新的
       const response = await lessonService.getLessonDetail(lesson.id);
       const lessonData = response.data || {};
-      
-      lessonForm.setFieldsValue({
-        title: lessonData.title || lesson.title,
-        description: lessonData.description || lesson.description,
-        order: lessonData.order !== undefined ? lessonData.order : (lesson.order || 0),
-      });
 
       // 加载该课时下的资源
       await loadResources(lesson.id);
 
-      setLessonModalVisible(true);
+      // 等待 Modal 和 Form 挂载后再设置表单值
+      setTimeout(() => {
+        lessonForm.setFieldsValue({
+          title: lessonData.title || lesson.title,
+          description: lessonData.description || lesson.description,
+          order: lessonData.order !== undefined ? lessonData.order : (lesson.order || 0),
+        });
+      }, 0);
     } catch {
       // 如果获取详情失败，使用列表中的数据
-      lessonForm.setFieldsValue({
-        title: lesson.title,
-        description: lesson.description,
-        order: lesson.order || 0,
-      });
-      
       // 尝试加载资源
       try {
         await loadResources(lesson.id);
@@ -934,7 +952,14 @@ function Courses() {
         // 静默处理
       }
 
-      setLessonModalVisible(true);
+      // 等待 Modal 和 Form 挂载后再设置表单值
+      setTimeout(() => {
+        lessonForm.setFieldsValue({
+          title: lesson.title,
+          description: lesson.description,
+          order: lesson.order || 0,
+        });
+      }, 0);
     }
   };
 
@@ -1952,4 +1977,4 @@ function Courses() {
   );
 }
 
-export default Courses;
+export default AdminVideos;
