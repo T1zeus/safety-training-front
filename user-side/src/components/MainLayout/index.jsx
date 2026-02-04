@@ -14,54 +14,43 @@ import './index.less';
 import LogoImg from '/vite.svg';
 import AvatarImg from '/avatar.png';
 import { authService } from '../../services/auth';
+import { getUserInfo, isAdmin } from '../../utils/authHelpers';
+import { BREAKPOINTS, SIDER_WIDTH } from '../../utils/constants';
 
 const { Header, Content, Footer, Sider } = Layout;
 
-function getItem(label, key, icon, children) {
-  return {
-    key,
-    icon,
-    children,
-    label,
-  };
-}
-
 function MainLayout({ children }) {
   const [collapsed, setCollapsed] = useState(false);
-  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  const [isMobile, setIsMobile] = useState(window.innerWidth < BREAKPOINTS.MOBILE);
   const navigate = useNavigate();
   const location = useLocation();
 
-  // 注意：登录检查由 ProtectedRoute 组件处理，这里不需要再次检查
+  // 登录检查由 ProtectedRoute 组件处理，这里不需要再次检查
 
-  const userInfo = JSON.parse(localStorage.getItem('user_info') || '{"name": "用户", "is_admin": false}');
-  // 根据 is_admin 字段判断是否为管理员（支持多种格式）
-  const isAdmin = userInfo.is_admin === true || userInfo.is_admin === 1 || userInfo.is_admin === 'true' || userInfo.is_admin === '1';
+  const userInfo = getUserInfo();
+  const userIsAdmin = isAdmin(userInfo);
 
   // 基础菜单项
   const baseItems = [
-    getItem('首页', '/', <HomeOutlined />),
-    // 学习记录功能已集成到课程列表和视频播放器中，不再需要单独的页面
-    // getItem('学习记录', '/learning-record', <FileTextOutlined />),
+    { key: '/', label: '首页', icon: <HomeOutlined /> },
   ];
 
   // 如果是管理员，添加员工管理、学习记录、考试记录菜单
-  const items = isAdmin 
+  const items = userIsAdmin
     ? [
-        ...baseItems, 
-        getItem('员工管理', '/user-management', <UserOutlined />),
-        getItem('学习记录', '/learning-records', <FileTextOutlined />),
-        getItem('考试记录', '/exam-records', <FileTextOutlined />),
+        ...baseItems,
+        { key: '/user-management', label: '员工管理', icon: <UserOutlined /> },
+        { key: '/learning-records', label: '学习记录', icon: <FileTextOutlined /> },
+        { key: '/exam-records', label: '考试记录', icon: <FileTextOutlined /> },
       ]
     : baseItems;
 
   // 监听窗口大小变化
   useEffect(() => {
     const handleResize = () => {
-      const mobile = window.innerWidth < 768;
-      setIsMobile(mobile);
+      setIsMobile(window.innerWidth < BREAKPOINTS.MOBILE);
     };
-    
+
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
@@ -96,7 +85,7 @@ function MainLayout({ children }) {
         try {
           // 调用后端 logout 接口，实现应用平台、安全培训系统、鉴权网关的统一登出
           await authService.logout();
-        } catch (error) {
+        } catch {
           // 即使调用失败，也清除本地token
         } finally {
           // 清除所有认证信息
@@ -120,11 +109,11 @@ function MainLayout({ children }) {
     <Layout className={`main-layout ${collapsed ? 'ant-layout-sider-collapsed' : ''} ${isMobile ? 'mobile-layout' : ''}`}>
       {/* 桌面端侧边栏 */}
       {!isMobile && (
-        <Sider 
-          collapsible 
-          collapsed={collapsed} 
+        <Sider
+          collapsible
+          collapsed={collapsed}
           onCollapse={(value) => setCollapsed(value)}
-          width={240}
+          width={SIDER_WIDTH.EXPANDED}
           className="main-sider"
           trigger={null}
         >

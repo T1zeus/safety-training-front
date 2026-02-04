@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { 
-  Table, 
+import {
+  Table,
   Card,
   Tag,
   Empty,
@@ -12,16 +12,18 @@ import {
   message,
   Select,
 } from 'antd';
-import { 
+import {
   SearchOutlined,
   ReloadOutlined,
   DownloadOutlined,
 } from '@ant-design/icons';
-import dayjs from 'dayjs';
 
 import './index.less';
 import { examRecordService } from '../../services/examRecord';
 import { exportToCSV } from '../../utils/csvExport';
+import { getUserInfo, isSystemAdmin, isEnterpriseAdmin } from '../../utils/authHelpers';
+import { PAGE_SIZE, EXAM_STATUS } from '../../utils/constants';
+import { formatDateTime, extractDataList, extractPageInfo, getUserName } from '../../utils/dataHelpers';
 
 function ExamRecords() {
   const [records, setRecords] = useState([]);
@@ -49,18 +51,14 @@ function ExamRecords() {
     setLoading(true);
     try {
       // 获取当前登录用户信息
-      const userInfo = JSON.parse(localStorage.getItem('user_info') || '{}');
-      const owner = userInfo.owner;
-      const isAdmin = userInfo.is_admin === true || userInfo.is_admin === 1 || userInfo.is_admin === 'true' || userInfo.is_admin === '1';
-      
-      // 判断用户类型：
-      // 1. 系统管理员：owner === 'built-in' && is_admin === true → 显示全部记录（不传 owner）
-      // 2. 企业管理员：owner !== 'built-in' && is_admin === true → 只显示本企业记录（传 owner）
-      // 3. 员工：其他情况 → 只显示自己的记录（传 user_name）
-      const isSystemAdmin = owner === 'built-in' && isAdmin;
-      const isEnterpriseAdmin = owner && owner !== 'built-in' && isAdmin;
-      
-      if (!isSystemAdmin && !isEnterpriseAdmin) {
+      const userInfo = getUserInfo();
+      const owner = userInfo?.owner;
+
+      // 判断用户类型
+      const isSystemAdminValue = isSystemAdmin();
+      const isEnterpriseAdminValue = isEnterpriseAdmin();
+
+      if (!isSystemAdminValue && !isEnterpriseAdminValue) {
         message.error('您没有权限查看此页面');
         setRecords([]);
         return;
@@ -72,9 +70,9 @@ function ExamRecords() {
         page,
         page_size: pageSize,
       };
-      
+
       // 只有企业管理员才传递 owner 参数，系统管理员不传 owner 以显示全部记录
-      if (isEnterpriseAdmin) {
+      if (isEnterpriseAdminValue) {
         params.owner = owner;
       }
       
@@ -87,24 +85,11 @@ function ExamRecords() {
       }
 
       const response = await examRecordService.getExamRecordList(params);
-      
-      let responseData = [];
-      let total = 0;
-      
-      // 根据 API 文档，GET /api/v1/exam-record 返回格式为 { code, message, data: { page_info, rows: [...] } }
-      if (response.data && typeof response.data === 'object') {
-        responseData = response.data.rows || response.data.data || response.data.items || [];
-        
-        // 优先使用 page_info.total
-        if (response.data.page_info && response.data.page_info.total !== undefined) {
-          total = response.data.page_info.total;
-        } else {
-          total = response.data.total || responseData.length || 0;
-        }
-      } else if (Array.isArray(response.data)) {
-        responseData = response.data;
-        total = response.data.length;
-      }
+
+      // 使用工具函数提取数据
+      let responseData = extractDataList(response);
+      const pageInfo = extractPageInfo(response);
+      let total = pageInfo.total;
       
       // 前端状态筛选（如果后端不支持状态筛选）
       let filteredData = responseData;
@@ -180,13 +165,8 @@ function ExamRecords() {
       }
 
       const response = await examRecordService.getExamRecordList(params);
-      
-      let allRecords = [];
-      if (Array.isArray(response.data)) {
-        allRecords = response.data;
-      } else if (response.data && typeof response.data === 'object') {
-        allRecords = response.data.rows || response.data.data || response.data.items || [];
-      }
+
+      let allRecords = extractDataList(response);
 
       // 前端状态筛选
       let filteredData = allRecords;
@@ -197,16 +177,11 @@ function ExamRecords() {
       }
 
       const customRenderers = {
-        user_name: (value, record) => {
-          const userName = record.user_name || record.username || record.user || record.name || record.userName;
-          return userName && String(userName).trim() ? String(userName).trim() : '-';
-        },
+        user_name: (value, record) => getUserName(record),
         exam: (value, record) => {
-          // 优先使用记录中直接返回的exam对象
           if (record.exam && record.exam.title) {
             return record.exam.title;
           }
-          // 如果没有exam对象，尝试通过exam_id查找（兼容处理）
           const examId = record.exam_id || record.examId || record.exam;
           return examId || '-';
         },
@@ -217,27 +192,14 @@ function ExamRecords() {
         score: (value) => {
           return value !== null && value !== undefined ? `${value} 分` : '-';
         },
-        started_at: (value) => {
-          return formatDateTime(value);
-        },
-        submitted_at: (value) => {
-          return formatDateTime(value);
-        },
+        started_at: (value) => formatDateTime(value),
+        submitted_at: (value) => formatDateTime(value),
       };
       exportToCSV(filteredData, columns, '考试记录', customRenderers);
     } catch (error) {
       message.error(error.message || '导出失败');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const formatDateTime = (dateTimeStr) => {
-    if (!dateTimeStr) return '-';
-    try {
-      return dayjs(dateTimeStr).format('YYYY-MM-DD HH:mm:ss');
-    } catch (error) {
-      return dateTimeStr;
     }
   };
 
@@ -264,10 +226,7 @@ function ExamRecords() {
       title: '用户名',
       key: 'user_name',
       width: 150,
-      render: (_, record) => {
-        const userName = record.user_name || record.username || record.user || record.name || record.userName;
-        return userName && String(userName).trim() ? String(userName).trim() : '-';
-      },
+      render: (_, record) => getUserName(record),
     },
     {
       title: '考试名称',

@@ -5,7 +5,6 @@ import { SaveOutlined, EyeOutlined, UpOutlined, DownOutlined } from '@ant-design
 
 import './index.less';
 import { examRecordService } from '../../services/examRecord';
-import { questionService } from '../../services/question';
 import { examService } from '../../services/exam';
 import { examAnswerService } from '../../services/examAnswer';
 
@@ -131,7 +130,8 @@ function ExamTaking() {
           message.info('已加载之前保存的答案');
         }
       }
-    } catch (error) {
+    } catch {
+      // 读取保存的答案失败，忽略错误
     }
   };
 
@@ -201,7 +201,7 @@ function ExamTaking() {
             totalScore: recordData.score || 0,
             questionResults,
           });
-        } catch (error) {
+        } catch {
           // 如果加载失败，使用空结果
           setExamResult({
             totalScore: recordData.score || 0,
@@ -357,7 +357,7 @@ function ExamTaking() {
           try {
             const parsed = JSON.parse(questionCorrectAnswer);
             questionCorrectAnswer = parsed;
-          } catch (e) {
+          } catch {
             // 不是JSON字符串，保持原值
           }
         }
@@ -411,10 +411,7 @@ function ExamTaking() {
         let finalQuestionType = questionType;
         if (typeof finalQuestionType === 'number') {
           finalQuestionType = finalQuestionType === 1 ? 'single' : finalQuestionType === 2 ? 'multiple' : 'truefalse';
-        } else if (typeof finalQuestionType === 'string') {
-          // 如果已经是字符串格式，保持不变
-          finalQuestionType = finalQuestionType;
-        } else {
+        } else if (typeof finalQuestionType !== 'string') {
           // 默认值
           finalQuestionType = 'single';
         }
@@ -549,10 +546,6 @@ function ExamTaking() {
     handleSubmit(true);
   };
 
-  const handleAutoSubmit = () => {
-    handleSubmit(true);
-  };
-
   const handleAnswerChange = (questionId, value) => {
     if (isSubmitted) return;
     
@@ -630,16 +623,17 @@ function ExamTaking() {
 
       // 这里可以调用保存接口（如果后端支持）
       // await examRecordService.saveExamAnswers(recordId, { answers: answerList });
-      
-      // 暂时保存到localStorage
+
+      // 暂时保存到localStorage（使用 answerList）
       const answersKey = getExamAnswersKey();
       localStorage.setItem(answersKey, JSON.stringify({
         answers: { ...answers },
+        answerList,
         saveTime: Date.now(),
       }));
-      
+
       message.success('答案已保存');
-    } catch (error) {
+    } catch {
       message.error('保存答案失败');
     }
   };
@@ -691,7 +685,7 @@ function ExamTaking() {
         try {
           const parsed = JSON.parse(correctAnswer);
           correctAnswer = parsed;
-        } catch (e) {
+        } catch {
           // 不是JSON字符串，保持原值
         }
       }
@@ -772,7 +766,8 @@ function ExamTaking() {
           if (saved.highestScore && saved.highestScore > result.totalScore) {
             highestScore = saved.highestScore;
           }
-        } catch (error) {
+        } catch {
+          // 读取最高分失败，使用当前分数
         }
       }
 
@@ -830,9 +825,10 @@ function ExamTaking() {
           // 更新 examRecord 状态
           setExamRecord(updatedRecord);
         }
-      } catch (error) {
+      } catch {
+        // 获取更新后的记录失败，使用原始提交记录
       }
-      
+
       // 计算分数（用于显示，但优先使用后端返回的分数）
       const result = calculateScore(answers, shuffledQuestions);
       
@@ -899,7 +895,8 @@ function ExamTaking() {
                 message.warning(`考试未通过，得分：${updatedScore}分，请重新考试`);
               }
             }
-          } catch (error) {
+          } catch {
+            // 获取更新后的记录失败，使用原始分数
           }
         }, 1000);
       }
@@ -915,7 +912,7 @@ function ExamTaking() {
         }
       }));
     } catch (error) {
-      message.error('提交考试失败，请重试');
+      message.error(error?.message || '提交考试失败，请重试');
     } finally {
       setLoading(false);
     }
@@ -976,11 +973,11 @@ function ExamTaking() {
                 : String.fromCharCode(65 + optIndex); // 显示用的标签（A, B, C...）
               
               return (
-                <Radio 
-                  key={optIndex} 
-                  value={optionValue} 
+                <Radio
+                  key={optIndex}
+                  value={optionValue}
                   className="question-option"
-                  onClick={(e) => {
+                  onClick={() => {
                     if (isSubmitted || isPreviewMode) return;
                     const currentValue = currentAnswers[question.id];
                     // 如果点击的是已选中的选项，阻止默认行为并在 onChange 之前清除
@@ -1103,10 +1100,10 @@ function ExamTaking() {
             }}
             disabled={isSubmitted || isPreviewMode}
           >
-            <Radio 
-              value={true} 
+            <Radio
+              value={true}
               className="question-option"
-              onClick={(e) => {
+              onClick={() => {
                 if (isSubmitted || isPreviewMode) return;
                 const currentValue = currentAnswers[question.id];
                 // 如果点击的是已选中的选项，在 onChange 之后清除
@@ -1119,10 +1116,10 @@ function ExamTaking() {
             >
               正确
             </Radio>
-            <Radio 
-              value={false} 
+            <Radio
+              value={false}
               className="question-option"
-              onClick={(e) => {
+              onClick={() => {
                 if (isSubmitted || isPreviewMode) return;
                 const currentValue = currentAnswers[question.id];
                 // 如果点击的是已选中的选项，在 onChange 之后清除

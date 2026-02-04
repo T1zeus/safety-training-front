@@ -17,11 +17,13 @@ import {
   ReloadOutlined,
   DownloadOutlined,
 } from '@ant-design/icons';
-import dayjs from 'dayjs';
 
 import './index.less';
 import { learningRecordService } from '../../services/learningRecord';
 import { exportToCSV } from '../../utils/csvExport';
+import { getUserInfo, isSystemAdmin, isEnterpriseAdmin } from '../../utils/authHelpers';
+import { PAGE_SIZE } from '../../utils/constants';
+import { formatDateTime, extractDataList, extractPageInfo, getUserName } from '../../utils/dataHelpers';
 
 const { Option } = Select;
 
@@ -53,18 +55,14 @@ function LearningRecords() {
     if (!silent) setLoading(true);
     try {
       // 获取当前登录用户信息
-      const userInfo = JSON.parse(localStorage.getItem('user_info') || '{}');
-      const owner = userInfo.owner;
-      const isAdmin = userInfo.is_admin === true || userInfo.is_admin === 1 || userInfo.is_admin === 'true' || userInfo.is_admin === '1';
-      
-      // 判断用户类型：
-      // 1. 系统管理员：owner === 'built-in' && is_admin === true → 显示全部记录（不传 owner）
-      // 2. 企业管理员：owner !== 'built-in' && is_admin === true → 只显示本企业记录（传 owner）
-      // 3. 员工：其他情况 → 只显示自己的记录（传 user_name）
-      const isSystemAdmin = owner === 'built-in' && isAdmin;
-      const isEnterpriseAdmin = owner && owner !== 'built-in' && isAdmin;
-      
-      if (!isSystemAdmin && !isEnterpriseAdmin) {
+      const userInfo = getUserInfo();
+      const owner = userInfo?.owner;
+
+      // 判断用户类型
+      const isSystemAdminValue = isSystemAdmin();
+      const isEnterpriseAdminValue = isEnterpriseAdmin();
+
+      if (!isSystemAdminValue && !isEnterpriseAdminValue) {
         message.error('您没有权限查看此页面');
         setRecords([]);
         return;
@@ -77,9 +75,9 @@ function LearningRecords() {
         page_size: pageSize,
         sort: '-created_at', // 按创建时间降序
       };
-      
+
       // 只有企业管理员才传递 owner 参数，系统管理员不传 owner 以显示全部记录
-      if (isEnterpriseAdmin) {
+      if (isEnterpriseAdminValue) {
         params.owner = owner;
       }
       
@@ -98,25 +96,12 @@ function LearningRecords() {
       }
 
       const response = await learningRecordService.getLearningRecordList(params);
-      
-      let responseData = [];
-      let total = 0;
-      
-      // 根据 API 文档，GET /api/v1/learning-record 返回格式为 { code, message, data: { rows: [...] } }
-      if (response.data && typeof response.data === 'object') {
-        responseData = response.data.rows || response.data.data || response.data.items || [];
-        
-        // 优先使用 page_info.total
-        if (response.data.page_info && response.data.page_info.total !== undefined) {
-          total = response.data.page_info.total;
-        } else {
-          total = response.data.total || responseData.length || 0;
-        }
-      } else if (Array.isArray(response.data)) {
-        responseData = response.data;
-        total = response.data.length;
-      }
-      
+
+      // 使用工具函数提取数据
+      const responseData = extractDataList(response);
+      const pageInfo = extractPageInfo(response);
+      const total = pageInfo.total;
+
       setRecords(responseData);
       setPagination({
         current: page,
@@ -165,31 +150,16 @@ function LearningRecords() {
     loadRecords(1, pagination.pageSize, clearedFilters);
   };
 
-  const formatDuration = (seconds) => {
-    if (!seconds && seconds !== 0) return '-';
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    
-    if (hours > 0) {
-      return `${hours}小时${minutes}分钟${secs}秒`;
-    } else if (minutes > 0) {
-      return `${minutes}分钟${secs}秒`;
-    } else {
-      return `${secs}秒`;
-    }
-  };
-
   const handleExport = async () => {
     // 导出所有筛选后的数据，而不仅仅是当前页
     setLoading(true);
     try {
       // 使用 all: true 来获取所有筛选后的数据
       const params = {
-        all: true, // 使用 all 参数获取全部数据
+        all: true,
         sort: '-created_at',
       };
-      
+
       // 添加当前筛选条件
       if (filters.user && filters.user.trim()) {
         params.user = filters.user.trim();
@@ -205,13 +175,8 @@ function LearningRecords() {
       }
 
       const response = await learningRecordService.getLearningRecordList(params);
-      
-      let allRecords = [];
-      if (response.data && typeof response.data === 'object') {
-        allRecords = response.data.rows || response.data.data || response.data.items || [];
-      } else if (Array.isArray(response.data)) {
-        allRecords = response.data;
-      }
+
+      const allRecords = extractDataList(response);
 
       // 前端状态筛选
       let filteredData = allRecords;
@@ -229,10 +194,7 @@ function LearningRecords() {
       }
 
       const customRenderers = {
-        user_name: (value, record) => {
-          const userName = record.user_name || record.username || record.user || record.name || record.userName;
-          return userName && String(userName).trim() ? String(userName).trim() : '-';
-        },
+        user_name: (value, record) => getUserName(record),
         course_name: (value, record) => {
           if (record.course) {
             return record.course.title || record.course.name || '-';
@@ -282,14 +244,6 @@ function LearningRecords() {
     }
   };
 
-  const formatDateTime = (dateTimeStr) => {
-    if (!dateTimeStr) return '-';
-    try {
-      return dayjs(dateTimeStr).format('YYYY-MM-DD HH:mm:ss');
-    } catch (error) {
-      return dateTimeStr;
-    }
-  };
 
   const getStatusTag = (record) => {
     if (record.completed_at) {
@@ -308,10 +262,7 @@ function LearningRecords() {
       title: '用户名',
       key: 'user_name',
       width: 120,
-      render: (_, record) => {
-        const userName = record.user_name || record.username || record.user || record.name || record.userName;
-        return userName && String(userName).trim() ? String(userName).trim() : '-';
-      },
+      render: (_, record) => getUserName(record),
     },
     {
       title: '课程名称',

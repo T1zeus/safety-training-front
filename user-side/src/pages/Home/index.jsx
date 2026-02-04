@@ -109,10 +109,10 @@ function Home() {
           } else if (typeof course.category_ids === 'string') {
             try {
               const parsed = JSON.parse(course.category_ids);
-              categoryIds = Array.isArray(parsed) 
+              categoryIds = Array.isArray(parsed)
                 ? parsed.map(id => String(id)).filter(id => id)
                 : [String(course.category_ids)];
-            } catch (e) {
+            } catch {
               categoryIds = [String(course.category_ids)];
             }
           }

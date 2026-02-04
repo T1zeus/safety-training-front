@@ -22,6 +22,9 @@ import { lessonService } from '../../services/lesson';
 import { resourceService } from '../../services/resource';
 import { learningRecordService } from '../../services/learningRecord';
 import Exam from '../Exam';
+import { getUserInfo } from '../../utils/authHelpers';
+import { PAGE_SIZE } from '../../utils/constants';
+import { extractDataList, formatDuration } from '../../utils/dataHelpers';
 
 function CourseDetail() {
   const { courseId } = useParams();
@@ -153,15 +156,8 @@ function CourseDetail() {
         all: true,
         sort: 'order',
       });
-      
-      let responseData = [];
-      if (Array.isArray(response.data)) {
-        responseData = response.data;
-      } else if (response.data && typeof response.data === 'object') {
-        // 支持多种后端数据结构
-        responseData = response.data.rows || response.data.data || response.data.items || [];
-      }
-      
+
+      const responseData = extractDataList(response);
       setChapters(responseData);
       
       // 加载每个章节的课时
@@ -183,15 +179,9 @@ function CourseDetail() {
         all: true,
         sort: 'order',
       });
-      
-      let responseData = [];
-      if (Array.isArray(response.data)) {
-        responseData = response.data;
-      } else if (response.data && typeof response.data === 'object') {
-        // 支持多种后端数据结构
-        responseData = response.data.rows || response.data.data || response.data.items || [];
-      }
-      
+
+      const responseData = extractDataList(response);
+
       setLessons(prev => ({
         ...prev,
         [chapterId]: responseData,
@@ -217,15 +207,9 @@ function CourseDetail() {
         related_id: lessonId,
         all: true,
       });
-      
-      let responseData = [];
-      if (Array.isArray(response.data)) {
-        responseData = response.data;
-      } else if (response.data && typeof response.data === 'object') {
-        // 支持多种后端数据结构
-        responseData = response.data.rows || response.data.data || response.data.items || [];
-      }
-      
+
+      const responseData = extractDataList(response);
+
       setResources(prev => ({
         ...prev,
         [lessonId]: responseData,
@@ -244,9 +228,9 @@ function CourseDetail() {
   const loadAllResourceProgress = async () => {
     try {
       // 获取当前登录用户信息
-      const userInfo = JSON.parse(localStorage.getItem('user_info') || '{}');
-      const userName = userInfo.name || userInfo.username || '';
-      
+      const userInfo = getUserInfo();
+      const userName = userInfo?.name || userInfo?.username || '';
+
       if (!userName || !courseId) {
         return;
       }
@@ -255,16 +239,11 @@ function CourseDetail() {
       const response = await learningRecordService.getLearningRecordList({
         course_id: courseId,
         user_name: userName,
-        all: true, // 获取所有记录，不分页
-        page_size: 1000, // 设置一个较大的页面大小
+        all: true,
+        page_size: PAGE_SIZE.ALL,
       });
-      
-      let records = [];
-      if (response.data && typeof response.data === 'object') {
-        records = response.data.rows || response.data.data || response.data.items || [];
-      } else if (Array.isArray(response.data)) {
-        records = response.data;
-      }
+
+      const records = extractDataList(response);
 
       // 构建资源进度映射
       const progressMap = {};
@@ -307,24 +286,8 @@ function CourseDetail() {
       });
 
       setResourceProgress(progressMap);
-    } catch (error) {
+    } catch {
       // 静默处理错误，不影响页面显示
-    }
-  };
-
-  // 格式化时长（秒转时分秒，精确到秒）
-  const formatDuration = (seconds) => {
-    if (!seconds && seconds !== 0) return '';
-    // 取整到秒，去掉小数部分
-    const totalSeconds = Math.floor(seconds);
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const secs = totalSeconds % 60;
-    
-    if (hours > 0) {
-      return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-    } else {
-      return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
     }
   };
 

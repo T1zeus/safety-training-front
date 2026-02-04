@@ -42,16 +42,19 @@ const VideoPlayer = () => {
   const [loading, setLoading] = useState(false);
   const [directoryLoading, setDirectoryLoading] = useState(false); // 目录数据加载状态
   const [learningRecord, setLearningRecord] = useState(null); // 学习记录信息
-  const [watchProgress, setWatchProgress] = useState(0); // 观看进度百分比
   const [resourceProgress, setResourceProgress] = useState({}); // { resourceId: progressPercentage }
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false); // 侧边栏收放状态
   const [expandedChapters, setExpandedChapters] = useState([]); // 展开的章节 ID 数组
   const progressLoadedRef = useRef(false); // 使用 ref 跟踪进度是否已加载
+  const loadingResourceIdRef = useRef(null); // 跟踪正在加载的资源 ID，用于取消过期请求
 
   useEffect(() => {
     if (resourceId) {
+      // 保存当前正在加载的资源 ID
+      loadingResourceIdRef.current = resourceId;
       loadResourceDetail();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resourceId]);
 
   // 当章节、课时、资源数据加载完成后，自动加载进度
@@ -100,7 +103,7 @@ const VideoPlayer = () => {
       if (playerInstance.current) {
         try {
           playerInstance.current.dispose();
-        } catch (e) {
+        } catch {
           // 销毁播放器失败，静默处理
         }
         playerInstance.current = null;
@@ -127,7 +130,7 @@ const VideoPlayer = () => {
               // 离开页面时心跳上报失败，静默处理
             });
           }
-        } catch (error) {
+        } catch {
           // 离开页面时获取播放位置失败，静默处理
         }
       }
@@ -135,7 +138,7 @@ const VideoPlayer = () => {
       if (playerInstance.current) {
         try {
           playerInstance.current.dispose();
-        } catch (e) {
+        } catch {
           // 清理播放器失败，静默处理
         }
         playerInstance.current = null;
@@ -151,6 +154,7 @@ const VideoPlayer = () => {
       hasStartedLearning.current = false;
       hasRestoredPosition.current = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentResource, currentLesson]);
 
   // 根据当前资源自动展开对应章节
@@ -171,7 +175,12 @@ const VideoPlayer = () => {
       // 加载资源详情
       const resourceResponse = await resourceService.getResourceDetail(resourceId);
       const resourceData = resourceResponse.data;
-      
+
+      // 检查请求是否已过期（用户已切换到其他资源）
+      if (loadingResourceIdRef.current !== resourceId) {
+        return; // 请求已过期，丢弃结果
+      }
+
       if (!resourceData) {
         message.error('资源不存在');
         return;
@@ -179,7 +188,7 @@ const VideoPlayer = () => {
 
       // 获取课时ID：优先使用 lesson_id，如果没有则从 related_type 和 related_id 获取
       let lessonId = resourceData.lesson_id;
-      
+
       // 如果 lesson_id 不存在，尝试从 related_type 和 related_id 获取
       if (!lessonId) {
         // 根据文档：当 related_type=lesson 时，related_id 就是课时ID
@@ -187,25 +196,30 @@ const VideoPlayer = () => {
           lessonId = resourceData.related_id;
         }
       }
-      
+
       // 先加载课时信息（在获取播放凭证之前，确保课时数据可用）
       if (lessonId) {
         try {
           await loadLessonAndCourse(lessonId);
-        } catch (error) {
+        } catch {
           // 不静默处理，让用户知道目录加载失败
           message.warning('目录加载失败，可能无法显示课程目录');
         }
       } else {
         message.warning('无法获取课时信息，目录功能可能无法正常使用');
       }
-      
+
       // 如果资源有 source_id，先获取视频播放凭证，然后再设置资源数据
       // 这样可以确保 currentResource 状态包含播放凭证，避免播放器初始化时找不到凭证
       if (resourceData.source_id && resourceData.type === 1) {
         try {
           const playAuthResponse = await resourceService.getVideoPlayAuth(resourceData.source_id);
-          
+
+          // 再次检查请求是否已过期（获取播放凭证是异步操作）
+          if (loadingResourceIdRef.current !== resourceId) {
+            return; // 请求已过期，丢弃结果
+          }
+
           // 根据 API 文档，返回格式：{ code, message, data: { play_auth } }
           if (playAuthResponse.data && playAuthResponse.data.play_auth) {
             // 将播放凭证保存到资源数据中
@@ -215,19 +229,33 @@ const VideoPlayer = () => {
             resourceData.playAuth = playAuthResponse.data.playAuth || playAuthResponse.data.play_auth || playAuthResponse.data;
           }
         } catch (error) {
+          // 检查是否已过期，如果已过期则不显示错误
+          if (loadingResourceIdRef.current !== resourceId) {
+            return;
+          }
           // 获取视频播放凭证失败，静默处理
           const errorMessage = error.data?.message || '获取视频播放凭证失败';
           message.warning(`获取视频播放凭证失败: ${errorMessage}。视频可能尚未完成处理，请稍后再试。`);
         }
       }
-      
+
       // 先设置资源数据（不触发播放器初始化）
       // 使用一个标志标记学习记录是否已加载
       currentResourceIdRef.current = resourceData.id;
 
+      // 重置播放位置相关状态，防止使用上个视频的位置
+      learningRecordPositionRef.current = 0;
+      setLastProgress(0);
+      setLearningRecord(null);
+
       // 查询学习记录（如果有课时ID和资源ID）
       if (lessonId && resourceData.id) {
         await loadLearningRecord(lessonId, resourceData.id);
+      }
+
+      // 最后检查一次，确保在设置 currentResource 之前请求没有过期
+      if (loadingResourceIdRef.current !== resourceId) {
+        return; // 请求已过期，丢弃结果
       }
 
       // 学习记录加载完成后，再设置 currentResource 触发播放器初始化
@@ -244,12 +272,12 @@ const VideoPlayer = () => {
     if (!lessonId) {
       return;
     }
-    
+
     try {
       // 加载课时详情
       const lessonResponse = await lessonService.getLessonDetail(lessonId);
       const lessonData = lessonResponse.data;
-      
+
       if (!lessonData) {
         message.error('课时不存在');
         return;
@@ -262,7 +290,7 @@ const VideoPlayer = () => {
         // 加载章节详情
         const chapterResponse = await chapterService.getChapterDetail(chapterId);
         const chapterData = chapterResponse.data;
-        
+
         if (!chapterData) {
           message.error('章节不存在');
           return;
@@ -293,14 +321,14 @@ const VideoPlayer = () => {
         lesson_id: lessonId,
         resource_id: resourceId,
       });
-      
+
       let records = [];
       if (response.data && typeof response.data === 'object') {
         records = response.data.rows || response.data.data || response.data.items || [];
       } else if (Array.isArray(response.data)) {
         records = response.data;
       }
-      
+
       // 获取最新的学习记录（如果有）
       if (records && records.length > 0) {
         const latestRecord = records[0]; // 假设按时间倒序排列
@@ -318,29 +346,16 @@ const VideoPlayer = () => {
         // 计算观看进度百分比
         // 如果已完成，进度固定为100%
         if (latestRecord.completed_at) {
-          setWatchProgress(100);
-        } else {
-          // 使用 duration（视频总时长）作为分母
-          // 使用 max_position（观看最大位置）作为分子
-          const duration = currentResource?.duration ?? currentResource?.duration_seconds ??
-                          latestRecord.duration ?? latestRecord.duration_seconds ??
-                          latestRecord.max_position ?? 0;
-          const maxPosition = latestRecord.max_position ?? latestRecord.current_position ?? 0;
-          if (duration > 0) {
-            const progress = Math.min(100, Math.round((maxPosition / duration) * 100));
-            setWatchProgress(progress);
-          } else {
-            setWatchProgress(0);
-          }
+          // 已完成，不需要额外操作
         }
+        // 进度计算由 startProgressTracking 实时处理
       } else {
         // 没有学习记录
         setLearningRecord(null);
         setLastProgress(0);
         learningRecordPositionRef.current = 0;
-        setWatchProgress(0);
       }
-    } catch (error) {
+    } catch {
       // 静默处理错误，不影响视频播放
       setLearningRecord(null);
       setLastProgress(0);
@@ -366,7 +381,7 @@ const VideoPlayer = () => {
         all: true,
         sort: 'order',
       });
-      
+
       let chaptersData = [];
       if (Array.isArray(chaptersResponse.data)) {
         chaptersData = chaptersResponse.data;
@@ -399,7 +414,7 @@ const VideoPlayer = () => {
         all: true,
         sort: 'order',
       });
-      
+
       let lessonsData = [];
       if (Array.isArray(response.data)) {
         lessonsData = response.data;
@@ -433,7 +448,7 @@ const VideoPlayer = () => {
         related_id: lessonId,
         all: true,
       });
-      
+
       let resourcesData = [];
       if (Array.isArray(response.data)) {
         resourcesData = response.data;
@@ -461,7 +476,7 @@ const VideoPlayer = () => {
       // 获取当前登录用户信息
       const userInfo = JSON.parse(localStorage.getItem('user_info') || '{}');
       const userName = userInfo.name || userInfo.username || '';
-      
+
       if (!userName || !currentCourseId) {
         return;
       }
@@ -473,7 +488,7 @@ const VideoPlayer = () => {
         all: true, // 获取所有记录，不分页
         page_size: 1000, // 设置一个较大的页面大小
       });
-      
+
       let records = [];
       if (response.data && typeof response.data === 'object') {
         records = response.data.rows || response.data.data || response.data.items || [];
@@ -527,7 +542,7 @@ const VideoPlayer = () => {
 
       // 直接使用后端返回的数据，不保留本地进度
       setResourceProgress(progressMap);
-    } catch (error) {
+    } catch {
       // 静默处理错误，不影响页面显示
     }
   };
@@ -551,7 +566,7 @@ const VideoPlayer = () => {
         } else {
           setLastProgress(0);
         }
-      } catch (error) {
+      } catch {
         setLastProgress(0);
       }
     } else {
@@ -616,7 +631,7 @@ const VideoPlayer = () => {
     if (playerInstance.current) {
       try {
         playerInstance.current.dispose();
-      } catch (e) {
+      } catch {
         // 销毁旧播放器失败，静默处理
       }
       playerInstance.current = null;
@@ -637,7 +652,7 @@ const VideoPlayer = () => {
     // 根据阿里云 VOD 播放器 SDK，需要使用 vid 和 playauth
     let videoVid = null;
     let videoPlayAuth = null;
-    
+
     if (currentResource.source_id && currentResource.playAuth) {
       // 如果有 source_id 和播放凭证，使用阿里云 VOD 播放方式
       videoVid = currentResource.source_id;
@@ -661,7 +676,7 @@ const VideoPlayer = () => {
         skinLayout: getSkinLayout(),
         playsinline: true,
       };
-      
+
       // 根据是否有 vid 和 playAuth 来决定使用哪种播放方式
       if (videoVid && videoPlayAuth) {
         // 使用阿里云 VOD 播放方式（需要 vid 和 playauth）
@@ -670,7 +685,7 @@ const VideoPlayer = () => {
         // 设置加密类型为1，用于播放私有加密视频
         playerConfig.encryptType = 1;
       }
-      
+
       playerInstance.current = new window.Aliplayer(playerConfig, () => {
         disableProgressBar();
         setupPlayerEvents();
@@ -679,7 +694,7 @@ const VideoPlayer = () => {
         restorePlaybackPosition();
         // 注意：学习记录应该在用户真正开始播放视频时才开始，而不是在播放器初始化时
       });
-    } catch (error) {
+    } catch {
       message.error('初始化播放器失败，请刷新页面重试');
     }
   };
@@ -689,10 +704,10 @@ const VideoPlayer = () => {
       { "name": "bigPlayButton", "align": "blabs", "x": 30, "y": 80 },
       { "name": "H5Loading", "align": "cc" },
       { "name": "errorDisplay", "align": "tlabs", "x": 0, "y": 0 },
-      { 
-        "name": "controlBar", 
-        "align": "blabs", 
-        "x": 0, 
+      {
+        "name": "controlBar",
+        "align": "blabs",
+        "x": 0,
         "y": 0,
         "children": [
           { "name": "playButton", "align": "tl", "x": 15, "y": 12 },
@@ -737,7 +752,7 @@ const VideoPlayer = () => {
       if (!hasRestoredPosition.current) {
         restorePlaybackPosition();
       }
-      
+
       // 只有在用户真正开始播放时才开始学习记录
       if (!hasStartedLearning.current) {
         startLearningRecord();
@@ -767,9 +782,14 @@ const VideoPlayer = () => {
       return;
     }
 
+    // 验证当前资源 ID 是否匹配，防止旧资源触发恢复
+    if (currentResource.id !== currentResourceIdRef.current) {
+      return;
+    }
+
     // 优先使用学习记录的位置（从 ref 读取，避免闭包问题），如果没有则使用 localStorage 的进度
     let targetTime = 0;
-    
+
     // 优先使用 ref 中的学习记录位置（避免闭包问题）
     if (learningRecordPositionRef.current > 0) {
       targetTime = learningRecordPositionRef.current;
@@ -785,7 +805,12 @@ const VideoPlayer = () => {
 
     try {
       const duration = playerInstance.current.getDuration();
-      
+
+      // 如果 current_position 等于或超过视频时长，重置为 0（重新观看）
+      if (targetTime > 0 && duration > 0 && targetTime >= duration) {
+        targetTime = 0;
+      }
+
       if (!duration || duration <= 0) {
         // 如果视频时长还没加载，延迟重试（最多重试10次）
         let retryCount = 0;
@@ -822,11 +847,11 @@ const VideoPlayer = () => {
             playerInstance.current.seek(seekTime);
             hasRestoredPosition.current = true; // 标记为已恢复
           }
-        } catch (e) {
+        } catch {
           // 跳转到指定时间失败，静默处理
         }
       }, 300);
-    } catch (error) {
+    } catch {
       // 恢复播放位置失败，静默处理
     }
   };
@@ -843,7 +868,6 @@ const VideoPlayer = () => {
 
         // 根据当前播放位置计算进度
         const progress = duration > 0 ? Math.round((currentTime / duration) * 100) : 0;
-        setWatchProgress(progress);
         updateVideoProgress(progress, currentTime);
 
         // 实时更新目录中的进度显示
@@ -887,14 +911,14 @@ const VideoPlayer = () => {
         let finalTime = 0;
         const currentTime = playerInstance.current.getCurrentTime();
         const duration = playerInstance.current.getDuration();
-        
+
         // 优先使用当前时间，如果获取不到则使用视频总时长
         if (currentTime && currentTime > 0) {
           finalTime = Math.floor(currentTime);
         } else if (duration && duration > 0) {
           finalTime = Math.floor(duration);
         }
-        
+
         if (finalTime > 0) {
           // 发送最后一次心跳
           await learningRecordService.heartbeat({
@@ -905,7 +929,7 @@ const VideoPlayer = () => {
             // 视频结束时心跳上报失败，静默处理
           });
         }
-      } catch (error) {
+      } catch {
         // 视频结束时处理失败，静默处理
       }
     }
@@ -919,17 +943,17 @@ const VideoPlayer = () => {
     if (!currentResource || !currentLesson || hasStartedLearning.current) {
       return;
     }
-    
+
     try {
       const params = {
         lesson_id: currentLesson.id,
         resource_id: currentResource.id,
       };
-      
+
       await learningRecordService.startLearning(params);
       hasStartedLearning.current = true;
       startHeartbeat();
-    } catch (error) {
+    } catch {
       // 静默处理错误，不影响视频播放
     }
   };
@@ -953,15 +977,15 @@ const VideoPlayer = () => {
 
     try {
       const currentTime = Math.floor(playerInstance.current.getCurrentTime() || 0);
-      
+
       const params = {
         lesson_id: currentLesson.id,
         resource_id: currentResource.id,
         current_position: currentTime,
       };
-      
+
       await learningRecordService.heartbeat(params);
-    } catch (error) {
+    } catch {
       // 心跳失败不影响播放，静默处理
     }
   };
@@ -983,7 +1007,7 @@ const VideoPlayer = () => {
         resource_id: currentResource.id,
         current_position: currentTime,
       };
-      
+
       await learningRecordService.completeLearning(params);
 
       // 更新学习记录状态，标记为已完成
@@ -992,30 +1016,23 @@ const VideoPlayer = () => {
         completed_at: new Date().toISOString(),
       }));
 
-      // 进度固定为100%
-      setWatchProgress(100);
-
       // 更新目录中的进度显示为100%
       setResourceProgress(prev => ({
         ...prev,
         [currentResource.id]: 100,
       }));
-      
+
       // 停止心跳
       if (heartbeatTimer.current) {
         clearInterval(heartbeatTimer.current);
         heartbeatTimer.current = null;
       }
       hasStartedLearning.current = false;
-    } catch (error) {
+    } catch {
       // 静默处理错误，不影响用户体验
     }
   };
 
-
-  const handleResourceClick = (resourceId) => {
-    navigate(`/player/resource/${resourceId}`);
-  };
 
   const handleGoBack = () => {
     // 返回到课程详情页，而不是浏览器历史记录的上一页
@@ -1054,7 +1071,7 @@ const VideoPlayer = () => {
     const hours = Math.floor(totalSeconds / 3600);
     const minutes = Math.floor((totalSeconds % 3600) / 60);
     const secs = totalSeconds % 60;
-    
+
     if (hours > 0) {
       return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
     } else {
@@ -1088,28 +1105,13 @@ const VideoPlayer = () => {
     });
   };
 
-  // 构建扁平化的资源列表（用于目录显示）
-  const allResourcesFlat = chapters.flatMap(chapter => {
-    const chapterLessons = lessons[chapter.id] || [];
-    return chapterLessons.flatMap(lesson => {
-      const lessonResources = resources[lesson.id] || [];
-      return lessonResources.map(resource => ({
-        ...resource,
-      chapterId: chapter.id,
-        chapterTitle: chapter.title,
-        lessonId: lesson.id,
-        lessonTitle: lesson.title,
-    }));
-    });
-  });
-
   return (
     <div className="video-player-page">
       {/* 顶部导航栏 */}
       <div className="player-top-nav">
         <div className="nav-left">
-          <Button 
-            icon={<ArrowLeftOutlined />} 
+          <Button
+            icon={<ArrowLeftOutlined />}
             onClick={handleGoBack}
             type="text"
             className="back-btn"
@@ -1124,14 +1126,14 @@ const VideoPlayer = () => {
             </Tooltip>
           )}
         </div>
-        </div>
+      </div>
 
       {/* 主内容区域：左侧播放器 + 右侧目录 */}
       <div className="player-content-layout">
         {/* 左侧播放器区域 */}
         <div className="player-main-area">
           <div className="player-wrapper">
-            <div 
+            <div
               ref={playerRef}
               id="player-container"
               className="player-container"
@@ -1153,121 +1155,121 @@ const VideoPlayer = () => {
           </div>
           {!sidebarCollapsed && (
             <div className="sidebar-content">
-            {directoryLoading ? (
-              <div className="empty-directory">
-                <Spin size="small" /> 加载中...
-              </div>
-            ) : chapters.length === 0 ? (
-              <div className="empty-directory">
-                暂无目录
-                {currentCourseId && (
-                  <div style={{ fontSize: '11px', color: '#666', marginTop: '8px' }}>
-                    课程ID: {currentCourseId}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="directory-list">
-                {chapters.map((chapter) => {
-                  const chapterLessons = lessons[chapter.id] || [];
-
-                  // 过滤掉没有资源的课时
-                  const validLessons = chapterLessons.filter(lesson => {
-                    const lessonResources = resources[lesson.id] || [];
-                    return lessonResources.length > 0;
-                  });
-
-                  // 如果章节下没有有效的课时，不显示该章节
-                  if (validLessons.length === 0) {
-                    return null;
-                  }
-
-                  const isExpanded = expandedChapters.includes(chapter.id);
-                  const isActiveChapter = currentChapter && currentChapter.id === chapter.id;
-
-                  return (
-                    <div key={chapter.id} className={`directory-chapter ${isActiveChapter ? 'active' : ''}`}>
-                      {/* 显示章节标题 - 可点击展开/收起 */}
-                      <div
-                        className="chapter-header"
-                        onClick={() => toggleChapter(chapter.id)}
-                      >
-                        <span className="chapter-toggle-icon">
-                          {isExpanded ? <DownOutlined /> : <RightOutlined />}
-                        </span>
-                        <Tooltip title={chapter.title} placement="right">
-                          <div className="chapter-title">{chapter.title}</div>
-                        </Tooltip>
-                      </div>
-
-                      {/* 显示课时和资源 - 合并到一行，只有展开时才显示 */}
-                      {isExpanded && validLessons.map(lesson => {
-                        const lessonResources = resources[lesson.id] || [];
-                        
-                        if (lessonResources.length === 0) {
-                          return null;
-                        }
-                        
-                        // 每个课时只显示第一个资源（课时和资源合并到一行）
-                        const firstResource = lessonResources[0];
-                        const isActive = firstResource.id === resourceId;
-                        const duration = firstResource.duration || firstResource.duration_seconds || 0;
-                        const progress = resourceProgress[firstResource.id] || 0;
-                        const isCompleted = progress >= 100;
-                        
-                        return (
-                          <div
-                            key={lesson.id}
-                            className={`resource-item ${isActive ? 'active' : ''} ${firstResource.type === 1 ? 'resource-video' : 'resource-doc'}`}
-                            onClick={() => handleResourceItemClick(firstResource)}
-                          >
-                            <div className="resource-icon">
-                              {getResourceIcon(firstResource.type)}
-                            </div>
-                            <Tooltip title={lesson.title} placement="left">
-                              <div className="resource-title">
-                                {lesson.title}
-                              </div>
-                            </Tooltip>
-                            <div className="resource-info">
-                              {duration > 0 && (
-                                <div className="resource-duration">{formatDuration(duration)}</div>
-                              )}
-                            </div>
-                            <div className="resource-progress">
-                              {isCompleted && (
-                                <CheckCircleOutlined
-                                  style={{ color: '#52c41a', fontSize: '12px', marginRight: '4px' }}
-                                />
-                              )}
-                              {progress > 0 && (
-                                <>
-                                  <div className={`progress-bar ${isCompleted ? 'completed' : ''}`}>
-                                    <div
-                                      className="progress-fill"
-                                      style={{
-                                        width: `${progress}%`,
-                                        background: isCompleted
-                                          ? 'linear-gradient(90deg, #52c41a 0%, #389e0d 100%)'
-                                          : undefined
-                                      }}
-                                    />
-                                  </div>
-                                  <span className="progress-text" style={{
-                                    color: isCompleted ? '#52c41a' : undefined
-                                  }}>{progress}%</span>
-                                </>
-                              )}
-                              {progress === 0 && <span className="progress-text">0%</span>}
-                            </div>
-                          </div>
-                        );
-                      })}
+              {directoryLoading ? (
+                <div className="empty-directory">
+                  <Spin size="small" /> 加载中...
+                </div>
+              ) : chapters.length === 0 ? (
+                <div className="empty-directory">
+                  暂无目录
+                  {currentCourseId && (
+                    <div style={{ fontSize: '11px', color: '#666', marginTop: '8px' }}>
+                      课程ID: {currentCourseId}
                     </div>
-                  );
-                })}
-              </div>
-            )}
+                  )}
+                </div>
+              ) : (
+                <div className="directory-list">
+                  {chapters.map((chapter) => {
+                    const chapterLessons = lessons[chapter.id] || [];
+
+                    // 过滤掉没有资源的课时
+                    const validLessons = chapterLessons.filter(lesson => {
+                      const lessonResources = resources[lesson.id] || [];
+                      return lessonResources.length > 0;
+                    });
+
+                    // 如果章节下没有有效的课时，不显示该章节
+                    if (validLessons.length === 0) {
+                      return null;
+                    }
+
+                    const isExpanded = expandedChapters.includes(chapter.id);
+                    const isActiveChapter = currentChapter && currentChapter.id === chapter.id;
+
+                    return (
+                      <div key={chapter.id} className={`directory-chapter ${isActiveChapter ? 'active' : ''}`}>
+                        {/* 显示章节标题 - 可点击展开/收起 */}
+                        <div
+                          className="chapter-header"
+                          onClick={() => toggleChapter(chapter.id)}
+                        >
+                          <span className="chapter-toggle-icon">
+                            {isExpanded ? <DownOutlined /> : <RightOutlined />}
+                          </span>
+                          <Tooltip title={chapter.title} placement="right">
+                            <div className="chapter-title">{chapter.title}</div>
+                          </Tooltip>
+                        </div>
+
+                        {/* 显示课时和资源 - 合并到一行，只有展开时才显示 */}
+                        {isExpanded && validLessons.map(lesson => {
+                          const lessonResources = resources[lesson.id] || [];
+
+                          if (lessonResources.length === 0) {
+                            return null;
+                          }
+
+                          // 每个课时只显示第一个资源（课时和资源合并到一行）
+                          const firstResource = lessonResources[0];
+                          const isActive = firstResource.id === resourceId;
+                          const duration = firstResource.duration || firstResource.duration_seconds || 0;
+                          const progress = resourceProgress[firstResource.id] || 0;
+                          const isCompleted = progress >= 100;
+
+                          return (
+                            <div
+                              key={lesson.id}
+                              className={`resource-item ${isActive ? 'active' : ''} ${firstResource.type === 1 ? 'resource-video' : 'resource-doc'}`}
+                              onClick={() => handleResourceItemClick(firstResource)}
+                            >
+                              <div className="resource-icon">
+                                {getResourceIcon(firstResource.type)}
+                              </div>
+                              <Tooltip title={lesson.title} placement="left">
+                                <div className="resource-title">
+                                  {lesson.title}
+                                </div>
+                              </Tooltip>
+                              <div className="resource-info">
+                                {duration > 0 && (
+                                  <div className="resource-duration">{formatDuration(duration)}</div>
+                                )}
+                              </div>
+                              <div className="resource-progress">
+                                {isCompleted && (
+                                  <CheckCircleOutlined
+                                    style={{ color: '#52c41a', fontSize: '12px', marginRight: '4px' }}
+                                  />
+                                )}
+                                {progress > 0 && (
+                                  <>
+                                    <div className={`progress-bar ${isCompleted ? 'completed' : ''}`}>
+                                      <div
+                                        className="progress-fill"
+                                        style={{
+                                          width: `${progress}%`,
+                                          background: isCompleted
+                                            ? 'linear-gradient(90deg, #52c41a 0%, #389e0d 100%)'
+                                            : undefined
+                                        }}
+                                      />
+                                    </div>
+                                    <span className="progress-text" style={{
+                                      color: isCompleted ? '#52c41a' : undefined
+                                    }}>{progress}%</span>
+                                  </>
+                                )}
+                                {progress === 0 && <span className="progress-text">0%</span>}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>

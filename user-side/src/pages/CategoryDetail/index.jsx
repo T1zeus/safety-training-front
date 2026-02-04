@@ -59,7 +59,7 @@ function CategoryDetail() {
             id: actualCategoryId,
             name: categoryData.name,
           });
-        } catch (error) {
+        } catch {
           // 如果获取失败，使用 URL 参数和 state 中的信息
           if (categoryName) {
             setCategory({ id: categoryId, name: categoryName });
@@ -69,7 +69,7 @@ function CategoryDetail() {
 
       // 加载该分类下的所有课程，使用实际的分类 ID
       await loadCourses(actualCategoryId);
-    } catch (error) {
+    } catch {
       message.error('加载分类数据失败');
     } finally {
       setLoading(false);
@@ -114,10 +114,10 @@ function CategoryDetail() {
           } else if (typeof course.category_ids === 'string') {
             try {
               const parsed = JSON.parse(course.category_ids);
-              categoryIds = Array.isArray(parsed) 
+              categoryIds = Array.isArray(parsed)
                 ? parsed.map(id => String(id)).filter(id => id)
                 : [String(course.category_ids)];
-            } catch (e) {
+            } catch {
               categoryIds = [String(course.category_ids)];
             }
           }
@@ -161,20 +161,6 @@ function CategoryDetail() {
 
   // 不再在分类详情页加载课程的详细统计信息
   // 这些数据将在课程详情页按需加载
-
-  const getCourseProgress = (courseId) => {
-    const progressKey = `course_progress_${courseId}`;
-    const savedProgress = localStorage.getItem(progressKey);
-    if (savedProgress) {
-      try {
-        const progress = JSON.parse(savedProgress);
-        return progress.progress || 0;
-      } catch (error) {
-        return 0;
-      }
-    }
-    return 0;
-  };
 
   const handleCourseClick = (courseId) => {
     navigate(`/course/${courseId}`);

@@ -14,10 +14,13 @@ function Login() {
   const state = searchParams.get('state');
   const error = searchParams.get('error');
   const organizationFromUrl = searchParams.get('organization');
+  const forceRelogin = searchParams.get('force');
 
   const [organization, setOrganization] = useState('');
   const isProcessingRef = useRef(false);
   const processedCodeRef = useRef(null);
+  const hasInitializedRef = useRef(false);
+  const isFromExternalSourceRef = useRef(false); // 标记企业标识是否来自外部源
 
   // 初始化组织名称
   useEffect(() => {
@@ -27,17 +30,21 @@ function Login() {
     if (organizationFromUrl) {
       setOrganization(organizationFromUrl);
       localStorage.setItem('last_organization', organizationFromUrl);
+      isFromExternalSourceRef.current = true; // 标记为来自外部源
       if (appOrganization) {
         sessionStorage.removeItem('app_organization');
       }
     } else if (appOrganization) {
       setOrganization(appOrganization);
       localStorage.setItem('last_organization', appOrganization);
+      isFromExternalSourceRef.current = true; // 标记为来自外部源
       sessionStorage.removeItem('app_organization');
-    } else {
+    } else if (!forceRelogin) {
+      // 只有在非强制重新登录时，才从 localStorage 读取上次的组织信息
       const lastOrganization = localStorage.getItem('last_organization');
       if (lastOrganization) {
         setOrganization(lastOrganization);
+        // 注意：从 localStorage 读取的不标记为外部源，不会自动登录
       } else {
         const previousUserInfo = authService.getUserInfo();
         if (previousUserInfo?.owner && previousUserInfo.owner !== 'built-in') {
@@ -46,7 +53,8 @@ function Login() {
         }
       }
     }
-  }, [organizationFromUrl]);
+    // forceRelogin 时，不自动填充企业标识，让用户手动输入
+  }, [organizationFromUrl, forceRelogin]);
 
   // 处理 OAuth2 回调
   useEffect(() => {
@@ -268,6 +276,46 @@ function Login() {
 
     handleCallback();
   }, [code, state, error, navigate, location]);
+
+  // 自动发起 OAuth 授权（只有企业标识来自外部源时才自动登录）
+  useEffect(() => {
+    // 如果正在处理 OAuth 回调或有 code，不处理
+    if (code || isProcessingRef.current) {
+      return;
+    }
+
+    // 如果已经初始化过，不再自动登录（防止用户手动输入时触发）
+    if (hasInitializedRef.current) {
+      return;
+    }
+
+    // 只有企业标识来自外部源（URL参数或sessionStorage）时才自动登录
+    if (!isFromExternalSourceRef.current) {
+      hasInitializedRef.current = true; // 标记为已初始化，防止后续再次检查
+      return;
+    }
+
+    const orgName = organization.trim();
+    if (orgName) {
+      hasInitializedRef.current = true;
+      // 显示加载状态
+      isProcessingRef.current = true;
+
+      // 保存企业标识
+      localStorage.setItem('last_organization', orgName);
+
+      // 发起 OAuth 授权
+      const redirectUri = window.location.origin + '/login';
+      const authorizeUrl = authService.getAuthorizeUrl({
+        client_id: orgName,
+        redirect_uri: redirectUri,
+      });
+
+      // 跳转到授权页面
+      window.location.href = authorizeUrl;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [organization]);
 
   // 如果正在处理回调，显示加载状态
   if (code) {

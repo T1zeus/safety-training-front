@@ -165,28 +165,24 @@ class Request {
       const errorInterceptors = this.interceptors.response.filter(
         (interceptor) => interceptor._isErrorInterceptor === true
       );
-      
+
       // 处理特殊错误类型
+      let finalError = error;
       if (error.name === 'AbortError') {
-        error = new Error('请求超时');
+        finalError = new Error('请求超时');
       }
-      
+
       // 如果有错误拦截器，执行它们
       if (errorInterceptors.length > 0) {
-        try {
-          const result = await this.executeInterceptors(errorInterceptors, error);
-          // 如果错误拦截器返回了响应对象（说明是成功响应被误判），直接返回
-          if (result && result.status && result.status >= 200 && result.status < 300) {
-            return result;
-          }
-        } catch (interceptorError) {
-          // 如果错误拦截器抛出错误，使用该错误
-          throw interceptorError;
+        const result = await this.executeInterceptors(errorInterceptors, finalError);
+        // 如果错误拦截器返回了响应对象（说明是成功响应被误判），直接返回
+        if (result && result.status && result.status >= 200 && result.status < 300) {
+          return result;
         }
       }
-      
+
       // 抛出错误
-      throw error;
+      throw finalError;
     }
   }
 

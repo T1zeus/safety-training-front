@@ -15,17 +15,20 @@ import { EditOutlined, UserOutlined } from '@ant-design/icons';
 
 import './index.less';
 import { userService } from '../../services/user';
+import { getUserInfo, isAdmin, isSystemAdmin, isEnterpriseAdmin } from '../../utils/authHelpers';
+import { PAGE_SIZE, BREAKPOINTS } from '../../utils/constants';
+import { extractDataList, extractPageInfo } from '../../utils/dataHelpers';
 
 function UserManagement() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
-  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  const [isMobile, setIsMobile] = useState(window.innerWidth < BREAKPOINTS.MOBILE);
   const [form] = Form.useForm();
   const [pagination, setPagination] = useState({
     current: 1,
-    pageSize: 10,
+    pageSize: PAGE_SIZE.DEFAULT,
     total: 0,
   });
 
@@ -37,113 +40,79 @@ function UserManagement() {
   // 监听窗口大小变化
   useEffect(() => {
     const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
+      setIsMobile(window.innerWidth < BREAKPOINTS.MOBILE);
     };
     
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const loadUsers = async (page = 1, pageSize = 10) => {
+  const loadUsers = async (page = 1, pageSize = PAGE_SIZE.DEFAULT) => {
     setLoading(true);
     try {
       // 获取当前登录用户信息
-      const userInfo = JSON.parse(localStorage.getItem('user_info') || '{}');
-      const owner = userInfo.owner;
-      const isAdmin = userInfo.is_admin === true || userInfo.is_admin === 1 || userInfo.is_admin === 'true' || userInfo.is_admin === '1';
-      
-      // 判断用户类型：
-      // 1. 系统管理员：owner === 'built-in' && is_admin === true → 显示全部用户（不传 owner）
-      // 2. 企业管理员：owner !== 'built-in' && is_admin === true → 只显示本企业用户（传 owner）
-      // 3. 员工：其他情况 → 没有权限
-      const isSystemAdmin = owner === 'built-in' && isAdmin;
-      const isEnterpriseAdmin = owner && owner !== 'built-in' && isAdmin;
-      
-      if (!isSystemAdmin && !isEnterpriseAdmin) {
+      const userInfo = getUserInfo();
+      const owner = userInfo?.owner;
+
+      // 判断用户类型
+      const isSystemAdminValue = isSystemAdmin();
+      const isEnterpriseAdminValue = isEnterpriseAdmin();
+
+      if (!isSystemAdminValue && !isEnterpriseAdminValue) {
         message.error('您没有权限查看此页面');
         setUsers([]);
         return;
       }
-      
+
       // 构建请求参数
       const params = {
         page,
         page_size: pageSize,
         sort: '-created_at',
       };
-      
-      // ========== 关键修复：系统管理员不传 owner 参数，确保显示全部用户 ==========
+
       // 只有企业管理员才传递 owner 参数，系统管理员不传 owner 以显示全部用户
-      if (isEnterpriseAdmin) {
+      if (isEnterpriseAdminValue) {
         params.owner = owner;
       }
-      // 系统管理员明确不传 owner 参数，确保后端返回所有用户
-      
-      // ========== 关键修复：系统管理员应该获取更多数据，或者增加 pageSize ==========
-      // 如果用户总数可能超过默认 pageSize，系统管理员应该使用更大的 pageSize
-      // 或者需要支持分页加载所有数据
-      if (isSystemAdmin && page === 1) {
-        // 系统管理员首次加载时，使用更大的 pageSize 或获取所有数据
-        // 注意：这里可以根据实际情况调整，如果用户总数很多，可能需要分页加载
-        params.page_size = 100; // 临时增加 pageSize，确保能获取到所有用户
+
+      // 系统管理员首次加载时，使用更大的 pageSize 获取所有用户
+      if (isSystemAdminValue && page === 1) {
+        params.page_size = PAGE_SIZE.LARGE;
       }
       
       // 根据 API 文档：GET /api/v1/user
       const response = await userService.getUserList(params);
-      
-      // 处理响应数据 - 根据 API 文档，响应格式为 { page_info: {...}, rows: [...] }
-      let responseData = [];
-      let total = 0;
-      
-      if (response.data && typeof response.data === 'object') {
-        // 根据 API 文档，响应结构为 { page_info: { page, page_size, total, page_count }, rows: [...] }
-        responseData = response.data.rows || [];
-        
-        // ========== 关键修复：系统管理员不应该在前端过滤数据 ==========
-        // 如果后端不支持 owner 参数筛选，在前端过滤数据
-        // 但系统管理员不应该被过滤，因为后端应该返回所有用户
-        if (isEnterpriseAdmin && owner && owner !== 'built-in') {
-          responseData = responseData.filter(user => {
-            const userOwner = user.owner || user.organization;
-            return userOwner === owner;
-          });
-        }
-        // 系统管理员不进行前端过滤，直接使用后端返回的所有数据
-        
-        // 从 page_info 获取总数
-        if (response.data.page_info && response.data.page_info.total !== undefined) {
-          // 如果后端支持 owner 参数筛选，直接使用 page_info.total
-          // 如果不支持，需要重新计算过滤后的总数
-          total = response.data.page_info.total;
-          
-          // ========== 关键修复：系统管理员应该使用后端返回的真实总数 ==========
-          // 如果过滤后数据量变化，说明后端不支持筛选，使用过滤后的数量
-          // 但系统管理员不应该被过滤，所以直接使用后端返回的总数
-          if (isEnterpriseAdmin && owner && owner !== 'built-in' && responseData.length !== response.data.page_info.total) {
-            // 需要重新获取总数，或者使用过滤后的数量
-            // 这里先使用过滤后的数量，如果需要准确的分页，需要后端支持 owner 参数
-            total = responseData.length;
-          }
-          // 系统管理员直接使用后端返回的总数
-        } else {
-          // 如果没有 page_info，使用过滤后的 rows 的长度作为总数
-          total = responseData.length || 0;
+
+      // 使用工具函数提取数据和分页信息
+      const responseData = extractDataList(response);
+      const pageInfo = extractPageInfo(response);
+      let total = pageInfo.total;
+
+      // 如果后端不支持 owner 参数筛选，在前端过滤数据
+      let filteredData = responseData;
+      if (isEnterpriseAdminValue && owner && owner !== 'built-in') {
+        filteredData = responseData.filter(user => {
+          const userOwner = user.owner || user.organization;
+          return userOwner === owner;
+        });
+        // 如果过滤后数据量变化，使用过滤后的数量
+        if (filteredData.length !== total) {
+          total = filteredData.length;
         }
       }
-      
+
       // 转换数据格式：后端格式 -> 前端格式
-      // 根据 API 文档，返回字段：id, name, display_name, owner, is_admin, blocked, created_at, updated_at
-      const usersData = responseData.map((user) => {
-        const isAdmin = user.is_admin === true || user.is_admin === 1 || user.is_admin === 'true' || user.is_admin === '1';
+      const usersData = filteredData.map((user) => {
         return {
-          id: user.id || user.name, // 用户ID或用户名作为唯一标识
-          username: user.name, // 用户名
-          name: user.display_name || user.name, // 显示名称（昵称）
-          owner: user.owner || owner || '', // 所属组织
-          isAdmin: isAdmin, // 是否管理员
-          status: user.blocked ? 'inactive' : 'active', // 状态
-          createTime: user.created_at || '-', // 创建时间
-          updatedAt: user.updated_at || '-', // 更新时间
+          id: user.id || user.name,
+          username: user.name,
+          name: user.display_name || user.name,
+          owner: user.owner || owner || '',
+          isAdmin: isAdmin(user),
+          status: user.blocked ? 'inactive' : 'active',
+          createTime: user.created_at || '-',
+          updatedAt: user.updated_at || '-',
         };
       });
 
@@ -187,7 +156,7 @@ function UserManagement() {
           blocked: userData.blocked || record.status === 'inactive',
         });
       }, 0);
-    } catch (error) {
+    } catch {
       // 如果获取详情失败，使用列表中的数据
       setTimeout(() => {
         form.setFieldsValue({

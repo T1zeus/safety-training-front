@@ -283,7 +283,7 @@ function Exam({ courseId: propCourseId }) {
                   try {
                     const answersKey = `exam_answers_${record.id}`;
                     localStorage.removeItem(answersKey);
-                  } catch (error) {
+                  } catch {
                     // 忽略清理错误
                   }
                   
@@ -342,7 +342,7 @@ function Exam({ courseId: propCourseId }) {
           },
         }));
       }
-    } catch (error) {
+    } catch {
       setExamHistoryScores(prev => ({
         ...prev,
         [examId]: {
@@ -557,7 +557,7 @@ function Exam({ courseId: propCourseId }) {
               try {
                 const answersKey = `exam_answers_${ongoingRecord.id}`;
                 localStorage.removeItem(answersKey);
-              } catch (error) {
+              } catch {
                 // 忽略清理错误
               }
               
@@ -821,7 +821,7 @@ function Exam({ courseId: propCourseId }) {
                   try {
                     const answersKey = `exam_answers_${ongoingRecord.id}`;
                     localStorage.removeItem(answersKey);
-                  } catch (error) {
+                  } catch {
                     // 忽略清理错误
                   }
                   
@@ -848,7 +848,7 @@ function Exam({ courseId: propCourseId }) {
           } else {
             message.error('未找到进行中的考试记录，请稍后重试');
           }
-        } catch (loadError) {
+        } catch {
           // 如果API调用失败，仍然显示原始错误信息
           message.error(errorMessage);
         }
@@ -914,11 +914,11 @@ function Exam({ courseId: propCourseId }) {
                     };
                   }
                 }
-                
+
                 return snapshotQuestion;
               });
             }
-          } catch (questionsError) {
+          } catch {
             // 如果加载失败，继续使用原始数据
           }
         }
@@ -1375,7 +1375,7 @@ function Exam({ courseId: propCourseId }) {
                               try {
                                 const parsed = JSON.parse(answerValue);
                                 processedAnswer = parsed;
-                              } catch (e) {
+                              } catch {
                                 // 不是JSON字符串，保持原值
                               }
                             }
