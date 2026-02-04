@@ -173,16 +173,16 @@ function ExamRecords() {
       }
 
       setRecords(responseData);
-      
-      // 从返回的数据中提取exam信息，构建examMap
+
+      // 从返回的数据中提取 exam 信息，构建 examMap（从 paper_snapshot.exam）
       const examMapData = {};
       responseData.forEach(record => {
-        // 如果记录中包含exam对象，直接使用
-        if (record.exam && record.exam.id) {
-          examMapData[record.exam.id] = record.exam;
+        // 使用 paper_snapshot.exam
+        if (record.paper_snapshot?.exam?.id) {
+          examMapData[record.paper_snapshot.exam.id] = record.paper_snapshot.exam;
         }
       });
-      
+
       setExamMap(examMapData);
       
       setPagination({
@@ -232,8 +232,8 @@ function ExamRecords() {
 
   // getExamName 必须在 handleExport 之前定义，因为它被 handleExport 使用
   const getExamName = useCallback((examId, record) => {
-    if (record && record.exam && record.exam.title) {
-      return record.exam.title;
+    if (record && record.paper_snapshot?.exam?.title) {
+      return record.paper_snapshot.exam.title;
     }
     if (examId && examMap[examId]) {
       return examMap[examId].title || '-';
@@ -333,8 +333,8 @@ function ExamRecords() {
       width: 200,
       ellipsis: true,
       render: (_, record) => {
-        if (record.exam && record.exam.title) {
-          return record.exam.title;
+        if (record.paper_snapshot?.exam?.title) {
+          return record.paper_snapshot.exam.title;
         }
         const examId = record.exam_id || record.examId || record.exam;
         return getExamName(examId, record);
@@ -424,7 +424,7 @@ function ExamRecords() {
           return org ? (org.display_name || org.name) : (value || '-');
         },
         exam: (value, record) => {
-          if (record.exam && record.exam.title) return record.exam.title;
+          if (record.paper_snapshot?.exam?.title) return record.paper_snapshot.exam.title;
           const examId = record.exam_id || record.examId || record.exam;
           return getExamName(examId, record);
         },
@@ -576,11 +576,11 @@ function ExamRecords() {
                 </Descriptions.Item>
                 <Descriptions.Item label="考试">
                   {(() => {
-                    // 优先使用记录中直接返回的exam对象
-                    if (viewingRecord.exam && viewingRecord.exam.title) {
-                      return viewingRecord.exam.title;
+                    // 优先使用 paper_snapshot.exam
+                    if (viewingRecord.paper_snapshot?.exam?.title) {
+                      return viewingRecord.paper_snapshot.exam.title;
                     }
-                    // 如果没有exam对象，尝试通过exam_id查找（兼容处理）
+                    // 如果没有 paper_snapshot，尝试通过 exam_id 查找
                     const examId = viewingRecord.exam_id || viewingRecord.examId || viewingRecord.exam;
                     return getExamName(examId, viewingRecord);
                   })()}

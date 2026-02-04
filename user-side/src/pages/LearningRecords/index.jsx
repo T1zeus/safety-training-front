@@ -42,7 +42,6 @@ function LearningRecords() {
     course_title: null, // 课程标题(模糊查询)
     chapter_title: null, // 章节标题(模糊查询)
     lesson_title: null, // 课时标题(模糊查询)
-    status: null, // 状态筛选
   });
 
   // 初始加载和筛选变化时加载
@@ -129,7 +128,6 @@ function LearningRecords() {
       course_title: values.course_title?.trim() || null,
       chapter_title: values.chapter_title?.trim() || null,
       lesson_title: values.lesson_title?.trim() || null,
-      status: values.status || null,
     };
     setFilters(newFilters);
     setPagination(prev => ({ ...prev, current: 1 }));
@@ -143,7 +141,6 @@ function LearningRecords() {
       course_title: null,
       chapter_title: null,
       lesson_title: null,
-      status: null,
     };
     setFilters(clearedFilters);
     setPagination(prev => ({ ...prev, current: 1 }));
@@ -177,21 +174,6 @@ function LearningRecords() {
       const response = await learningRecordService.getLearningRecordList(params);
 
       const allRecords = extractDataList(response);
-
-      // 前端状态筛选
-      let filteredData = allRecords;
-      if (filters.status) {
-        filteredData = allRecords.filter(record => {
-          if (filters.status === 'completed') {
-            return record.completed_at;
-          } else if (filters.status === 'learning') {
-            return record.heartbeat_at && !record.completed_at;
-          } else if (filters.status === 'started') {
-            return record.started_at && !record.heartbeat_at && !record.completed_at;
-          }
-          return true;
-        });
-      }
 
       const customRenderers = {
         user_name: (value, record) => getUserName(record),
@@ -236,7 +218,7 @@ function LearningRecords() {
           return formatDateTime(value);
         },
       };
-      exportToCSV(filteredData, columns, '学习记录', customRenderers);
+      exportToCSV(allRecords, columns, '学习记录', customRenderers);
     } catch (error) {
       message.error(error.message || '导出失败');
     } finally {
@@ -397,17 +379,6 @@ function LearningRecords() {
                   style={{ width: 200 }}
                   onPressEnter={() => form.submit()}
                 />
-              </Form.Item>
-              <Form.Item name="status" label="状态">
-                <Select 
-                  placeholder="全部状态" 
-                  allowClear
-                  style={{ width: 120 }}
-                >
-                  <Option value="completed">已完成</Option>
-                  <Option value="learning">学习中</Option>
-                  <Option value="started">已开始</Option>
-                </Select>
               </Form.Item>
               <Form.Item>
                 <Space>

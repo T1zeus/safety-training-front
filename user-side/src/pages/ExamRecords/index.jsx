@@ -83,6 +83,10 @@ function ExamRecords() {
       if (activeFilters.exam_title && activeFilters.exam_title.trim()) {
         params.exam_title = activeFilters.exam_title.trim();
       }
+      // 状态筛选：0 是有效值，需要明确判断
+      if (activeFilters.status !== null && activeFilters.status !== undefined && activeFilters.status !== '') {
+        params.status = activeFilters.status;
+      }
 
       const response = await examRecordService.getExamRecordList(params);
 
@@ -90,21 +94,8 @@ function ExamRecords() {
       let responseData = extractDataList(response);
       const pageInfo = extractPageInfo(response);
       let total = pageInfo.total;
-      
-      // 前端状态筛选（如果后端不支持状态筛选）
-      let filteredData = responseData;
-      if (activeFilters.status !== null && activeFilters.status !== undefined && activeFilters.status !== '') {
-        filteredData = responseData.filter(record => {
-          const recordStatus = record.status;
-          // status: 0=进行中, 1=已提交, 2=已批阅
-          return recordStatus === activeFilters.status || 
-                 (typeof recordStatus === 'string' && String(recordStatus) === String(activeFilters.status));
-        });
-        // 如果进行了前端筛选，需要重新计算总数
-        total = filteredData.length;
-      }
-      
-      setRecords(filteredData);
+
+      setRecords(responseData);
       setPagination({
         current: page,
         pageSize,
@@ -163,24 +154,20 @@ function ExamRecords() {
       if (filters.exam_title && filters.exam_title.trim()) {
         params.exam_title = filters.exam_title.trim();
       }
+      // 状态筛选：0 是有效值，需要明确判断
+      if (filters.status !== null && filters.status !== undefined && filters.status !== '') {
+        params.status = filters.status;
+      }
 
       const response = await examRecordService.getExamRecordList(params);
 
       let allRecords = extractDataList(response);
 
-      // 前端状态筛选
-      let filteredData = allRecords;
-      if (filters.status !== null && filters.status !== undefined && filters.status !== '') {
-        filteredData = allRecords.filter(record => {
-          return String(record.status) === String(filters.status);
-        });
-      }
-
       const customRenderers = {
         user_name: (value, record) => getUserName(record),
         exam: (value, record) => {
-          if (record.exam && record.exam.title) {
-            return record.exam.title;
+          if (record.paper_snapshot?.exam?.title) {
+            return record.paper_snapshot.exam.title;
           }
           const examId = record.exam_id || record.examId || record.exam;
           return examId || '-';
@@ -195,7 +182,7 @@ function ExamRecords() {
         started_at: (value) => formatDateTime(value),
         submitted_at: (value) => formatDateTime(value),
       };
-      exportToCSV(filteredData, columns, '考试记录', customRenderers);
+      exportToCSV(allRecords, columns, '考试记录', customRenderers);
     } catch (error) {
       message.error(error.message || '导出失败');
     } finally {
@@ -234,11 +221,11 @@ function ExamRecords() {
       width: 200,
       ellipsis: true,
       render: (_, record) => {
-        // 优先使用记录中直接返回的exam对象
-        if (record.exam && record.exam.title) {
-          return record.exam.title;
+        // 使用 paper_snapshot.exam
+        if (record.paper_snapshot?.exam?.title) {
+          return record.paper_snapshot.exam.title;
         }
-        // 如果没有exam对象，尝试通过exam_id查找（兼容处理）
+        // 兼容处理：如果没有paper_snapshot，尝试通过exam_id查找
         const examId = record.exam_id || record.examId || record.exam;
         return examId || '-';
       },

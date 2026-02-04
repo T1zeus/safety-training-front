@@ -34,3 +34,17 @@ build
 .env.development.local
 .env.test.local
 .env.production.local
+
+# Claude Code 本地配置
+.claude/settings.local.json
+
+# 后端文档
+user-side/back.md
+admin-side/back.md
+
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+*.log
