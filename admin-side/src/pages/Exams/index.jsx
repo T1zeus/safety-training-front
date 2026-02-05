@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react';
-import { 
-  Table, 
-  Button, 
-  Modal, 
-  Form, 
-  Input, 
+import {
+  Table,
+  Button,
+  Modal,
+  Form,
+  Input,
   Select,
   InputNumber,
   Switch,
-  message, 
-  Space, 
+  message,
+  Space,
   Popconfirm,
   Spin,
   Card,
@@ -19,9 +19,9 @@ import {
   Radio,
   DatePicker,
 } from 'antd';
-import { 
-  PlusOutlined, 
-  EditOutlined, 
+import {
+  PlusOutlined,
+  EditOutlined,
   DeleteOutlined,
   EyeOutlined,
   SettingOutlined,
@@ -47,10 +47,17 @@ function Exams() {
   const [lessons, setLessons] = useState([]);
   const [questions, setQuestions] = useState([]);
   const [examQuestions, setExamQuestions] = useState({}); // { examId: [examQuestions] }
-  
+
   const [loading, setLoading] = useState(false);
   const [questionLoading, setQuestionLoading] = useState(false);
-  
+
+  // 搜索相关状态
+  const [searchForm] = Form.useForm();
+  const [filters, setFilters] = useState({
+    title: null,      // 考试标题
+    related_title: null, // 关联对象标题（课程/章节/课时）
+  });
+
   // 题目筛选相关状态
   const [questionTypeFilter, setQuestionTypeFilter] = useState(null);
   const [questionTagFilter, setQuestionTagFilter] = useState([]);
@@ -317,56 +324,141 @@ function Exams() {
     }
   };
 
-  const loadExams = async (page = 1, pageSize = 10) => {
+  const loadExams = async (page = 1, pageSize = 10, customFilters = null) => {
     setLoading(true);
     try {
-      const response = await examService.getExamList({
-        page,
-        page_size: pageSize,
-        sort: '-created_at',
-      });
-      
+      // 使用传入的筛选条件，否则使用当前 filters
+      const activeFilters = customFilters || filters;
+
       let responseData = [];
       let total = 0;
-      
-      if (Array.isArray(response.data)) {
-        responseData = response.data;
-        total = response.data.length;
-      } else if (response.data && typeof response.data === 'object') {
-        // 支持多种后端数据结构
-        // 1. {rows: [...], page_info: {total: ...}}
-        // 2. {data: [...], total: ...}
-        // 3. {items: [...], total: ...}
-        responseData = response.data.rows || response.data.data || response.data.items || [];
-        
-        // 从 page_info 或直接获取总数
-        if (response.data.page_info && response.data.page_info.total !== undefined) {
-          total = response.data.page_info.total;
-        } else {
-          total = response.data.total || responseData.length || 0;
+
+      // 如果有关联对象标题搜索，需要分三次请求（课程、章节、课时）
+      if (activeFilters.related_title && activeFilters.related_title.trim()) {
+        const searchTerm = activeFilters.related_title.trim();
+
+        // 构建基础参数
+        const baseParams = {
+          page,
+          page_size: pageSize,
+          sort: '-created_at',
+        };
+
+        // 添加考试标题搜索
+        if (activeFilters.title && activeFilters.title.trim()) {
+          baseParams.title = activeFilters.title.trim();
+        }
+
+        // 同时发起三个请求
+        const [courseRes, chapterRes, lessonRes] = await Promise.allSettled([
+          examService.getExamList({ ...baseParams, course_title: searchTerm }),
+          examService.getExamList({ ...baseParams, chapter_title: searchTerm }),
+          examService.getExamList({ ...baseParams, lesson_title: searchTerm }),
+        ]);
+
+        // 收集所有结果
+        const examMap = new Map(); // 用于去重
+
+        const processResponse = (res) => {
+          if (res.status === 'fulfilled' && res.value) {
+            let data = [];
+            if (Array.isArray(res.value.data)) {
+              data = res.value.data;
+            } else if (res.value.data && typeof res.value.data === 'object') {
+              data = res.value.data.rows || res.value.data.data || res.value.data.items || [];
+            }
+            // 去重并添加到结果中
+            data.forEach(exam => {
+              if (!examMap.has(exam.id)) {
+                examMap.set(exam.id, exam);
+              }
+            });
+          }
+        };
+
+        processResponse(courseRes);
+        processResponse(chapterRes);
+        processResponse(lessonRes);
+
+        // 转换为数组并手动分页
+        const allExams = Array.from(examMap.values());
+        total = allExams.length;
+        const startIndex = (page - 1) * pageSize;
+        responseData = allExams.slice(startIndex, startIndex + pageSize);
+      } else {
+        // 正常的单次请求
+        const params = {
+          page,
+          page_size: pageSize,
+          sort: '-created_at',
+        };
+
+        // 添加搜索参数
+        if (activeFilters.title && activeFilters.title.trim()) {
+          params.title = activeFilters.title.trim();
+        }
+
+        const response = await examService.getExamList(params);
+
+        if (Array.isArray(response.data)) {
+          responseData = response.data;
+          total = response.data.length;
+        } else if (response.data && typeof response.data === 'object') {
+          // 支持多种后端数据结构
+          // 1. {rows: [...], page_info: {total: ...}}
+          // 2. {data: [...], total: ...}
+          // 3. {items: [...], total: ...}
+          responseData = response.data.rows || response.data.data || response.data.items || [];
+
+          // 从 page_info 或直接获取总数
+          if (response.data.page_info && response.data.page_info.total !== undefined) {
+            total = response.data.page_info.total;
+          } else {
+            total = response.data.total || responseData.length || 0;
+          }
         }
       }
-      
+
       // 先映射基本数据
       // 注意：使用 ?? 而不是 ||，因为 0 是有效值（表示不限制）
-      // 后端已经返回了 related_object 字段，直接使用，不需要再通过 id 去查找
-      const examsData = responseData.map(exam => ({
-        id: exam.id,
-        title: exam.title,
-        description: exam.description || '-',
-        totalScore: exam.total_score ?? 100,
-        passScore: exam.pass_score ?? 60,
-        durationMinutes: exam.duration_minutes !== undefined && exam.duration_minutes !== null ? exam.duration_minutes : 60,
-        maxAttempts: exam.max_attempts !== undefined && exam.max_attempts !== null ? exam.max_attempts : 1,
-        isQuestionRandom: exam.is_question_random ?? false,
-        isOptionRandom: exam.is_option_random ?? false,
-        relatedType: exam.related_type,
-        relatedId: exam.related_id,
-        // 直接使用后端返回的 related_object.title，如果没有则使用 related_id 作为后备
-        relatedName: exam.related_object?.title || exam.related_id || '-',
-        publishedAt: exam.published_at || null, // 发布时间
-        createTime: exam.created_at || exam.create_time || '-',
-      }));
+      // 根据后端返回的 course、chapter、lesson 对象来显示关联对象的类型和标题
+      const examsData = responseData.map(exam => {
+        let relatedObject = null;
+        const relatedType = exam.related_type;
+
+        // 根据关联类型获取对应的关联对象
+        if (relatedType === 'course' && exam.course) {
+          relatedObject = exam.course;
+        } else if (relatedType === 'chapter' && exam.chapter) {
+          relatedObject = exam.chapter;
+        } else if (relatedType === 'lesson' && exam.lesson) {
+          relatedObject = exam.lesson;
+        }
+
+        return {
+          id: exam.id,
+          title: exam.title,
+          description: exam.description || '-',
+          totalScore: exam.total_score ?? 100,
+          passScore: exam.pass_score ?? 60,
+          durationMinutes: exam.duration_minutes !== undefined && exam.duration_minutes !== null ? exam.duration_minutes : 60,
+          maxAttempts: exam.max_attempts !== undefined && exam.max_attempts !== null ? exam.max_attempts : 1,
+          isQuestionRandom: exam.is_question_random ?? false,
+          isOptionRandom: exam.is_option_random ?? false,
+          relatedType: exam.related_type,
+          relatedId: exam.related_id,
+          // 保存完整的关联对象信息
+          relatedObject: relatedObject,
+          // 关联对象显示：类型 + title
+          relatedName: relatedObject?.title || exam.related_object?.title || exam.related_id || '-',
+          // 同时保存 course、chapter、lesson 对象（如果有）
+          course: exam.course,
+          chapter: exam.chapter,
+          lesson: exam.lesson,
+          publishedAt: exam.published_at || null, // 发布时间
+          createTime: exam.created_at || exam.create_time || '-',
+        };
+      });
 
       setExams(examsData);
       setPagination({
@@ -405,27 +497,110 @@ function Exams() {
     }, 0);
   };
 
-  const handleEdit = (record) => {
+  const handleEdit = async (record) => {
     setEditingExam(record);
-    // 先打开 Modal，等 Form 挂载后再设置值
+    // 先打开 Modal
     setModalVisible(true);
 
-    // 使用 setTimeout 确保 Modal 和 Form 已经挂载到 DOM
-    setTimeout(() => {
-      form.setFieldsValue({
-        title: record.title,
-        description: record.description,
-        total_score: record.totalScore,
-        pass_score: record.passScore,
-        duration_minutes: record.durationMinutes,
-        max_attempts: record.maxAttempts,
-        is_question_random: record.isQuestionRandom,
-        is_option_random: record.isOptionRandom,
-        related_type: record.relatedType,
-        related_id: record.relatedId,
-        published_at: record.publishedAt ? dayjs(record.publishedAt) : null,
-      });
-    }, 0);
+    // 先获取考试详情以获取完整的关联信息
+    let examDetail = record;
+    let courseId = null;
+    let chapterId = null;
+
+    try {
+      const detailResponse = await examService.getExamDetail(record.id);
+      if (detailResponse.data) {
+        examDetail = {
+          ...record,
+          ...detailResponse.data,
+        };
+
+        // 从 related_object 中获取 course_id 和 chapter_id
+        const relatedObj = detailResponse.data.related_object;
+        if (relatedObj) {
+          if (relatedObj.course_id) {
+            courseId = relatedObj.course_id;
+          }
+          if (relatedObj.chapter_id) {
+            chapterId = relatedObj.chapter_id;
+          }
+        }
+      }
+    } catch (error) {
+      console.error('获取考试详情失败:', error);
+    }
+
+    // 如果没有获取到 course_id，尝试通过额外的 API 调用获取
+    if (examDetail.related_type === 'chapter' && !courseId && examDetail.related_id) {
+      try {
+        const chapterDetail = await chapterService.getChapterDetail(examDetail.related_id);
+        if (chapterDetail.data?.course_id) {
+          courseId = chapterDetail.data.course_id;
+        }
+      } catch (error) {
+        console.error('获取章节详情失败:', error);
+      }
+    } else if (examDetail.related_type === 'lesson' && examDetail.related_id) {
+      if (!courseId || !chapterId) {
+        try {
+          const lessonDetail = await lessonService.getLessonDetail(examDetail.related_id);
+          if (lessonDetail.data) {
+            if (!courseId && lessonDetail.data.course_id) {
+              courseId = lessonDetail.data.course_id;
+            }
+            if (!chapterId && lessonDetail.data.chapter_id) {
+              chapterId = lessonDetail.data.chapter_id;
+            }
+          }
+        } catch (error) {
+          console.error('获取课时详情失败:', error);
+        }
+      }
+    }
+
+    // 如果关联类型是 chapter 或 lesson，需要加载对应的章节数据/课时数据
+    if (examDetail.related_type === 'chapter' && courseId) {
+      await loadChapters(courseId);
+    } else if (examDetail.related_type === 'lesson' && courseId) {
+      await loadChapters(courseId);
+      // 如果有 chapterId，加载课时数据
+      if (chapterId) {
+        await loadLessons(chapterId);
+      }
+    }
+
+    // 使用 requestAnimationFrame 确保 DOM 更新和 Form 挂载完成
+    requestAnimationFrame(() => {
+      const formValues = {
+        title: examDetail.title || record.title,
+        description: examDetail.description || record.description,
+        total_score: examDetail.total_score ?? record.totalScore ?? 100,
+        pass_score: examDetail.pass_score ?? record.passScore ?? 60,
+        duration_minutes: examDetail.duration_minutes !== undefined && examDetail.duration_minutes !== null
+          ? examDetail.duration_minutes
+          : record.durationMinutes ?? 60,
+        max_attempts: examDetail.max_attempts !== undefined && examDetail.max_attempts !== null
+          ? examDetail.max_attempts
+          : record.maxAttempts ?? 1,
+        is_question_random: examDetail.is_question_random ?? record.isQuestionRandom ?? false,
+        is_option_random: examDetail.is_option_random ?? record.isOptionRandom ?? false,
+        related_type: examDetail.related_type || record.relatedType,
+        related_id: examDetail.related_id || record.relatedId,
+        published_at: examDetail.published_at ? dayjs(examDetail.published_at) : null,
+      };
+
+      // 如果关联类型是 chapter 或 lesson，需要设置 course_id 和 chapter_id
+      if (examDetail.related_type === 'chapter' && courseId) {
+        formValues.course_id = courseId;
+      } else if (examDetail.related_type === 'lesson' && courseId) {
+        formValues.course_id = courseId;
+        if (chapterId) {
+          formValues.chapter_id = chapterId;
+        }
+      }
+
+      form.setFieldsValue(formValues);
+    });
   };
 
   const handleDelete = async (id) => {
@@ -443,18 +618,37 @@ function Exams() {
   const handleViewDetail = async (record) => {
     setViewingExam(record);
     setDetailModalVisible(true);
-    
+
     try {
       const examDetail = await examService.getExamDetail(record.id);
+      const detailData = examDetail.data || {};
+
+      // 构建关联对象信息
+      let relatedObject = record.relatedObject;
+      const relatedType = detailData.related_type || record.relatedType;
+
+      // 如果详情中有更完整的关联对象信息，使用详情中的
+      if (relatedType === 'course' && detailData.course) {
+        relatedObject = detailData.course;
+      } else if (relatedType === 'chapter' && detailData.chapter) {
+        relatedObject = detailData.chapter;
+      } else if (relatedType === 'lesson' && detailData.lesson) {
+        relatedObject = detailData.lesson;
+      }
+
       const examData = {
         ...record,
-        ...examDetail.data,
-        relatedType: examDetail.data?.related_type || record.relatedType,
-        relatedId: examDetail.data?.related_id || record.relatedId,
-        // 直接使用后端返回的 related_object.title，如果没有则使用 related_id 作为后备
-        relatedName: examDetail.data?.related_object?.title || examDetail.data?.related_id || record.relatedName || record.relatedId || '-',
+        ...detailData,
+        relatedType: relatedType,
+        relatedId: detailData.related_id || record.relatedId,
+        relatedObject: relatedObject,
+        relatedName: relatedObject?.title || detailData.related_object?.title || record.relatedName || '-',
+        // 保存完整的关联对象
+        course: detailData.course || record.course,
+        chapter: detailData.chapter || record.chapter,
+        lesson: detailData.lesson || record.lesson,
       };
-      
+
       setViewingExam(examData);
       await loadExamQuestions(record.id);
     } catch {
@@ -739,24 +933,67 @@ function Exams() {
   };
 
   const handleRelatedTypeChange = (relatedType) => {
-    form.setFieldsValue({ related_id: undefined });
-    if (relatedType === 'chapter') {
-      setChapters([]);
-    } else if (relatedType === 'lesson') {
-      setLessons([]);
-    }
+    // 清空所有关联选择
+    form.setFieldsValue({
+      course_id: undefined,
+      chapter_id: undefined,
+      related_id: undefined
+    });
+    // 清空章节和课时数据
+    setChapters([]);
+    setLessons([]);
   };
 
   const handleRelatedCourseChange = async (courseId) => {
-    if (form.getFieldValue('related_type') === 'chapter') {
+    const relatedType = form.getFieldValue('related_type');
+    // 清空之前选择的关联项
+    form.setFieldsValue({ related_id: undefined, chapter_id: undefined });
+    // 根据关联类型加载数据
+    if (relatedType === 'chapter') {
       await loadChapters(courseId);
+    } else if (relatedType === 'lesson') {
+      await loadChapters(courseId);
+      setLessons([]); // 清空课时数据
     }
   };
 
   const handleRelatedChapterChange = async (chapterId) => {
     if (form.getFieldValue('related_type') === 'lesson') {
+      // 清空之前选择的课时
+      form.setFieldsValue({ related_id: undefined });
       await loadLessons(chapterId);
     }
+  };
+
+  // 筛选条件变化处理
+  const handleFilterChange = (key, value) => {
+    const newFilters = {
+      ...filters,
+      [key]: value,
+    };
+    setFilters(newFilters);
+    setPagination(prev => ({ ...prev, current: 1 }));
+    // 传递新的筛选值给 loadExams，确保使用最新的筛选条件
+    loadExams(1, pagination.pageSize, newFilters);
+  };
+
+  // 清除筛选
+  const handleClearFilters = () => {
+    const clearedFilters = {
+      title: null,
+      related_title: null,
+    };
+    setFilters(clearedFilters);
+    searchForm.resetFields();
+    setPagination(prev => ({ ...prev, current: 1 }));
+    // 传递清除后的筛选值给 loadExams
+    loadExams(1, pagination.pageSize, clearedFilters);
+  };
+
+  // 输入框变化处理（将空字符串转为 null）
+  const handleInputChange = (key, e) => {
+    const value = e.target.value;
+    handleFilterChange(key, value || null);
   };
 
   const getQuestionTypeName = (type) => {
@@ -769,15 +1006,16 @@ function Exams() {
   };
 
   const getRelatedName = (exam) => {
-    if (!exam.relatedType || !exam.relatedId) return '-';
+    if (!exam.relatedType) return '-';
     const typeMap = {
       course: '课程',
       chapter: '章节',
       lesson: '课时',
     };
-    // 如果有名称，显示名称；否则显示ID
-    const name = exam.relatedName || exam.relatedId;
-    return `${typeMap[exam.relatedType]}: ${name}`;
+    const typeName = typeMap[exam.relatedType] || exam.relatedType;
+    // 使用 relatedObject.title 或 relatedName
+    const name = exam.relatedObject?.title || exam.relatedName || '-';
+    return `${typeName}: ${name}`;
   };
 
   const formatDateTime = (dateTimeStr) => {
@@ -928,6 +1166,37 @@ function Exams() {
           <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
             创建考试
           </Button>
+        </div>
+
+        {/* 筛选区域 */}
+        <div className="filter-section" style={{ marginBottom: 16 }}>
+          <Form form={searchForm} layout="inline">
+            <Space wrap size={[0, 16]}>
+              <Form.Item label="考试标题">
+                <Input
+                  placeholder="搜索考试标题"
+                  style={{ width: 200 }}
+                  value={filters.title}
+                  onChange={(e) => handleInputChange('title', e)}
+                  allowClear
+                />
+              </Form.Item>
+              <Form.Item label="关联对象标题">
+                <Input
+                  placeholder="搜索课程/章节/课时标题"
+                  style={{ width: 220 }}
+                  value={filters.related_title}
+                  onChange={(e) => handleInputChange('related_title', e)}
+                  allowClear
+                />
+              </Form.Item>
+              <Form.Item>
+                <Button onClick={handleClearFilters}>
+                  清除筛选
+                </Button>
+              </Form.Item>
+            </Space>
+          </Form>
         </div>
 
         <Table

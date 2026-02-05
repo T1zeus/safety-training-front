@@ -82,7 +82,7 @@ function LearningRecords() {
       
       // 添加筛选条件
       if (activeFilters.user && activeFilters.user.trim()) {
-        params.user = activeFilters.user.trim();
+        params.user_display_name = activeFilters.user.trim();
       }
       if (activeFilters.course_title && activeFilters.course_title.trim()) {
         params.course_title = activeFilters.course_title.trim();
@@ -159,7 +159,7 @@ function LearningRecords() {
 
       // 添加当前筛选条件
       if (filters.user && filters.user.trim()) {
-        params.user = filters.user.trim();
+        params.user_display_name = filters.user.trim();
       }
       if (filters.course_title && filters.course_title.trim()) {
         params.course_title = filters.course_title.trim();

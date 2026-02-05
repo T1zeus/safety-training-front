@@ -17,6 +17,7 @@ import './index.less';
 import LogoImg from '/vite.svg';
 import AvatarImg from '/avatar.png';
 import { authService } from '../../services/auth';
+import { getUserInfo } from '../../utils/authHelpers';
 
 const { Header, Content, Footer, Sider } = Layout;
 
@@ -38,16 +39,8 @@ function AdminLayout({ children }) {
 
   // 注意：登录检查由 ProtectedRoute 组件处理，这里不需要再次检查
 
-  // 安全解析用户信息
-  const userInfo = (() => {
-    try {
-      const userInfoStr = localStorage.getItem('user_info');
-      return userInfoStr ? JSON.parse(userInfoStr) : { name: '管理员' };
-    } catch (error) {
-      console.error('解析用户信息失败:', error);
-      return { name: '管理员' };
-    }
-  })();
+  // 使用工具函数获取用户信息
+  const userInfo = getUserInfo();
 
   const handleMenuClick = ({ key }) => {
     navigate(key);
@@ -143,7 +136,7 @@ function AdminLayout({ children }) {
                 alt="avatar" 
                 className="user-avatar"
               />
-              <span className="user-name">{userInfo.name || '管理员'}</span>
+              <span className="user-name">{userInfo.display_name || userInfo.name || '管理员'}</span>
               <DownOutlined className="user-dropdown-icon" />
             </div>
           </Dropdown>

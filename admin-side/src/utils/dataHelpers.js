@@ -123,11 +123,12 @@ export function normalizeUserData(userData) {
   }
 
   return normalizeBooleanFields({
+    ...userData,
     name: userData.name || userData.username || '',
     display_name: userData.display_name || userData.displayName || userData.name || '',
+    username: userData.username || userData.name || '',
     owner: userData.owner || '',
     id: userData.id || '',
-    ...userData,
   }, ['is_admin', 'is_active', 'is_deleted']);
 }
 
@@ -281,4 +282,82 @@ export function throttle(func, limit = 300) {
       setTimeout(() => inThrottle = false, limit);
     }
   };
+}
+
+/**
+ * 获取用户名（支持多种字段名）
+ * 优先使用 user_info.display_name（用户昵称）
+ * @param {Object} record - 数据记录
+ * @returns {string} 用户名
+ */
+export function getUserName(record) {
+  // 优先使用 user_info.display_name（API 返回的用户昵称）
+  if (record.user_info?.display_name) {
+    return record.user_info.display_name;
+  }
+  // 回退到其他字段
+  return record.user_name || record.username || record.user || record.name || record.userName || '-';
+}
+
+/**
+ * 从 API 响应中提取数据列表
+ * @param {Object} response - API 响应对象
+ * @returns {Array} 数据列表
+ */
+export function extractDataList(response) {
+  if (!response || !response.data) {
+    return [];
+  }
+  const { data } = response;
+  // 优先级：rows > data > items
+  if (Array.isArray(data.rows)) {
+    return data.rows;
+  }
+  if (Array.isArray(data.data)) {
+    return data.data;
+  }
+  if (Array.isArray(data.items)) {
+    return data.items;
+  }
+  if (data.data !== undefined) {
+    return data.data;
+  }
+  return [];
+}
+
+/**
+ * 从 API 响应中提取分页信息
+ * @param {Object} response - API 响应对象
+ * @returns {Object} 包含 total 的对象
+ */
+export function extractPageInfo(response) {
+  if (!response || !response.data) {
+    return { total: 0 };
+  }
+  const { data } = response;
+  // 优先使用 page_info.total
+  if (data.page_info?.total !== undefined) {
+    return { total: data.page_info.total };
+  }
+  // 回退到 data.total
+  if (data.total !== undefined) {
+    return { total: data.total };
+  }
+  return { total: 0 };
+}
+
+/**
+ * 格式化日期时间
+ * @param {string|Date} dateTimeStr - 日期时间字符串或对象
+ * @param {string} format - 格式字符串，默认 'YYYY-MM-DD HH:mm:ss'
+ * @returns {string} 格式化后的字符串
+ */
+export function formatDateTime(dateTimeStr, format = 'YYYY-MM-DD HH:mm:ss') {
+  if (!dateTimeStr) return '-';
+  try {
+    // 动态导入 dayjs
+    return require('dayjs')(dateTimeStr).format(format);
+  } catch {
+    return dateTimeStr;
+  }
 }

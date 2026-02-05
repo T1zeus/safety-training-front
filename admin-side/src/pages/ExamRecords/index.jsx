@@ -26,6 +26,7 @@ import { examRecordService } from '../../services/examRecord';
 import { examService } from '../../services/exam';
 import { organizationService } from '../../services/organization';
 import { exportToCSV } from '../../utils/csvExport';
+import { getUserName } from '../../utils/dataHelpers';
 
 const { Option } = Select;
 
@@ -59,11 +60,6 @@ const getStatusColor = (status) => {
   return colorMap[status] || 'default';
 };
 
-// 工具函数：获取用户名
-const getUserName = (record) => {
-  const userName = record.user_name || record.username || record.user || record.name || record.userName;
-  return userName && String(userName).trim() ? String(userName).trim() : '-';
-};
 
 // 工具函数：提取响应数据
 const extractResponseData = (response) => {
@@ -141,7 +137,7 @@ function ExamRecords() {
         params.exam_id = activeFilters.exam_id;
       }
       if (activeFilters.user_name) {
-        params.user_name = activeFilters.user_name;
+        params.user_display_name = activeFilters.user_name;
       }
       if (activeFilters.owner) {
         params.owner = activeFilters.owner;
@@ -408,7 +404,7 @@ function ExamRecords() {
       };
 
       if (filters.exam_id) params.exam_id = filters.exam_id;
-      if (filters.user_name) params.user_name = filters.user_name;
+      if (filters.user_name) params.user_display_name = filters.user_name;
       if (filters.owner) params.owner = filters.owner;
       if (filters.status !== null && filters.status !== undefined && filters.status !== '') {
         params.status = filters.status;

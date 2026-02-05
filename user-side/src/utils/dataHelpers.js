@@ -79,10 +79,16 @@ export const extractData = (response) => {
 
 /**
  * 获取用户名（支持多种字段名）
+ * 优先使用 user_info.display_name（用户昵称）
  * @param {Object} record - 数据记录
  * @returns {string} 用户名
  */
 export const getUserName = (record) => {
+  // 优先使用 user_info.display_name（API 返回的用户昵称）
+  if (record.user_info?.display_name) {
+    return record.user_info.display_name;
+  }
+  // 回退到其他字段
   return record.user_name || record.username || record.user || record.name || record.userName || '-';
 };
 

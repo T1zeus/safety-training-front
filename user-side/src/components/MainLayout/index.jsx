@@ -202,7 +202,7 @@ function MainLayout({ children }) {
                   alt="avatar" 
                   className="user-avatar"
                 />
-                <span className="user-name">{userInfo.name || '用户'}</span>
+                <span className="user-name">{userInfo.display_name || userInfo.name || '用户'}</span>
                 <DownOutlined className="user-dropdown-icon" />
               </div>
             </Dropdown>

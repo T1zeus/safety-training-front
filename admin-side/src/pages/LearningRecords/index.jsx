@@ -21,6 +21,7 @@ import dayjs from 'dayjs';
 import './index.less';
 import { learningRecordService } from '../../services/learningRecord';
 import { exportToCSV } from '../../utils/csvExport';
+import { getUserName } from '../../utils/dataHelpers';
 
 const { Option } = Select;
 
@@ -60,7 +61,7 @@ function LearningRecords() {
 
       // 只添加非空的筛选条件
       if (activeFilters.user && activeFilters.user.trim()) {
-        params.user = activeFilters.user.trim();
+        params.user_display_name = activeFilters.user.trim();
       }
       if (activeFilters.course_title && activeFilters.course_title.trim()) {
         params.course_title = activeFilters.course_title.trim();
@@ -155,7 +156,7 @@ function LearningRecords() {
       
       // 添加当前筛选条件
       if (filters.user && filters.user.trim()) {
-        params.user = filters.user.trim();
+        params.user_display_name = filters.user.trim();
       }
       if (filters.course_title && filters.course_title.trim()) {
         params.course_title = filters.course_title.trim();
@@ -177,11 +178,7 @@ function LearningRecords() {
       }
 
       const customRenderers = {
-        user_name: (value, record) => {
-          // 尝试多种可能的字段名
-          const userName = record.user_name || record.username || record.user || record.name || record.userName;
-          return userName && String(userName).trim() ? String(userName).trim() : '-';
-        },
+        user_name: (value, record) => getUserName(record),
         course_name: (value, record) => {
           // 直接使用返回数据中的 course 对象
           if (record.course) {
@@ -288,12 +285,7 @@ function LearningRecords() {
       title: '用户名',
       key: 'user_name',
       width: 120,
-      render: (_, record) => {
-        // 尝试多种可能的字段名
-        const userName = record.user_name || record.username || record.user || record.name || record.userName;
-        // 如果 user_name 为空或未定义，显示 '-'
-        return userName && String(userName).trim() ? String(userName).trim() : '-';
-      },
+      render: (_, record) => getUserName(record),
     },
     {
       title: '所属组织',

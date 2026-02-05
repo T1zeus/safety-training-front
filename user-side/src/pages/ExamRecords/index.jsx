@@ -69,6 +69,7 @@ function ExamRecords() {
       const params = {
         page,
         page_size: pageSize,
+        sort: '-created_at', // 按创建时间降序，最新的在前
       };
 
       // 只有企业管理员才传递 owner 参数，系统管理员不传 owner 以显示全部记录
@@ -78,7 +79,7 @@ function ExamRecords() {
       
       // 添加筛选条件
       if (activeFilters.user && activeFilters.user.trim()) {
-        params.user = activeFilters.user.trim();
+        params.user_display_name = activeFilters.user.trim();
       }
       if (activeFilters.exam_title && activeFilters.exam_title.trim()) {
         params.exam_title = activeFilters.exam_title.trim();
@@ -149,7 +150,7 @@ function ExamRecords() {
       
       // 添加当前筛选条件
       if (filters.user && filters.user.trim()) {
-        params.user = filters.user.trim();
+        params.user_display_name = filters.user.trim();
       }
       if (filters.exam_title && filters.exam_title.trim()) {
         params.exam_title = filters.exam_title.trim();

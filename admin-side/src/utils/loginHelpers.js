@@ -119,11 +119,16 @@ export async function fetchFullUserInfo(owner, username) {
   }
 
   return normalizeUserData({
+    ...response.data,
     name: response.data.name || username,
     display_name: response.data.display_name || response.data.name || username,
+    username: response.data.name || username,
     owner: response.data.owner || owner,
+    is_admin: response.data.is_admin === true ||
+             response.data.is_admin === 1 ||
+             response.data.is_admin === 'true' ||
+             response.data.is_admin === '1',
     id: response.data.id,
-    ...response.data,
   });
 }
 
@@ -180,6 +185,7 @@ export async function processUserInfoFromToken(tokenData) {
     // 无法获取用户名，返回默认信息
     return {
       name: '管理员',
+      display_name: '管理员',
       is_admin: false,
     };
   }
@@ -201,8 +207,10 @@ export async function processUserInfoFromToken(tokenData) {
  * @returns {Object} 后备用户信息
  */
 function createFallbackUserInfo(username, owner) {
+  const name = username || '管理员';
   return {
-    name: username || '管理员',
+    name: name,
+    display_name: name,
     owner: owner || undefined,
     is_admin: false,
   };
@@ -221,7 +229,11 @@ export function handleSpecialErrorCase(err, navigate, location) {
     try {
       const userInfo = err.data.user_info
         ? normalizeUserData(err.data.user_info)
-        : { name: '管理员', is_admin: false };
+        : {
+            name: '管理员',
+            display_name: '管理员',
+            is_admin: false
+          };
 
       saveUserSession(err.data, userInfo);
 

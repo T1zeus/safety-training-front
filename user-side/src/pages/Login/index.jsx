@@ -207,7 +207,7 @@ function Login() {
                        err.data.user_info.is_admin === '1',
             });
           } else {
-            authService.saveUserInfo({ name: '用户', is_admin: false });
+            authService.saveUserInfo({ name: '用户', display_name: '用户', is_admin: false });
           }
           message.success('登录成功');
           window.history.replaceState({}, '', '/login');
