@@ -7,6 +7,7 @@ import {
   LogoutOutlined,
   DownOutlined,
   MenuOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';
 import { Layout, Menu, Dropdown, Modal, message, Button } from 'antd';
 
@@ -61,6 +62,12 @@ function MainLayout({ children }) {
 
   // 用户下拉菜单
   const userMenuItems = [
+    // 仅管理员显示"管理后台"入口
+    ...(userIsAdmin ? [{
+      key: 'admin',
+      icon: <SettingOutlined />,
+      label: '管理后台',
+    }] : []),
     {
       key: 'logout',
       icon: <LogoutOutlined />,
@@ -72,6 +79,8 @@ function MainLayout({ children }) {
   const handleUserMenuClick = ({ key }) => {
     if (key === 'logout') {
       handleLogout();
+    } else if (key === 'admin') {
+      navigate('/admin/companies');
     }
   };
 

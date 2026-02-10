@@ -33,3 +33,10 @@ export const API = {
   TIMEOUT: 15000,
   REDIRECT_DELAY: 100,
 };
+
+// 错误消息
+export const ERROR_MESSAGES = {
+  UNKNOWN_ERROR: '操作失败，请稍后重试',
+  NETWORK_ERROR: '网络连接失败，请检查网络设置',
+  TIMEOUT_ERROR: '请求超时，请稍后重试',
+};

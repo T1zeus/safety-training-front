@@ -14,38 +14,44 @@ import UserManagement from './pages/UserManagement';
 import LearningRecords from './pages/LearningRecords';
 import ExamRecords from './pages/ExamRecords';
 
+// 管理后台
+import AdminApp from './pages/admin/AdminApp';
+
 function App() {
   return (
     <div className='App'>
       <Routes>
         {/* 登录页面 - 使用 PublicRoute，已登录用户会被重定向 */}
-        <Route 
-          path='/login' 
+        <Route
+          path='/login'
           element={
             <PublicRoute>
               <Login />
             </PublicRoute>
-          } 
+          }
         />
-        
+
         {/* 考试页面 - 需要登录保护 */}
-        <Route 
-          path='/exam/record/:recordId/taking' 
+        <Route
+          path='/exam/record/:recordId/taking'
           element={
             <ProtectedRoute>
               <ExamTaking />
             </ProtectedRoute>
-          } 
+          }
         />
-        <Route 
-          path='/exam/:courseId/taking' 
+        <Route
+          path='/exam/:courseId/taking'
           element={
             <ProtectedRoute>
               <ExamTaking />
             </ProtectedRoute>
-          } 
+          }
         />
-        
+
+        {/* 管理后台路由 */}
+        <Route path="/admin/*" element={<AdminApp />} />
+
         {/* 需要登录的主应用路由 - 使用 ProtectedRoute 保护整个 MainLayout */}
         <Route
           path='/*'
