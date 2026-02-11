@@ -106,51 +106,37 @@ export const authService = {
     /**
      * 使用 refresh_token 刷新 token
      * 注意：refresh_token 存储在 HttpOnly Cookie 中，浏览器会自动携带
-     * 但如果后端要求必须传递 refresh_token 参数，则从 localStorage 中读取（如果存在）
      * @returns {Promise} Token 响应
      */
     refreshToken: () => {
-        const requestBody = {
+        return api.post('/auth/token', {
             grant_type: 'refresh_token',
-        };
-        
-        // 如果 localStorage 中有 refresh_token，也传递到请求体中（兼容处理）
-        // 注意：HttpOnly Cookie 中的 refresh_token 优先级更高
-        const refreshTokenFromStorage = authService.getRefreshToken();
-        if (refreshTokenFromStorage) {
-            requestBody.refresh_token = refreshTokenFromStorage;
-        }
-        
-        return api.post('/auth/token', requestBody);
+        });
     },
 
     /**
      * 保存 token 到 localStorage
+     * 注意：refresh_token 存储在 HttpOnly Cookie 中，由后端处理，前端不存储
      * @param {Object} tokenData - Token 数据
      * @param {string} tokenData.access_token - 访问令牌（或 tokenData.accessToken）
-     * @param {string} tokenData.refresh_token - 刷新令牌（可选）
      * @param {number} tokenData.expires_in - 过期时间（秒）
      */
     saveToken: (tokenData) => {
         // 兼容两种字段名：access_token 和 accessToken
         const accessToken = tokenData.access_token || tokenData.accessToken;
-        const { refresh_token, expires_in } = tokenData;
-        
+        const { expires_in } = tokenData;
+
         if (accessToken) {
             localStorage.setItem('auth_token', accessToken);
         }
-        
-        if (refresh_token) {
-            localStorage.setItem('refresh_token', refresh_token);
-        }
-        
+
         // 计算过期时间戳
         // access_token 有效期 1 小时（3600秒），refresh_token 有效期 7 天（存储在 Cookie 中）
         const defaultExpiresIn = 60 * 60; // 1小时 = 3600秒
         const actualExpiresIn = expires_in || defaultExpiresIn;
         const expiresAt = Date.now() + actualExpiresIn * 1000;
         localStorage.setItem('token_expires_at', expiresAt.toString());
-        
+
         // 保存登录时间
         localStorage.setItem('login_time', Date.now().toString());
     },
@@ -161,17 +147,15 @@ export const authService = {
     clearToken: () => {
         // 清除所有 localStorage 数据
         localStorage.removeItem('auth_token');
-        localStorage.removeItem('refresh_token');
         localStorage.removeItem('token_expires_at');
         localStorage.removeItem('user_info');
         localStorage.removeItem('login_time');
         localStorage.removeItem('oauth_state');
         localStorage.removeItem('oauth_redirect_uri');
-        
+
         // 清除所有 sessionStorage 数据
         sessionStorage.removeItem('oauth_state');
         sessionStorage.removeItem('auth_token');
-        sessionStorage.removeItem('refresh_token');
         sessionStorage.removeItem('user_info');
         
         // 清除所有 cookie
@@ -222,14 +206,6 @@ export const authService = {
      */
     getToken: () => {
         return localStorage.getItem('auth_token');
-    },
-
-    /**
-     * 获取 refresh token
-     * @returns {string|null} 刷新令牌
-     */
-    getRefreshToken: () => {
-        return localStorage.getItem('refresh_token');
     },
 
     /**

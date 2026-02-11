@@ -41,9 +41,9 @@ export const COLORS = {
 };
 
 // 本地存储键名
+// 注意：refresh_token 存储在 HttpOnly Cookie 中，由后端处理，前端不存储
 export const STORAGE_KEYS = {
   AUTH_TOKEN: 'auth_token',
-  REFRESH_TOKEN: 'refresh_token',
   TOKEN_EXPIRES_AT: 'token_expires_at',
   USER_INFO: 'user_info',
   LOGIN_TIME: 'login_time',

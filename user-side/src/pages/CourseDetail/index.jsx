@@ -365,7 +365,9 @@ function CourseDetail() {
       children: (
         <div className="course-content">
           {chapters.length === 0 ? (
-            <Empty description="该课程暂无内容" />
+            <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>
+              该课程暂无章节内容
+            </div>
           ) : (
             <Collapse
               activeKey={expandedChapters}

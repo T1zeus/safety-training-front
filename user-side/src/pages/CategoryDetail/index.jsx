@@ -182,24 +182,32 @@ function CategoryDetail() {
   return (
     <div className='category-detail'>
       <div className="category-header">
-        <Button 
-          type="text" 
-          icon={<ArrowLeftOutlined />} 
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
           onClick={() => navigate('/')}
           className="back-button"
         >
           返回首页
         </Button>
-        <h1 className="category-title">{category?.name || '分类详情'}</h1>
       </div>
 
       {courses.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>
-          <Empty description="该分类下暂无课程" />
+        <div className='category-card'>
+          <div className="category-title-header">
+            <h1 className="category-title">{category?.name || '分类详情'}</h1>
+          </div>
+          <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>
+            <Empty description="该分类下暂无课程" />
+          </div>
         </div>
       ) : (
-        <div className='course-grid'>
-          {courses.map(course => {
+        <div className='category-card'>
+          <div className="category-title-header">
+            <h1 className="category-title">{category?.name || '分类详情'}</h1>
+          </div>
+          <div className='course-grid'>
+            {courses.map(course => {
             // 生成随机背景色和图标
             const colorSchemes = [
               { bg: 'linear-gradient(135deg, #FFD89B 0%, #19547B 100%)', icon: <BookOutlined /> },
@@ -210,7 +218,7 @@ function CategoryDetail() {
             ];
             const colorScheme = colorSchemes[course.id.charCodeAt(0) % colorSchemes.length];
             const hasImage = course.coverImage && course.coverImage !== 'https://gw.alipayobjects.com/zos/rmsportal/JiqGstEfoWAOHiTxclqi.png';
-            
+
             return (
               <Card
                 key={course.id}
@@ -218,9 +226,9 @@ function CategoryDetail() {
                 hoverable
                 onClick={() => handleCourseClick(course.id)}
                 cover={
-                  <div 
+                  <div
                     className="course-cover"
-                    style={{ 
+                    style={{
                       position: 'relative',
                       width: '100%',
                       height: '180px',
@@ -236,9 +244,9 @@ function CategoryDetail() {
                     draggable={false}
                     alt={course.title}
                     src={course.coverImage}
-                    style={{ 
-                      width: '100%', 
-                          height: '100%', 
+                    style={{
+                      width: '100%',
+                          height: '100%',
                           objectFit: 'cover',
                           display: 'block'
                         }}
@@ -248,7 +256,7 @@ function CategoryDetail() {
                         }}
                       />
                     ) : (
-                      <div style={{ 
+                      <div style={{
                         fontSize: '64px',
                         color: 'rgba(255, 255, 255, 0.9)',
                         display: 'flex',
@@ -267,6 +275,7 @@ function CategoryDetail() {
               </Card>
             );
           })}
+          </div>
         </div>
       )}
     </div>
