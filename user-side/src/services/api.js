@@ -4,6 +4,15 @@ import { message } from 'antd';
 import { authService } from './auth';
 import { API } from '../constants';
 
+// 创建特殊的 Token 刷新失败错误类（用于静默处理，不显示错误消息）
+class TokenRefreshError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'TokenRefreshError';
+    this._isTokenRefreshError = true;
+  }
+}
+
 // 创建 API 实例
 const api = new Request({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
@@ -186,7 +195,7 @@ const errorInterceptor = async (error) => {
               if (isResolved) return;
               if (!token) {
                 isResolved = true;
-                reject(new Error('token已失效，请重新登陆'));
+                reject(new TokenRefreshError('token已失效，请重新登录'));
                 return;
               }
 
@@ -206,7 +215,7 @@ const errorInterceptor = async (error) => {
             refreshPromise.catch(() => {
               if (!isResolved) {
                 isResolved = true;
-                reject(new Error('token已失效，请重新登陆'));
+                reject(new TokenRefreshError('token已失效，请重新登录'));
               }
             });
           });
@@ -248,7 +257,7 @@ const errorInterceptor = async (error) => {
               }
               throw new Error('刷新 token 失败');
             })
-            .catch(refreshError => {
+            .catch(() => {
               // 刷新失败，拒绝所有挂起的请求
               const failedCallbacks = [...pendingRequests];
               pendingRequests = [];
@@ -263,7 +272,8 @@ const errorInterceptor = async (error) => {
 
               authService.clearToken();
               window.location.href = '/login';
-              throw refreshError;
+              // 抛出特殊的 TokenRefreshError，后续拦截器会识别并不显示错误消息
+              throw new TokenRefreshError('token已失效，请重新登录');
             })
             .finally(() => {
               isRefreshing = false;
@@ -318,8 +328,10 @@ const errorInterceptor = async (error) => {
     // 处理业务逻辑错误或其他错误
     // 检查是否是取消的请求（AbortError），如果是则不显示错误消息
     const isAborted = error.name === 'AbortError' || error.isAborted === true;
+    // 检查是否是 token 刷新失败的错误，如果是则不显示错误消息（已经跳转登录页）
+    const isTokenRefreshError = error._isTokenRefreshError === true;
 
-    if (!isAborted && !isTokenRequest) {
+    if (!isAborted && !isTokenRequest && !isTokenRefreshError) {
       message.error(error.message);
     }
   } else {
