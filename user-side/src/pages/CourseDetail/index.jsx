@@ -368,94 +368,109 @@ function CourseDetail() {
             <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>
               该课程暂无章节内容
             </div>
-          ) : (
-            <Collapse
-              activeKey={expandedChapters}
-              onChange={(keys) => setExpandedChapters(keys)}
-              className="course-directory-collapse"
-              items={chapters
-                .map(chapter => {
-                  const chapterLessons = lessons[chapter.id] || [];
+          ) : (() => {
+            // 先构建所有有效的章节项
+            const validChapterItems = chapters
+              .map(chapter => {
+                const chapterLessons = lessons[chapter.id] || [];
 
-                  // 过滤掉没有资源的课时
-                  const validLessons = chapterLessons.filter(lesson => {
-                    const lessonResources = resources[lesson.id] || [];
-                    return lessonResources.length > 0;
-                  });
+                // 过滤掉没有资源的课时
+                const validLessons = chapterLessons.filter(lesson => {
+                  const lessonResources = resources[lesson.id] || [];
+                  return lessonResources.length > 0;
+                });
 
-                  // 如果章节下没有有效的课时，返回 null
-                  if (validLessons.length === 0) {
-                    return null;
-                  }
+                // 如果章节下没有有效的课时，返回 null
+                if (validLessons.length === 0) {
+                  return null;
+                }
 
-                  return {
-                    key: chapter.id,
-                    label: <span className="chapter-title-text">{chapter.title}</span>,
-                    className: 'chapter-collapse-panel',
-                    children: (
-                      <>
-                        {validLessons.map(lesson => {
-                          const lessonResources = resources[lesson.id] || [];
+                return {
+                  key: chapter.id,
+                  label: <span className="chapter-title-text">{chapter.title}</span>,
+                  className: 'chapter-collapse-panel',
+                  children: (
+                    <>
+                      {validLessons.map(lesson => {
+                        const lessonResources = resources[lesson.id] || [];
 
-                          if (lessonResources.length === 0) {
-                            return null;
-                          }
+                        if (lessonResources.length === 0) {
+                          return null;
+                        }
 
-                          return (
-                            <div key={lesson.id} className="lesson-section">
-                              <div className="resources-list">
-                                {lessonResources.map(resource => {
-                                  const progress = resourceProgress[resource.id] || 0;
-                                  const isCompleted = progress >= 100;
-                                  const duration = resource.duration || resource.duration_seconds || 0;
+                        return (
+                          <div key={lesson.id} className="lesson-section">
+                            <div className="resources-list">
+                              {lessonResources.map(resource => {
+                                const progress = resourceProgress[resource.id] || 0;
+                                const isCompleted = progress >= 100;
+                                const duration = resource.duration || resource.duration_seconds || 0;
 
-                                  return (
-                                    <div
-                                      key={resource.id}
-                                      className={`resource-item ${resource.type === 1 ? 'resource-video' : 'resource-doc'}`}
-                                      onClick={() => handleResourceClick(resource)}
-                                    >
-                                      <div className="resource-content">
-                                        <span className="lesson-title">{lesson.title}</span>
-                                        {getResourceIcon(resource.type)}
-                                        {duration > 0 && (
-                                          <span className="resource-duration">{formatDuration(duration)}</span>
-                                        )}
-                                      </div>
-                                      <div className="resource-progress">
-                                        {isCompleted && (
-                                          <CheckCircleOutlined style={{ color: '#52c41a', fontSize: '16px', marginRight: '8px' }} />
-                                        )}
-                                        {progress > 0 && (
-                                          <>
-                                            <Progress
-                                              percent={progress}
-                                              showInfo={false}
-                                              strokeColor={{
-                                                '0%': '#1890ff',
-                                                '100%': '#096dd9',
-                                              }}
-                                              style={{ width: '120px', marginRight: '8px' }}
-                                            />
-                                            <span className="progress-text">{progress}%</span>
-                                          </>
-                                        )}
-                                        {progress === 0 && <span className="progress-text">0%</span>}
-                                      </div>
+                                return (
+                                  <div
+                                    key={resource.id}
+                                    className={`resource-item ${resource.type === 1 ? 'resource-video' : 'resource-doc'}`}
+                                    onClick={() => handleResourceClick(resource)}
+                                  >
+                                    <div className="resource-content">
+                                      <span className="lesson-title">{lesson.title}</span>
+                                      {getResourceIcon(resource.type)}
+                                      {duration > 0 && (
+                                        <span className="resource-duration">{formatDuration(duration)}</span>
+                                      )}
                                     </div>
-                                  );
-                                })}
-                              </div>
+                                    <div className="resource-progress">
+                                      {isCompleted && (
+                                        <CheckCircleOutlined style={{ color: '#52c41a', fontSize: '16px', marginRight: '8px' }} />
+                                      )}
+                                      {progress > 0 && (
+                                        <>
+                                          <Progress
+                                            percent={progress}
+                                            showInfo={false}
+                                            strokeColor={{
+                                              '0%': '#1890ff',
+                                              '100%': '#096dd9',
+                                            }}
+                                            style={{ width: '120px', marginRight: '8px' }}
+                                          />
+                                          <span className="progress-text">{progress}%</span>
+                                        </>
+                                      )}
+                                      {progress === 0 && <span className="progress-text">0%</span>}
+                                    </div>
+                                  </div>
+                                );
+                              })}
                             </div>
-                          );
-                        })}
-                      </>
-                    ),
-                  };
-                })
-                .filter(item => item !== null)}
-            />
-          )}
+                          </div>
+                        );
+                      })}
+                    </>
+                  ),
+                };
+              })
+              .filter(item => item !== null);
+
+            // 如果没有有效的章节项（即没有课时内容），显示提示
+            if (validChapterItems.length === 0) {
+              return (
+                <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>
+                  该课程没有课时内容
+                </div>
+              );
+            }
+
+            // 渲染有效的章节
+            return (
+              <Collapse
+                activeKey={expandedChapters}
+                onChange={(keys) => setExpandedChapters(keys)}
+                className="course-directory-collapse"
+                items={validChapterItems}
+              />
+            );
+          })()}
         </div>
       ),
     },
