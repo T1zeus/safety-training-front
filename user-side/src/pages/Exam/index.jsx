@@ -964,8 +964,8 @@ function Exam({ courseId: propCourseId }) {
   if (exams.length === 0) {
     return (
       <Card>
-        <div style={{ textAlign: 'center', padding: '40px 0' }}>
-          <p>暂无考试信息</p>
+        <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>
+          暂无考试信息
         </div>
       </Card>
     );
