@@ -14,33 +14,34 @@
 
   // 返回按钮区域
   .back-header {
-    margin-bottom: 20px;
+    margin-bottom: 24px;
+    padding: 0 8px;
 
     @media (max-width: 767px) {
       margin-bottom: 16px;
+      padding: 0 4px;
     }
 
     .back-button {
       padding: 0;
       height: auto;
-      font-size: 15px;
-      color: #1890ff;
+      font-size: 14px;
+      color: #8c8c8c;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       transition: all 0.3s ease;
-      padding: 6px 12px;
-      border-radius: 6px;
+      font-weight: 500;
 
       @media (max-width: 767px) {
-        font-size: 14px;
-        padding: 5px 10px;
+        font-size: 13px;
       }
 
       &:hover {
-        color: #40a9ff;
-        background: rgba(24, 144, 255, 0.08);
-        transform: translateX(-2px);
+        color: #1890ff;
+        background: rgba(24, 144, 255, 0.15);
+        padding: 4px 12px;
+        border-radius: 16px;
       }
 
       :global {
