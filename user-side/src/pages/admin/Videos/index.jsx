@@ -89,6 +89,8 @@ function AdminVideos() {
   // 课时视频文件（用于在添加课时时上传）
   const [lessonVideoFile, setLessonVideoFile] = useState(null);
   const [lessonUploadProgress, setLessonUploadProgress] = useState(0);
+  const [lessonSubmitting, setLessonSubmitting] = useState(false); // 课时提交中状态
+  const [chapterSubmitting, setChapterSubmitting] = useState(false); // 章节提交中状态
   
   const [form] = Form.useForm();
   const [pagination, setPagination] = useState({
@@ -794,6 +796,11 @@ function AdminVideos() {
   };
 
   const handleChapterSubmit = async (values) => {
+    // 防止重复提交
+    if (chapterSubmitting) {
+      return;
+    }
+    setChapterSubmitting(true);
     try {
       if (editingChapter) {
         // 根据 API 文档：PATCH /api/v1/chapter/{id}
@@ -901,6 +908,8 @@ function AdminVideos() {
       }
     } catch (error) {
       message.error(error.message || (editingChapter ? '更新失败' : '创建失败'));
+    } finally {
+      setChapterSubmitting(false);
     }
   };
 
@@ -990,6 +999,11 @@ function AdminVideos() {
   };
 
   const handleLessonSubmit = async (values) => {
+    // 防止重复提交
+    if (lessonSubmitting) {
+      return;
+    }
+    setLessonSubmitting(true);
     try {
       if (editingLesson) {
         // 根据 API 文档：PATCH /api/v1/lesson/{id}
@@ -1280,6 +1294,8 @@ function AdminVideos() {
       }
     } catch (error) {
       message.error(error.message || (editingLesson ? '更新失败' : '创建失败'));
+    } finally {
+      setLessonSubmitting(false);
     }
   };
 
@@ -1808,6 +1824,8 @@ function AdminVideos() {
         okText="确定"
         cancelText="取消"
         width={600}
+        confirmLoading={chapterSubmitting}
+        okButtonProps={{ disabled: chapterSubmitting }}
       >
         <Form
           form={chapterForm}
@@ -1863,6 +1881,8 @@ function AdminVideos() {
         okText="确定"
         cancelText="取消"
         width={600}
+        confirmLoading={lessonSubmitting}
+        okButtonProps={{ disabled: lessonSubmitting }}
       >
         <Form
           form={lessonForm}

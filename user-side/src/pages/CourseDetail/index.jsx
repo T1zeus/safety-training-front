@@ -159,12 +159,17 @@ function CourseDetail() {
 
       const responseData = extractDataList(response);
       setChapters(responseData);
-      
+
       // 加载每个章节的课时
       for (const chapter of responseData) {
         await loadLessons(chapter.id);
       }
-      
+
+      // 默认展开第一个章节
+      if (responseData.length > 0) {
+        setExpandedChapters([responseData[0].id]);
+      }
+
       // 统计和列表构建由useEffect自动处理
     } catch (error) {
       message.error(error.message || '加载章节列表失败');

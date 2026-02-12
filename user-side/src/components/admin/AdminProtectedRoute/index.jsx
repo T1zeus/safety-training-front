@@ -2,11 +2,11 @@ import { useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { message } from 'antd';
 import { authService } from '../../../services/auth';
-import { getUserInfo, isAdmin } from '../../../utils/authHelpers';
+import { getUserInfo, isSystemAdmin } from '../../../utils/authHelpers';
 
 /**
  * 受保护的路由组件
- * 用于保护需要登录且是管理员才能访问的管理后台页面
+ * 用于保护需要登录且是系统管理员才能访问的管理后台页面
  */
 function AdminProtectedRoute({ children }) {
   const navigate = useNavigate();
@@ -31,12 +31,12 @@ function AdminProtectedRoute({ children }) {
       return;
     }
 
-    // 检查是否是管理员
+    // 检查是否是系统管理员
     const userInfo = getUserInfo();
-    const userIsAdmin = isAdmin(userInfo);
+    const userIsSystemAdmin = isSystemAdmin(userInfo);
 
-    if (!userIsAdmin) {
-      // 已登录但不是管理员，显示权限不足并重定向到首页
+    if (!userIsSystemAdmin) {
+      // 已登录但不是系统管理员，显示权限不足并重定向到首页
       message.warning('您没有权限访问管理后台');
       navigate('/', { replace: true });
       return;

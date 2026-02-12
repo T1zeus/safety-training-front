@@ -221,11 +221,16 @@ function Employees() {
       title: '角色',
       dataIndex: 'isAdmin',
       key: 'isAdmin',
-      render: (isAdmin) => (
-        <Tag color={isAdmin ? 'red' : 'blue'}>
-          {isAdmin ? '管理员' : '员工'}
-        </Tag>
-      ),
+      render: (isAdmin, record) => {
+        // 判断角色类型
+        if (record.owner === 'built-in') {
+          return <Tag color="red">系统管理员</Tag>;
+        } else if (isAdmin) {
+          return <Tag color="orange">企业管理员</Tag>;
+        } else {
+          return <Tag color="blue">员工</Tag>;
+        }
+      },
     },
     {
       title: '状态',

@@ -15,7 +15,7 @@ import './index.less';
 import LogoImg from '/vite.svg';
 import AvatarImg from '/avatar.png';
 import { authService } from '../../services/auth';
-import { getUserInfo, isAdmin } from '../../utils/authHelpers';
+import { getUserInfo, isAdmin, isSystemAdmin } from '../../utils/authHelpers';
 import { BREAKPOINTS, SIDER_WIDTH } from '../../utils/constants';
 
 const { Header, Content, Footer, Sider } = Layout;
@@ -29,7 +29,8 @@ function MainLayout({ children }) {
   // 登录检查由 ProtectedRoute 组件处理，这里不需要再次检查
 
   const userInfo = getUserInfo();
-  const userIsAdmin = isAdmin(userInfo);
+  const userIsAdmin = isAdmin(userInfo); // 用于显示员工管理、学习记录、考试记录（系统管理员和企业管理员都能看到）
+  const userIsSystemAdmin = isSystemAdmin(userInfo); // 用于显示管理后台入口（只有系统管理员能看到）
 
   // 基础菜单项
   const baseItems = [
@@ -62,8 +63,8 @@ function MainLayout({ children }) {
 
   // 用户下拉菜单
   const userMenuItems = [
-    // 仅管理员显示"管理后台"入口
-    ...(userIsAdmin ? [{
+    // 仅系统管理员显示"管理后台"入口
+    ...(userIsSystemAdmin ? [{
       key: 'admin',
       icon: <SettingOutlined />,
       label: '管理后台',
