@@ -289,8 +289,11 @@ function Login() {
       return;
     }
 
-    // 只有企业标识来自外部源（URL参数或sessionStorage）时才自动登录
-    if (!isFromExternalSourceRef.current) {
+    // 只有企业标识来自外部源（sessionStorage）时才自动登录
+    // 注意：URL参数中的 auto_login=true 已在 main.jsx 中处理
+    const shouldAutoLogin = isFromExternalSourceRef.current;
+
+    if (!shouldAutoLogin) {
       hasInitializedRef.current = true; // 标记为已初始化，防止后续再次检查
       return;
     }
@@ -320,14 +323,14 @@ function Login() {
   // 如果正在处理回调，显示加载状态
   if (code) {
     return (
-      <div className='login'>
-        <div className='title'>漏洞银行安全培训平台</div>
-        <div style={{ textAlign: 'center', padding: '40px 0' }}>
-          <Spin size="large" />
-          <div style={{ marginTop: 16, color: '#666' }}>
-            正在登录...
-          </div>
-        </div>
+      <div style={{
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        height: '100vh',
+        backgroundColor: '#f0f2f5'
+      }}>
+        <Spin size="large" />
       </div>
     );
   }
