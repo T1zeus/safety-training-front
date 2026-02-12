@@ -490,10 +490,10 @@ function CourseDetail() {
     <div className="course-detail">
       {/* 返回按钮 */}
       <div className="back-header">
-        <Button 
-          type="text" 
-          icon={<ArrowLeftOutlined />} 
-          onClick={() => navigate(-1)}
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          onClick={() => navigate('/')}
           className="back-button"
         >
           返回

@@ -574,9 +574,32 @@ const VideoPlayer = () => {
     }
   };
 
-  const loadScript = () => {
+  // 降级方案：直接加载原始脚本（fetch 失败时使用）
+  const fallbackToDirectLoad = () => {
+    const script = document.createElement('script');
+    script.src = 'https://g.alicdn.com/apsara-media-box/imp-web-player/2.28.4/aliplayer-min.js';
+    script.setAttribute('data-aliplayer', 'fallback');
+
+    script.onload = () => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://g.alicdn.com/apsara-media-box/imp-web-player/2.28.4/skins/default/aliplayer-min.css';
+      document.head.appendChild(link);
+      setTimeout(() => {
+        initPlayer();
+      }, 100);
+    };
+
+    script.onerror = () => {
+      message.error('加载播放器失败，请刷新页面重试');
+    };
+
+    document.head.appendChild(script);
+  };
+
+  const loadScript = async () => {
     // 确保 DOM 元素存在
-    if (!playerRef.current && !document.getElementById('player-container')) {
+    if (!playerRef.current || !document.getElementById('player-container')) {
       setTimeout(() => {
         loadScript();
       }, 100);
@@ -589,8 +612,8 @@ const VideoPlayer = () => {
     }
 
     // 检查脚本是否已经在加载中
-    if (document.querySelector('script[src*="aliplayer"]')) {
-      // 等待脚本加载完成
+    const existingScript = document.querySelector('script[data-aliplayer="loading"]');
+    if (existingScript) {
       const checkInterval = setInterval(() => {
         if (window.Aliplayer) {
           clearInterval(checkInterval);
@@ -600,22 +623,59 @@ const VideoPlayer = () => {
       return;
     }
 
-    const script = document.createElement('script');
-    script.src = 'https://g.alicdn.com/apsara-media-box/imp-web-player/2.28.5/aliplayer-min.js';
-    script.onload = () => {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = 'https://g.alicdn.com/apsara-media-box/imp-web-player/2.28.5/skins/default/aliplayer-min.css';
-      document.head.appendChild(link);
-      // 再次确保 DOM 元素存在
-      setTimeout(() => {
-        initPlayer();
-      }, 100);
-    };
-    script.onerror = () => {
-      message.error('加载播放器失败，请刷新页面重试');
-    };
-    document.head.appendChild(script);
+    try {
+      // Fetch 脚本内容并移除 debugger（解决 Aliyun Player SDK 的反调试问题）
+      const scriptUrl = 'https://g.alicdn.com/apsara-media-box/imp-web-player/2.28.4/aliplayer-min.js';
+
+      const response = await fetch(scriptUrl);
+      if (!response.ok) {
+        throw new Error(`Failed to fetch script: ${response.status}`);
+      }
+
+      let scriptContent = await response.text();
+
+      // 移除各种形式的 debugger 语句
+      scriptContent = scriptContent.replace(/debugger\s*;?/gi, '');
+      scriptContent = scriptContent.replace(/(["'])debugger\1/g, '$1$1');
+      scriptContent = scriptContent.replace(/eval\s*\(\s*["']debugger["']\s*\)/gi, 'eval("")');
+      scriptContent = scriptContent.replace(/isOpen\s*:\s*function\s*\(\)\s*\{[^}]*debugger[^}]*\}/gi, 'isOpen:function(){return!1}');
+
+      // 创建 Blob URL
+      const blob = new Blob([scriptContent], { type: 'text/javascript' });
+      const blobUrl = URL.createObjectURL(blob);
+
+      // 创建并执行脚本
+      const script = document.createElement('script');
+      script.src = blobUrl;
+      script.setAttribute('data-aliplayer', 'loading');
+
+      script.onload = () => {
+        URL.revokeObjectURL(blobUrl); // 清理 Blob URL
+        script.setAttribute('data-aliplayer', 'loaded');
+
+        // 加载样式
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'https://g.alicdn.com/apsara-media-box/imp-web-player/2.28.4/skins/default/aliplayer-min.css';
+        document.head.appendChild(link);
+
+        setTimeout(() => {
+          initPlayer();
+        }, 100);
+      };
+
+      script.onerror = () => {
+        URL.revokeObjectURL(blobUrl);
+        script.remove();
+        fallbackToDirectLoad(); // 降级到直接加载
+      };
+
+      document.head.appendChild(script);
+
+    } catch (error) {
+      console.error('Failed to load AliPlayer script:', error);
+      fallbackToDirectLoad(); // 降级到直接加载
+    }
   };
 
   const initPlayer = () => {
@@ -1035,12 +1095,12 @@ const VideoPlayer = () => {
 
 
   const handleGoBack = () => {
-    // 返回到课程详情页，而不是浏览器历史记录的上一页
+    // 始终使用路由导航，避免浏览器历史记录循环问题
     if (currentCourseId) {
       navigate(`/course/${currentCourseId}`);
     } else {
-      // 如果没有课程ID，回退到浏览器历史记录
-      navigate(-1);
+      // 如果没有课程ID，返回到首页
+      navigate('/');
     }
   };
 

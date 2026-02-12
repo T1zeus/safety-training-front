@@ -10,5 +10,9 @@ export default defineConfig({
         javascriptEnabled: true
       }
     }
-  }
+  },
+  // 生产构建优化
+  build: {
+    target: 'es2015',
+  },
 })
