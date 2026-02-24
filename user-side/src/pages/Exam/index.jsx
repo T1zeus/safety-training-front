@@ -1244,7 +1244,7 @@ function Exam({ courseId: propCourseId }) {
                         {viewingRecord.paper_snapshot.exam.pass_score} 分
                       </Descriptions.Item>
                       <Descriptions.Item label="考试时长">
-                        {viewingRecord.paper_snapshot.exam.duration_minutes} 分钟
+                        {viewingRecord.paper_snapshot.exam.duration_minutes === 0 || viewingRecord.paper_snapshot.exam.duration_minutes === null || viewingRecord.paper_snapshot.exam.duration_minutes === undefined ? '不限时' : `${viewingRecord.paper_snapshot.exam.duration_minutes} 分钟`}
                       </Descriptions.Item>
                     </Descriptions>
                   )}
@@ -1462,7 +1462,10 @@ function Exam({ courseId: propCourseId }) {
                                     <div style={{ marginTop: 8 }}>
                                       {question.options.map((option, optIndex) => (
                                         <div key={optIndex} style={{ marginBottom: 4 }}>
-                                          {option.label}: {String(option.value)}
+                                          {option.value !== undefined && option.value !== null
+                                            ? String(option.value)
+                                            : String.fromCharCode(65 + optIndex)
+                                          }：{option.label}
                                         </div>
                                       ))}
                                     </div>

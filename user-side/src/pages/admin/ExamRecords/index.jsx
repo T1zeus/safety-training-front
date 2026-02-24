@@ -623,7 +623,7 @@ function ExamRecords() {
                         {viewingRecord.paper_snapshot.exam.pass_score} 分
                       </Descriptions.Item>
                       <Descriptions.Item label="考试时长">
-                        {viewingRecord.paper_snapshot.exam.duration_minutes} 分钟
+                        {viewingRecord.paper_snapshot.exam.duration_minutes === 0 || viewingRecord.paper_snapshot.exam.duration_minutes === null || viewingRecord.paper_snapshot.exam.duration_minutes === undefined ? '不限时' : `${viewingRecord.paper_snapshot.exam.duration_minutes} 分钟`}
                       </Descriptions.Item>
                     </Descriptions>
                   )}

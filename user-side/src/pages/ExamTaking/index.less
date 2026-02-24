@@ -594,7 +594,8 @@
       }
 
       .question-option {
-        display: block;
+        // 不使用 display: block，改用 width: 100% 让选项占满整行
+        width: 100% !important;
         margin-bottom: 12px;
         font-size: 14px;
         color: #595959;
@@ -615,22 +616,20 @@
       // 单选题和判断题的 Radio 组件垂直居中对齐
       :global {
         .ant-radio-group {
-          display: flex;
-          flex-direction: column;
+          display: flex !important;
+          flex-direction: column !important;
           gap: 0;
 
           .ant-radio-wrapper {
             display: inline-flex !important;
-            align-items: center !important; // 垂直居中对齐
+            align-items: center !important;
             margin-bottom: 12px;
             font-size: 14px;
             color: #595959;
             padding: 8px 0;
             cursor: pointer;
-            line-height: 1.5; // 使用更标准的行高，便于对齐
+            line-height: 1 !important;
             white-space: normal;
-            width: 100%;
-            vertical-align: middle; // 添加垂直对齐
 
             @media (max-width: 767px) {
               font-size: 13px;
@@ -646,34 +645,22 @@
               margin-bottom: 0;
             }
 
-            // 确保单选框和文本垂直居中
-            .ant-radio {
-              flex-shrink: 0 !important;
-              margin: 0 !important; // 移除所有 margin
-              margin-right: 8px !important;
-              align-self: center !important;
-              top: 0 !important; // 移除可能的定位偏移
-              vertical-align: middle !important; // 确保单选框垂直居中
-              
-              // 确保内部的 input 和 span 也居中
-              .ant-radio-inner {
-                vertical-align: middle;
-              }
-              
-              // 调整 input 元素的对齐
-              input {
-                vertical-align: middle;
+            // 强制内部的 Radio 和文本水平对齐
+            :global {
+              .ant-radio {
+                flex-shrink: 0 !important;
+                margin: 0 !important;
+                margin-right: 8px !important;
+                top: 0 !important;
+                align-self: center !important;
               }
             }
 
             .ant-radio + span {
               word-break: break-word;
-              display: inline-flex;
-              align-items: center;
-              vertical-align: middle !important;
-              line-height: 1.5; // 使用更标准的行高
-              min-height: 22px; // 匹配单选框的高度
-              padding: 0; // 移除所有 padding
+              padding: 0;
+              margin: 0;
+              line-height: normal !important;
             }
           }
         }
@@ -688,23 +675,20 @@
         :global {
           .ant-checkbox-wrapper {
             display: inline-flex !important;
-            align-items: center !important; // 垂直居中对齐
+            align-items: center !important; // 垂直居中
             margin-top: 0 !important;
             margin-left: 0 !important;
             margin-right: 0 !important;
             font-size: 14px;
             color: #595959;
-            padding: 12px 0 !important; // 减少垂直 padding，保持居中对齐
+            padding: 0 !important;
             cursor: pointer;
-            line-height: 1.6 !important;
+            line-height: 1 !important;
             white-space: normal;
             width: 100%;
-            min-height: 40px;
 
             @media (max-width: 767px) {
               font-size: 13px;
-              padding: 10px 0 !important;
-              min-height: 36px;
             }
 
             &:hover {
@@ -713,7 +697,7 @@
 
             // 增加选项之间的间距
             &:not(:last-child) {
-              margin-bottom: 12px !important; // 减少间距，保持一致性
+              margin-bottom: 12px !important;
 
               @media (max-width: 767px) {
                 margin-bottom: 10px !important;
@@ -727,12 +711,14 @@
             // 确保复选框和文本垂直居中
             .ant-checkbox {
               flex-shrink: 0 !important;
-              margin: 0 !important; // 移除所有 margin
-              align-self: center !important; // 确保复选框本身也居中
-              top: 0 !important; // 移除可能的定位偏移
-              
-              // 确保内部的 input 和 span 也居中
+              margin: 0 !important;
+              margin-right: 8px !important;
+              top: 0 !important;
+              line-height: 1;
+              align-self: center !important;
+
               .ant-checkbox-inner {
+                display: inline-block;
                 vertical-align: middle;
               }
             }
@@ -741,11 +727,9 @@
               margin-left: 8px;
               word-break: break-word;
               padding: 0;
-              display: inline-flex;
-              align-items: center;
-              vertical-align: middle;
-              line-height: 1.5; // 使用更标准的行高
-              min-height: 16px; // 匹配复选框的高度
+              display: inline-block;
+              line-height: 1;
+              margin: 0;
             }
           }
         }
